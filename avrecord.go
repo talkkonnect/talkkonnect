@@ -46,6 +46,9 @@ const (
 	transmissionSweepInterval = 500 * time.Millisecond
 	transmissionIdleTimeout   = 600 * time.Millisecond
 	minTransmissionDuration   = 200 * time.Millisecond
+
+	// recordRetryDelay is the pause after a write error before a new file is tried.
+	recordRetryDelay = 5 * time.Second
 )
 
 var recordDBSchema = []string{
@@ -129,6 +132,11 @@ type mrecWriter struct {
 	currentPath   string
 	currentFileID int64
 	header        [mrecBlockHeaderSize]byte
+
+	// only used by run's goroutine
+	retryDelay time.Duration
+	retryAt    time.Time // no writing before this, zero while all is well
+	lost       int       // packets dropped since the write error
 }
 
 type opusRecorder struct {
@@ -397,6 +405,7 @@ func StartOpusTrafficRecording(b *Talkkonnect) {
 		flushInterval: time.Duration(flushMS) * time.Millisecond,
 		tk:            b,
 		recManager:    recManager,
+		retryDelay:    recordRetryDelay,
 	}
 
 	globalOpusRecorder.recordChan = make(chan recordEntry, channelBuf)
@@ -520,13 +529,11 @@ func (w *mrecWriter) run(ch <-chan recordEntry, stop <-chan struct{}, done chan<
 				w.closeFile()
 				return
 			}
-			if err := w.writeEntry(entry); err != nil {
-				fmt.Fprintf(os.Stderr, "mrec: write error: %v\n", err)
-				w.closeFile()
-				return
-			}
+			w.record(entry)
 		case <-flushTicker.C:
-			w.flush()
+			if err := w.flush(); err != nil {
+				w.writeFailed(err)
+			}
 		case <-stop:
 			for {
 				select {
@@ -535,9 +542,7 @@ func (w *mrecWriter) run(ch <-chan recordEntry, stop <-chan struct{}, done chan<
 						w.closeFile()
 						return
 					}
-					if err := w.writeEntry(entry); err != nil {
-						fmt.Fprintf(os.Stderr, "mrec: write error during shutdown: %v\n", err)
-					}
+					w.record(entry)
 				default:
 					w.closeFile()
 					return
@@ -545,6 +550,30 @@ func (w *mrecWriter) run(ch <-chan recordEntry, stop <-chan struct{}, done chan<
 			}
 		}
 	}
+}
+
+// record writes one entry. After a write error, such as a full disk or a share that went
+// away, recording pauses for a moment and then goes on in a new file.
+func (w *mrecWriter) record(entry recordEntry) {
+	if time.Now().Before(w.retryAt) {
+		w.lost++
+		return
+	}
+	if err := w.writeEntry(entry); err != nil {
+		w.lost++
+		w.writeFailed(err)
+		return
+	}
+	if w.lost > 0 {
+		log.Printf("info: Opus traffic recording resumed, %d packet(s) were lost\n", w.lost)
+		w.lost = 0
+	}
+}
+
+func (w *mrecWriter) writeFailed(err error) {
+	log.Printf("error: Opus traffic recording failed, trying again in %v: %v\n", w.retryDelay, err)
+	w.closeFile()
+	w.retryAt = time.Now().Add(w.retryDelay)
 }
 
 func (w *mrecWriter) appendIndexLog(absPath string, started time.Time) error {
@@ -636,10 +665,10 @@ func (w *mrecWriter) rotateLocked() error {
 	return w.openNewFileLocked()
 }
 
-func (w *mrecWriter) flush() {
+func (w *mrecWriter) flush() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_ = w.flushLocked()
+	return w.flushLocked()
 }
 
 func (w *mrecWriter) flushLocked() error {

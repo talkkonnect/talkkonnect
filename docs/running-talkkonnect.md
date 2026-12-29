@@ -1295,7 +1295,7 @@ Everything under `<global><hardware>`. Full reference:
 * `<ledstripenabled>` turns on the addressable LED strip, as used on the ReSpeaker HAT. When on, pins
   7–11 clash with SPI and warn. `<voiceactivitytimermsecs>` is how long the voice-activity LED stays
   lit after audio — minimum **200**, and anything smaller is raised to 200
-* `<gpiooffset>` is added to every `<pin pinno>` at startup when greater than 0. Needed on boards whose
+* `<gpiooffset>` is added to every `<pin pinno>` of `type="gpio"` at startup when greater than 0. Needed on boards whose
   gpiochip base is not 0, which is many Orange Pi and mainline-kernel systems
 
 ### The IO Section
@@ -1312,8 +1312,8 @@ outputs.
 </gpioexpander>
 ```
 
-`id` (≤ 8) is what a pin's `chipid` refers to, `i2cbus` is the bus number (usually `1` on a Pi), and
-`mcp23017device` is the I²C address **in decimal** (`32` = 0x20). Enabling any expander makes GPIO
+`id` (0 to 7) is what a pin's `chipid` refers to, `i2cbus` is the bus number (usually `1` on a Pi), and
+`mcp23017device` is the I²C address **in decimal**, `32` (0x20) to `39` (0x27). Enabling any expander makes GPIO
 pins 2 and 3 warn as I²C clashes.
 
 **`<max7219>` — 8-digit 7-segment driver on SPI**, used to show the channel id.
@@ -1341,9 +1341,9 @@ The heart of a hardware build: one `<pin>` per physical connection.
 | `direction` | `input`, `output` | Anything else disables the pin |
 | `device` | inputs: `pushbutton`, `toggleswitch`, `rotaryencoder`<br>outputs: `led/relay`, `lcd` | A device that does not match the direction disables the pin with a warning |
 | `name` | see below | Must be a recognised name or the pin is disabled |
-| `pinno` | **1–27** or **513–539** | BCM numbering. `<gpiooffset>` is added if set. Anything else disables the pin |
+| `pinno` | **1–27** or **513–539**, on an `mcp23017` **0–15** | BCM numbering, `<gpiooffset>` is added if set. On an `mcp23017`, 0–7 are A0–A7 and 8–15 are B0–B7. Anything else disables the pin |
 | `type` | `gpio`, `mcp23017` | `gpio` is a SoC pin; `mcp23017` routes through the expander named by `chipid` |
-| `chipid` | 0–8 | Which `<gpioexpander><chip id>` this pin belongs to. **Use 0 when no expander is fitted** |
+| `chipid` | 0–7 | Which `<gpioexpander><chip id>` this pin belongs to. **Use 0 when no expander is fitted** |
 | `inverted` | bool | Outputs only: `true` drives the pin low for "on", for active-low relay boards and sinking LED wiring. Normally `false` |
 | `enabled` | bool | Per-pin switch. Disabled pins are not validated |
 

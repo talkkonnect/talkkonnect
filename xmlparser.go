@@ -2055,23 +2055,29 @@ func CheckConfigSanity(reloadxml bool) {
 				Warnings++
 			}
 
-			if !((gpio.PinNo > 0 && gpio.PinNo < 28) || (gpio.PinNo > 512 && gpio.PinNo < 540)) {
+			onExpander := gpio.Type == "mcp23017"
+			if onExpander && gpio.PinNo >= expanderPins || !onExpander && !((gpio.PinNo > 0 && gpio.PinNo < 28) || (gpio.PinNo > 512 && gpio.PinNo < 540)) {
 				log.Printf("warn: Config Error [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
 				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 
-			if (Config.Global.Hardware.OLED.Enabled || Config.Global.Hardware.IO.GPIOExpander.Enabled || Config.Global.Hardware.LCD.InterfaceType == "i2c") && (gpio.PinNo == 2 || gpio.PinNo == 3) {
+			if (Config.Global.Hardware.OLED.Enabled || Config.Global.Hardware.IO.GPIOExpander.Enabled || Config.Global.Hardware.LCD.InterfaceType == "i2c") && !onExpander && (gpio.PinNo == 2 || gpio.PinNo == 3) {
 				log.Printf("warn: Config Possible Pins Clash with I2C Interface [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
 				Warnings++
 			}
 
-			if (Config.Global.Hardware.LedStripEnabled) && (gpio.PinNo == 7 || gpio.PinNo == 8 || gpio.PinNo == 9 || gpio.PinNo == 10 || gpio.PinNo == 11) {
+			if (Config.Global.Hardware.LedStripEnabled) && !onExpander && (gpio.PinNo == 7 || gpio.PinNo == 8 || gpio.PinNo == 9 || gpio.PinNo == 10 || gpio.PinNo == 11) {
 				log.Printf("warn: Config Possible Pins Clash with SPI Interface [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
 				Warnings++
 			}
 
-			if gpio.ID > 8 {
+			if onExpander && gpio.Direction == "input" {
+				log.Printf("warn: [Section GPIO] Input %v Does Nothing, Buttons on a GPIO Expander Are Not Read\n", gpio.Name)
+				Warnings++
+			}
+
+			if gpio.ID < 0 || gpio.ID >= len(D) {
 				log.Print("warn: Config Error [Section GPIO] Invalid ChipID Address")
 				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++

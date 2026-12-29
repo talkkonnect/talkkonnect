@@ -123,6 +123,7 @@ type ConfigStruct struct {
 				TXLockOut               bool          `xml:"txlockout"`
 				ListenToChannelsOnStart bool          `xml:"listentochannelsonstart"`
 				RXALC                   RXALCConfig   `xml:"rxalc"`
+				TXAudio                 TXAudioConfig `xml:"txaudio"`
 			} `xml:"settings"`
 			ChannelScan struct {
 				DwellTimeMsecs       int    `xml:"dwelltimemsecs"`
@@ -1306,6 +1307,7 @@ func printxmlconfig() {
 		log.Println("info: OpenAL Output Device             ", Config.Global.Software.Settings.OpenALOutputDevice)
 		log.Println("info: Local Playback Device            ", Config.Global.Software.Settings.LocalPlaybackDevice)
 		logRXALCConfig()
+		logTXAudioConfig()
 		if strings.EqualFold(Config.Global.Software.Settings.Loglevel, "debug") {
 			LogOpenALDevices()
 		}

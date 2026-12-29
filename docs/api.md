@@ -333,6 +333,7 @@ current channel, or is absent. Do not assume a root node exists.
 | `internetRadio.stationIndex` | int | Index of the current station. |
 | `internetRadio.stationCount` | int | Number of configured stations. |
 | `internetRadio.volume` | int | Player volume. |
+| `vox` | bool | VOX is switched on. `transmitting` tells whether it is transmitting. |
 | `multicast.enabled` | bool | `<multicast enabled="…">` in the config, i.e. whether multicast output is wanted. |
 | `multicast.running` | bool | The sender is actually up and can send. Use this one for the indicator; `enabled` without `running` means it failed to start or was switched off at run time. |
 | `multicast.group` | string | Destination as `address:port`. Omitted when no group is configured. |
@@ -481,6 +482,14 @@ Commands with an empty **Params** column take no query parameters.
 | `radiotoggle` | | Start/stop the stream. |
 | `radionext` / `radioprev` | | Change station. |
 | `radiovolup` / `radiovoldown` | | Change player volume. |
+
+#### VOX (transmit by voice)
+
+| Command | Params | Effect |
+| --- | --- | --- |
+| `voxon` / `voxoff` / `voxtoggle` | | Switch VOX (transmit by voice) until the config is next loaded. |
+
+The settings are in [`<txaudio>`](CONFIGURATION.md#51-settings). `/uistatus` reports the state as `vox`.
 
 #### Multicast (RTP to IP speakers / SIP phones)
 

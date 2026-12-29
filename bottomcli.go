@@ -356,7 +356,7 @@ func bottomCLICompletionCandidates() []string {
 		}
 	}
 	for _, s := range []string{
-		"help", "?", "menu", "cfg", "vt", "mc", "clearhist", "c", "clear", "cls", "q", "quit", "exit", "...", "…",
+		"help", "?", "menu", "cfg", "vt", "mc", "vox", "clearhist", "c", "clear", "cls", "q", "quit", "exit", "...", "…",
 		"0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
 		"a", "b", "d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "z",
 	} {
@@ -732,6 +732,10 @@ const bottomCLIMenuBanner = `
   mc on / off / toggle      Start or stop sending received audio to the group
   mc help                   Full multicast usage
 ------------------------------------------------------------------------------------
+ Microphone Commands:
+  vox status                VOX, noise suppression and AGC settings in use
+  vox on / off / toggle     Transmit by voice, without PTT
+------------------------------------------------------------------------------------
 Visit us at www.talkkonnect.com and github.com/talkkonnect
 Thanks to Global Coders Co., Ltd. for their sponsorship 	
 ------------------------------------------------------------------------------------
@@ -901,6 +905,10 @@ func (b *Talkkonnect) bottomCLIDispatchRemoteLine(w io.Writer, line string, sshC
 			b.bottomCLIHandleMulticastLine(w, line)
 			return false
 		}
+		if len(parts) >= 1 && strings.EqualFold(parts[0], "vox") {
+			b.bottomCLIHandleVOXLine(w, line)
+			return false
+		}
 		q := bottomCLIPartsToRemoteQuery(parts)
 		b.HandleRemoteAPICommand(w, q)
 	}
@@ -1019,6 +1027,10 @@ func (b *Talkkonnect) runBottomTerminalCLI() {
 			}
 			if len(parts) >= 1 && strings.EqualFold(parts[0], "mc") {
 				b.bottomCLIHandleMulticastLine(bottomCLIEchoWriter{}, line)
+				break
+			}
+			if len(parts) >= 1 && strings.EqualFold(parts[0], "vox") {
+				b.bottomCLIHandleVOXLine(bottomCLIEchoWriter{}, line)
 				break
 			}
 			q := bottomCLIPartsToRemoteQuery(parts)

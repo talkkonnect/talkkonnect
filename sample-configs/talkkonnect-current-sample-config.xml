@@ -87,6 +87,12 @@
                 <nextserverindex>0</nextserverindex>
                 <txlockout>true</txlockout>
                 <listentochannelsonstart>false</listentochannelsonstart>
+                <!-- microphone: noisesuppression, automatic gain and VOX (transmit by voice, needs no PTT) -->
+                <txaudio>
+                  <noisesuppression enabled="false" reductiondb="15"/>
+                  <agc enabled="false" targetdbfs="-18" maxgaindb="12" mingaindb="-12" gatedbfs="-50"/>
+                  <vox enabled="false" thresholddbfs="-35" attackms="40" hangtimems="1000" prerollms="250" maxtxsecs="120" whilereceiving="false"/>
+                </txaudio>
             </settings>
             <!-- channel scanning (menu key <r>, Ctrl-S or httpapi/mqtt action scanchannels) -->
             <!-- dwelltimemsecs = time spent listening on each channel, hangtimemsecs = extra time held on a busy channel after the traffic stops -->

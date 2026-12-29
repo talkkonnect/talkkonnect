@@ -321,6 +321,45 @@ Core behaviour. All children are elements, not attributes.
 | `<txlockout>` | bool | Refuse to transmit while somebody else is speaking, however it was asked for: PTT, keyboard, web, MQTT or a Quansheng radio. Plays the `txlockout` event sound when TX is refused. A panic alert transmits anyway. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
 
+**Microphone: `<txaudio>`**
+
+What is done to the microphone before it is sent. Everything is off unless enabled, and a
+config without this section behaves as before. It applies to every live transmission, not to
+files, TTS or beeps. The changes are picked up by a live reload.
+
+```xml
+<txaudio>
+  <noisesuppression enabled="true" reductiondb="15"/>
+  <agc enabled="true" targetdbfs="-18" maxgaindb="12" mingaindb="-12" gatedbfs="-50"/>
+  <vox enabled="false" thresholddbfs="-35" attackms="40" hangtimems="1000" prerollms="250" maxtxsecs="120" whilereceiving="false"/>
+</txaudio>
+```
+
+`<noisesuppression>` reduces steady noise: fans, engines, hum, hiss. It does not remove other
+voices or sudden sounds. `reductiondb` is the most it takes away; more than about 20 starts to
+colour the voice. It adds 10 ms of delay.
+
+`<agc>` brings soft and loud speakers to the same level. The attributes are `targetdbfs`,
+`maxgaindb`, `mingaindb`, `gatedbfs` (quieter than this is a pause and keeps the gain as it is),
+`attackms` (20) and `releasems` (400).
+
+`<vox>` transmits when somebody speaks, without PTT. PTT keeps working.
+
+| Attribute | Default | Notes |
+| --- | --- | --- |
+| `thresholddbfs` | -35 | How loud speech has to be, after noise suppression and before the AGC. Closer to 0 is less sensitive. |
+| `attackms` | 40 | How long it has to be that loud, so that a click does not transmit. |
+| `hangtimems` | 1000 | Keeps transmitting this long after the last word. |
+| `prerollms` | 250 | Audio from before VOX reacted that is sent too, so that the first syllable is not lost. It delays VOX transmissions by about this much. At most 1000. |
+| `maxtxsecs` | 120 | Ends a VOX transmission that goes on for longer. VOX then waits for a pause of `hangtimems`. |
+| `whilereceiving` | false | `true` lets VOX transmit while somebody else is heard or a stream or internet radio plays. Only with a headset: a microphone near the speaker sends the sound back. |
+
+A value of 0 or a missing attribute means the default. The microphone is open all the time while
+VOX is on. Local prompts and TTS played on the speaker can start VOX when it is near the microphone.
+VOX respects `<txlockout>` and never interferes with a panic alert. Switch it at run time with
+`vox on|off|toggle|status` in the terminal, or `voxon`, `voxoff` and `voxtoggle` over HTTP and MQTT
+once they are listed as `<command>` entries.
+
 ### 5.2 `<channelscan>`
 
 Scanning steps through accessible channels looking for traffic.
@@ -583,7 +622,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 `showuptime`, `showversion`, `dumpxmlconfig`, `ttsannouncement`, `announcement`,
 `voicetargetset`, `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`,
 `radioprev`, `radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`,
-`multicasttoggle`, `listapi`.
+`multicasttoggle`, `voxon`, `voxoff`, `voxtoggle`, `listapi`.
 
 **Query parameters** (all case-insensitive; the `funcparamname` attribute is
 documentation only — the parameter names below are what the server reads):
@@ -725,7 +764,7 @@ in place of `mute`/`unmute`/`mute-toggle`, and no `ttsannouncement`, `showversio
 `thanks`, `showuptime`, `dumpxmlconfig`, `announcement`, `voicetargetset`,
 `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`, `radioprev`,
 `radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`,
-`attention`, `relay`.
+`voxon`, `voxoff`, `voxtoggle`, `attention`, `relay`.
 
 ### 5.10 `<printvariables>`
 

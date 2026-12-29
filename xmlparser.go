@@ -956,6 +956,56 @@ var StreamTracker = map[uint32]streamTrackerStruct{}
 var streamTrackerMu sync.Mutex
 var DMOSetup sa818.DMOSetupStruct
 
+// gpioPinNames are the names a <pin> can have.
+var gpioPinNames = map[string]bool{
+	"voiceactivity": true,
+	"participants": true,
+	"transmit": true,
+	"online": true,
+	"attention": true,
+	"voicetarget": true,
+	"heartbeat": true,
+	"backlight": true,
+	"relay0": true,
+	"relay1": true,
+	"relay2": true,
+	"txptt": true,
+	"txtoggle": true,
+	"channelup": true,
+	"channeldown": true,
+	"panic": true,
+	"streamtoggle": true,
+	"comment": true,
+	"rotarya": true,
+	"rotaryb": true,
+	"rotarybutton": true,
+	"volup": true,
+	"voldown": true,
+	"nextserver": true,
+	"memorychannel1": true,
+	"memorychannel2": true,
+	"memorychannel3": true,
+	"memorychannel4": true,
+	"repeatertone": true,
+	"analogrelay1": true,
+	"analogrelay2": true,
+	"shutdown": true,
+	"presetvoicetarget1": true,
+	"presetvoicetarget2": true,
+	"presetvoicetarget3": true,
+	"presetvoicetarget4": true,
+	"presetvoicetarget5": true,
+	"listening": true,
+	"tracking": true,
+	"mqtt0": true,
+	"mqtt1": true,
+	"internetradiotoggle": true,
+	"internetradiochannelup": true,
+	"internetradiochanneldown": true,
+	"internetradiovolup": true,
+	"internetradiovoldown": true,
+}
+
 func readxmlconfig(file string, reloadxml bool) error {
 	var ReConfig ConfigStruct
 
@@ -1421,8 +1471,8 @@ func printxmlconfig() {
 		log.Println("info: TTSMessageFromTag            " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSMessageFromTag))
 		log.Println("info: TTSGPIOEnabled               " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.GPIO.Enabled))
 		log.Println("info: TTSGPIOName                  " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.GPIO.Name))
-		log.Println("info: TTSPreDelay                  " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.PreDelay))
-		log.Println("info: TTSPostDelay                 " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.PreDelay))
+		log.Println("info: TTSPreDelay                  " + fmt.Sprintf("%v", ttsDelay(Config.Global.Software.TTSMessages.PreDelay.Value, Config.Global.Software.TTSMessages.PreDelay.Enabled)))
+		log.Println("info: TTSPostDelay                 " + fmt.Sprintf("%v", ttsDelay(Config.Global.Software.TTSMessages.PostDelay.Value, Config.Global.Software.TTSMessages.PostDelay.Enabled)))
 	}
 
 	if !Config.Global.Software.PrintVariables.PrintIgnoreUser {
@@ -2053,9 +2103,14 @@ func CheckConfigSanity(reloadxml bool) {
 				Warnings++
 			}
 
-			if !(gpio.Name == "voiceactivity" || gpio.Name == "participants" || gpio.Name == "transmit" || gpio.Name == "online" || gpio.Name == "attention" || gpio.Name == "voicetarget" || gpio.Name == "heartbeat" || gpio.Name == "backlight" || gpio.Name == "relay0" || gpio.Name == "relay1" || gpio.Name == "relay2" || gpio.Name == "txptt" || gpio.Name == "txtoggle" || gpio.Name == "channelup" || gpio.Name == "channeldown" || gpio.Name == "panic" || gpio.Name == "streamtoggle" || gpio.Name == "comment" || gpio.Name == "rotarya" || gpio.Name == "rotaryb" || gpio.Name == "rotarybutton" || gpio.Name == "volup" || gpio.Name == "voldown" || gpio.Name == "nextserver" || gpio.Name == "memorychannel1" || gpio.Name == "memorychannel2" || gpio.Name == "memorychannel3" || gpio.Name == "memorychannel4" || gpio.Name == "repeatertone" || gpio.Name == "analogrelay1" || gpio.Name == "analogrelay2" || gpio.Name == "shutdown" || gpio.Name == "presetvoicetarget1" || gpio.Name == "presetvoicetarget2" || gpio.Name == "presetvoicetarget3" || gpio.Name == "presetvoicetarget4" || gpio.Name == "presetvoicetarget5") {
+			if !gpioPinNames[gpio.Name] {
 				log.Printf("warn: Config Error [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid Name\n", gpio.Name, gpio.PinNo)
 				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				Warnings++
+			}
+
+			if gpio.Name == "tracking" {
+				log.Println("warn: Config Error [Section GPIO] The tracking Button Only Plays Its Sounds, It Does Not Start or Stop Tracking")
 				Warnings++
 			}
 
@@ -2100,7 +2155,14 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 
-	if Config.Global.Hardware.LCD.BacklightTimerEnabled && (!Config.Global.Hardware.OLED.Enabled || !Config.Global.Hardware.LCD.Enabled) {
+	for name, delay := range map[string]time.Duration{"predelay": Config.Global.Software.TTSMessages.PreDelay.Value, "postdelay": Config.Global.Software.TTSMessages.PostDelay.Value} {
+		if delay < 0 || delay > maxTTSDelaySecs {
+			log.Printf("warn: Config Error [Section TTSMessages] Ignoring %v %v, It Is in Seconds and Can Be 0 to %v\n", name, int64(delay), maxTTSDelaySecs)
+			Warnings++
+		}
+	}
+
+	if Config.Global.Hardware.LCD.BacklightTimerEnabled && (!Config.Global.Hardware.OLED.Enabled && !Config.Global.Hardware.LCD.Enabled) {
 		log.Println("warn: Disabling Backlight Timer Since Neither LCD or OLED Displays Enabled")
 		Config.Global.Hardware.LCD.BacklightTimerEnabled = false
 		Warnings++
@@ -2155,7 +2217,7 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 	if Config.Global.Hardware.LCD.BacklightTimerEnabled {
-		if Config.Global.Hardware.LCD.BackLightTimeoutSecs == 0 {
+		if Config.Global.Hardware.LCD.BackLightTimeoutSecs <= 0 {
 			log.Print("warn: Config Error [Section LCD] Disabling Invalid Backlight Timer")
 			Config.Global.Hardware.LCD.BacklightTimerEnabled = false
 			Warnings++

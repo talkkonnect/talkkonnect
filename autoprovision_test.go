@@ -35,7 +35,7 @@ func TestProvisioningFileName(t *testing.T) {
 	}
 	for tkid, path := range want {
 		Config.Global.Software.AutoProvisioning.TkID = tkid
-		if err := autoProvision(); err != nil || asked != path {
+		if _, err := autoProvision(); err != nil || asked != path {
 			t.Errorf("tkid %q asked for %q (%v), want %q", tkid, asked, err, path)
 		}
 	}
@@ -56,7 +56,7 @@ func TestProvisioningKeepsTheConfigWhenItFails(t *testing.T) {
 			path := provisioningTest(t, answer)
 			Config.Global.Software.AutoProvisioning.TkID = "device_1"
 			os.WriteFile(path, []byte("working config"), 0600)
-			if autoProvision() == nil {
+			if _, err := autoProvision(); err == nil {
 				t.Error("no error")
 			}
 			if got, _ := os.ReadFile(path); string(got) != "working config" {

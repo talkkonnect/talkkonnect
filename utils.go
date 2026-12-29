@@ -41,7 +41,6 @@ import (
 	"math"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -443,36 +442,6 @@ func createFolderIfNotExists(folder string) {
 	dir.Close()
 }
 
-func downloadIfNotExists(fileName string, text string, language string) {
-	f, err := os.Open(fileName)
-	if err != nil {
-		url := fmt.Sprintf("http://translate.google.com/translate_tts?ie=UTF-8&total=1&idx=0&textlen=32&client=tw-ob&q=%s&tl=%s", url.QueryEscape(text), language)
-		response, err := http.Get(url)
-		if err != nil {
-			log.Println("error: TTS Module URL Error ", err)
-			return
-		}
-		defer response.Body.Close()
-
-		output, err := os.Create(fileName)
-		if err != nil {
-			log.Println("error: TTS Module Create File Error ", err)
-			return
-		}
-		defer output.Close()
-
-		_, err = io.Copy(output, response.Body)
-		if err != nil {
-			log.Println("error: TTS Module IO Copy Error ", err)
-			return
-		}
-		log.Printf("debug: TTS Module Created File %v From TTS Message=%v\n", fileName, text)
-	} else {
-		log.Printf("debug: TTS Module Used Existing File %v From TTS Message=%v\n", fileName, text)
-	}
-	defer f.Close()
-}
-
 func generateHashName(name string) string {
 	hash := md5.Sum([]byte(name))
 	return hex.EncodeToString(hash[:])
@@ -576,7 +545,7 @@ func rxScreen(LastSpeaker string) {
 		GPIOOutPin("backlight", "on")
 		lcdtext = [4]string{"nil", "", "", LastSpeaker + " " + time.Now().Format("15:04:05")}
 		LcdDisplay(lcdtext, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
-		BackLightTime.Reset(time.Duration(LCDBackLightTimeout) * time.Second)
+		resetBackLightTime()
 	}
 	if OLEDEnabled && Config.Global.Hardware.TargetBoard == "rpi" {
 		Oled.DisplayOn()
@@ -586,7 +555,7 @@ func rxScreen(LastSpeaker string) {
 		oledDisplay(false, 5, OLEDStartColumn, "")
 		oledDisplay(false, 6, OLEDStartColumn, "Please Visit")
 		oledDisplay(false, 7, OLEDStartColumn, "www.talkkonnect.com")
-		BackLightTime.Reset(time.Duration(LCDBackLightTimeout) * time.Second)
+		resetBackLightTime()
 	}
 	if Config.Global.Software.Beacon.Enabled {
 		BeaconTime.Reset(time.Duration(time.Duration(Config.Global.Software.Beacon.BeaconTimerSecs) * time.Second))

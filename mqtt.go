@@ -129,6 +129,10 @@ func (b *Talkkonnect) mqttsubscribe() {
 }
 
 func MQTTPublish(mqttPayload string) {
+	if MQTTClient == nil {
+		log.Println("error: Cannot Publish to MQTT, It Is Not Enabled or Not Connected Yet")
+		return
+	}
 	MQTTPublishPayload = MQTTClient.Publish(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTQos, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTRetained, mqttPayload)
 	SafeGo(func() {
 		<-MQTTPublishPayload.Done()

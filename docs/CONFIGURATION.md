@@ -120,7 +120,7 @@ XML, and the unit is applied in code:
 | `<streamonstartafter>`, `<txonstartafter>`, `<repeattxdelay>` | integer | seconds |
 | `<voiceactivitytimermsecs>` | integer | milliseconds |
 | `<predelay value="…">` / `<postdelay value="…">` under `<multimedia>` | integer | seconds |
-| `<predelay>` / `<postdelay>` under `<ttsmessages>` | integer | **nanoseconds** — effectively no delay (see [§11](#11-known-quirks-and-traps)) |
+| `<predelay>` / `<postdelay>` under `<ttsmessages>` | integer | seconds, `0`–`60`; anything else is ignored with a warning |
 | everything named `*msecs` / `*secs` | integer | as the name says |
 
 **Volumes** come in two flavours depending on where they appear:
@@ -766,8 +766,8 @@ messages.
   <speakvolumeintostream>50</speakvolumeintostream>
   <playvolumeintostream>0.6</playvolumeintostream>
   <gpio name="tts_active_led" enabled="true"/>
-  <predelay value="500" enabled="true"/>
-  <postdelay value="500" enabled="true"/>
+  <predelay value="1" enabled="true"/>
+  <postdelay value="1" enabled="true"/>
 </ttsmessages>
 ```
 
@@ -784,7 +784,7 @@ messages.
 | `<speakvolumeintostream>` | Volume `0–100` for synthesised speech into the stream. |
 | `<playvolumeintostream>` | Gain `0.0–1.0` for file playback into the stream. |
 | `<gpio name= enabled=>` | Drive a named output pin during the announcement. |
-| `<predelay>` / `<postdelay>` | See the caveat in [§11](#11-known-quirks-and-traps) — these do not currently produce a usable delay. |
+| `<predelay>` / `<postdelay>` | Seconds (`0`–`60`) to wait before and after speaking locally, while the `<gpio>` pin is on. Needs `enabled="true"`. |
 
 Generated speech requires outbound internet access. Cached files are reused, so
 repeated announcements work offline.
@@ -918,19 +918,6 @@ not answer at startup is reported in the log, and the pins on it are disabled.
 #### `<max7219>` — 7-segment / matrix display
 
 ```xml
-<max7219 enabled="false">
-  <max7219cascaded>1</max7219cascaded>
-  <spibus>0</spibus>
-  <spidevice>0</spidevice>
-  <brightness>5</brightness>
-</max7219>
-```
-
-Note these are elements in the shipped config but are declared as attributes in the
-parser (`max7219cascaded`, `spibus`, `spidevice`, `brightness` are all `,attr`), so they
-must be written as attributes on `<max7219>` to be read:
-
-```xml
 <max7219 enabled="false" max7219cascaded="1" spibus="0" spidevice="0" brightness="5"/>
 ```
 
@@ -991,13 +978,13 @@ The heart of a hardware build. One `<pin>` per physical connection.
 `analogrelay1` and `analogrelay2` are also accepted names (used by
 [`<analogrelays>`](#612-analogrelays)).
 
-> **Names handled in code but rejected by the validator.** `listening`, `tracking`,
-> `mqtt0`, `mqtt1`, `internetradiotoggle`, `internetradiochannelup`,
-> `internetradiochanneldown`, `internetradiovolup` and `internetradiovoldown` have
-> working handlers but are **not** in the validator's allow-list, so an enabled pin using
-> one is disabled at startup with `Invalid Name`. Reach these functions via the keyboard,
-> HTTP API or MQTT instead. Likewise `radiomodule` is not a valid `device` value even
-> though `<pins>` examples use it.
+> **More button names:** `listening`, `mqtt0`, `mqtt1`, `internetradiotoggle`,
+> `internetradiochannelup`, `internetradiochanneldown`, `internetradiovolup`,
+> `internetradiovoldown` and `tracking`. `mqtt0` and `mqtt1` publish the
+> `<pubpayload>` items `0` and `1`.
+>
+> **`tracking`** is accepted, but the button only plays its sounds: it does not start or stop
+> tracking. `radiomodule` is not a valid `device` value.
 
 Only `type="gpio"` inputs are polled as buttons; MCP23017 pins are configured as inputs
 but the button-press paths run on SoC pins.
@@ -1098,7 +1085,7 @@ HD44780 character LCD, either 4-bit parallel or over an I²C backpack. Requires
 | `<lcdinterfacetype>` | `i2c` or `parallel`. Anything else disables the LCD. |
 | `<lcdi2caddress>` | **Decimal** I²C address — convert the hex from `i2cdetect` (`0x3f` → `63`). Required and non-zero for `i2c`. |
 | `<lcdrspin>` … `<lcdd7pin>` | BCM pin numbers, required and non-zero for `parallel`. A zero disables the LCD. |
-| `<lcdbacklighttimerenabled>` | Turn the backlight off after inactivity. Forced off unless `targetboard="rpi"`. Also disabled unless both OLED and LCD are enabled (see [§11](#11-known-quirks-and-traps)). |
+| `<lcdbacklighttimerenabled>` | Turn the backlight off after inactivity. Forced off unless `targetboard="rpi"`. Needs an enabled LCD or OLED. |
 | `<lcdbacklighttimeoutsecs>` | Idle seconds before blanking. `0` disables the timer with a warning. |
 | `<lcdbacklightpin>` | Backlight control pin. |
 
@@ -1574,7 +1561,7 @@ after `cfg restart`.
 
 ```
 info: Starting XML Configuration Sanity and Logical Checks
-warn: Config Error [Section GPIO] Enabled GPIO Name listening Pin Number 14 Invalid Name
+warn: Config Error [Section GPIO] Enabled GPIO Name listenning Pin Number 14 Invalid Name
 warn: Non-Critical Errors Found In talkkonnect.xml config file please fix errors …
 ```
 
@@ -1619,63 +1606,47 @@ These are real behaviours of the current code. Knowing them saves hours.
    with no warning. `<oledttf>` and `<ttykeyboard>` in the shipped configs fall into
    this category — they parse fine and do nothing.
 
-2. **`<tts>` action names are case-sensitive and must match exactly.** The shipped
-   config contains `muteSpeaker`, `unmuteSpeaker` and `currentvolumelevel`; the code asks
-   for `mutespeaker`, `unmutespeaker`, `currentrxvolumelevel` and
-   `currenttxvolumelevel`. Prompts with the wrong spelling never play. Several other
-   entries in the shipped config (`participants`, `leftjoinedchannel`, `message`,
-   `listentochannelson/off`, `printxmlconfig`) are not requested by any code path.
+2. **`<tts>` action names are case-sensitive and must match exactly.** `muteSpeaker` or
+   `currentvolumelevel`, which older sample configs had, never play; the names are
+   `mutespeaker`, `unmutespeaker`, `currentrxvolumelevel` and `currenttxvolumelevel`.
 
-3. **`<sounds><input>` event names need the `io`/`usb` prefix.** The shipped config uses
-   short names like `txpttstart` and `volup`; the code asks for `iotxpttstart` and
-   `iovolup`. Only `txtogglestart` matches without a prefix. Use the list in
+3. **`<sounds><input>` event names need the `io`/`usb` prefix.** Older sample configs had
+   short names like `txpttstart` and `volup`, which never play; the names are
+   `iotxpttstart` and `iovolup`. Only `txtogglestart` has no prefix. Use the list in
    [§5.8](#58-sounds).
 
-4. **`<sound event="alert">`** appears in the shipped config but is not requested
-   anywhere. The panic alert sound comes from
-   `<panicfunction><filenameandpath>` instead.
+4. **`<sound event="alert">`**, which older sample configs had, is not requested anywhere.
+   The panic alert sound comes from `<panicfunction><filenameandpath>` instead.
 
-5. **Some working GPIO names are rejected by the validator.** `listening`, `tracking`,
-   `mqtt0`, `mqtt1` and the five `internetradio*` names have handlers in `gpio.go` but
-   are not in the validator's allow-list, so enabling such a pin logs
-   `Invalid Name` and disables it. `device="radiomodule"` is likewise not a valid
-   device value.
+5. **The `tracking` button only plays its sounds.** It does not start or stop GPS tracking.
+   `device="radiomodule"` is not a valid device value.
 
 6. **`<listening>` and `<comment><commentbuttonpin>` are ignored.** Button binding is by
    the pin's `name` attribute under `<pins>` (`comment`, `listening`), never by these
    fields.
 
-7. **The LCD backlight timer has an inverted-looking guard.** It is disabled unless
-   *both* `<oled enabled>` and `<lcd enabled>` are true, and it is also forced off when
-   `targetboard` is not `rpi`.
+7. **`<max7219>` settings are attributes.** Written as child elements, as in older sample
+   configs, they are ignored and stay zero.
 
-8. **`<ttsmessages><predelay>` / `<postdelay>` produce no useful delay.** The value is
-   treated as nanoseconds there. The `<multimedia>` equivalents are correctly
-   interpreted as seconds — use those when you need a real gap.
-
-9. **`<max7219>` children must be attributes.** The parser declares
-   `max7219cascaded`, `spibus`, `spidevice` and `brightness` as attributes; writing them
-   as child elements (as some sample configs do) leaves them at zero.
-
-10. **HTTP and MQTT action names differ.** MQTT uses `muteunmute` (with a
+8. **HTTP and MQTT action names differ.** MQTT uses `muteunmute` (with a
     `mute`/`unmute`/`toggle` argument) where HTTP uses three separate actions, and MQTT
     has no `ttsannouncement`, `showversion`, `joinchannel`, `whisperuser`, `setrxvolume`
     or `listapi`. Declaring an MQTT command that has no handler passes the "is it
     defined?" check and then fails at dispatch time with an error in the log.
 
-11. **An HTTP command must be declared in the XML *and* be a built-in.** Adding
+9. **An HTTP command must be declared in the XML *and* be a built-in.** Adding
     `radiovolup` / `radiovoldown` `<command>` entries is needed to reach those handlers —
     the shipped config omits them.
 
-12. **`<tokens enabled="…">` is read from the `<account>` element, not `<tokens>`.** The
+10. **`<tokens enabled="…">` is read from the `<account>` element, not `<tokens>`.** The
     attribute is declared on the account struct, so the flag on `<tokens>` has no effect.
     Tokens themselves are always sent.
 
-13. **`<hardware><radio>` and `<global><Radio>` are different features.** The first is
+11. **`<hardware><radio>` and `<global><Radio>` are different features.** The first is
     the SA818 RF module; the second is internet streaming radio with capitalised tag
     names.
 
-14. **A `relay <n> pulse` holds up the other outputs.** LEDs and relays are switched one
+12. **A `relay <n> pulse` holds up the other outputs.** LEDs and relays are switched one
     after the other, so they wait until the whole [`<pulse>`](#pulse) sequence is over.
 
 ---

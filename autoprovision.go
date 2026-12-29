@@ -46,14 +46,15 @@ import (
 // provisioningTimeout keeps a server that does not answer from holding up the start for ever.
 const provisioningTimeout = 30 * time.Second
 
-func autoProvision() error {
+// autoProvision downloads the config and returns where it saved it.
+func autoProvision() (string, error) {
 	config := Config.Global.Software.AutoProvisioning
 
 	name := config.TkID
 	if len(name) < 8 {
 		macaddress, err := getMacAddr()
 		if err != nil {
-			return errors.New("TkID Configuration Provisioning XML Filenaame Not Found And Cannot Get Mac Address ")
+			return "", errors.New("TkID Configuration Provisioning XML Filenaame Not Found And Cannot Get Mac Address ")
 		}
 		if len(macaddress) > 0 {
 			name = strings.ReplaceAll(macaddress[len(macaddress)-1], ":", "")
@@ -61,7 +62,7 @@ func autoProvision() error {
 		}
 	}
 	if name == "" {
-		return errors.New("no tkid and no MAC address to ask the provisioning server for")
+		return "", errors.New("no tkid and no MAC address to ask the provisioning server for")
 	}
 	if !strings.HasSuffix(strings.ToLower(name), ".xml") {
 		name += ".xml"
@@ -69,10 +70,11 @@ func autoProvision() error {
 
 	fileURL := strings.TrimSuffix(config.URL, "/") + "/" + name
 	log.Println("info: Trying to Autoprovision with URL: ", fileURL)
-	if err := downloadConfig(filepath.Join(config.SaveFilePath, config.SaveFilename), fileURL); err != nil {
-		return fmt.Errorf("error: DownloadFile Module Returned an Error: %q", err.Error())
+	path := filepath.Join(config.SaveFilePath, config.SaveFilename)
+	if err := downloadConfig(path, fileURL); err != nil {
+		return "", fmt.Errorf("error: DownloadFile Module Returned an Error: %q", err.Error())
 	}
-	return nil
+	return path, nil
 }
 
 // downloadConfig replaces the config file at path with the one at url. The file stays as

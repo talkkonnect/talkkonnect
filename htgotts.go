@@ -27,17 +27,88 @@ Modified for talkkonnect by Suvir Kumar <suvir@talkkonnect.com>
 package talkkonnect
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"log"
+	"net/http"
+	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"time"
 )
+
+// maxTTSDelaySecs is the longest <predelay> and <postdelay> in <ttsmessages>. Sample configs
+// used to have 500 there, from when the delays did nothing.
+const maxTTSDelaySecs = 60
+
+var (
+	ttsURL    = "http://translate.google.com/translate_tts"
+	ttsClient = http.Client{Timeout: 30 * time.Second}
+
+	// ttsMessageMu makes text messages wait for each other instead of being spoken at once.
+	ttsMessageMu sync.Mutex
+)
+
+// ttsDelay is how long to wait for a <predelay> or <postdelay>, which holds a number of seconds.
+func ttsDelay(seconds time.Duration, enabled bool) time.Duration {
+	if !enabled || seconds < 0 || seconds > maxTTSDelaySecs {
+		return 0
+	}
+	return seconds * time.Second
+}
+
+// downloadSpeech makes sure fileName has the spoken text. A file that is not an MP3, such as an
+// error page saved by an earlier version, is downloaded again.
+func downloadSpeech(fileName string, text string, language string) error {
+	if saved, err := os.ReadFile(fileName); err == nil && isMP3(saved) {
+		log.Printf("debug: TTS Module Used Existing File %v From TTS Message=%v\n", fileName, text)
+		return nil
+	}
+
+	response, err := ttsClient.Get(fmt.Sprintf("%s?ie=UTF-8&total=1&idx=0&textlen=32&client=tw-ob&q=%s&tl=%s", ttsURL, url.QueryEscape(text), url.QueryEscape(language)))
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("the server answered %v", response.Status)
+	}
+	speech, err := io.ReadAll(response.Body)
+	if err != nil {
+		return err
+	}
+	if !isMP3(speech) {
+		return fmt.Errorf("the server did not send an MP3 but %q", response.Header.Get("Content-Type"))
+	}
+
+	// Renamed when complete, so a full disk does not leave half a file to be reused.
+	partial := fileName + ".part"
+	if err := os.WriteFile(partial, speech, 0600); err != nil {
+		os.Remove(partial)
+		return err
+	}
+	if err := os.Rename(partial, fileName); err != nil {
+		return err
+	}
+	log.Printf("debug: TTS Module Created File %v From TTS Message=%v\n", fileName, text)
+	return nil
+}
+
+func isMP3(data []byte) bool {
+	return bytes.HasPrefix(data, []byte("ID3")) || len(data) > 1 && data[0] == 0xFF && data[1]&0xE0 == 0xE0
+}
 
 func (b *Talkkonnect) Speak(text string, destination string, playBackVolume int, duration float32, loop int, language string) {
 	generatedHashName := generateHashName(text + "\x00" + language)
 	fileNameWithPath := Config.Global.Software.TTSMessages.TTSSoundDirectory + "/" + generatedHashName + ".mp3"
 
 	createFolderIfNotExists(Config.Global.Software.TTSMessages.TTSSoundDirectory)
-	downloadIfNotExists(fileNameWithPath, text, language)
+	if err := downloadSpeech(fileNameWithPath, text, language); err != nil {
+		log.Println("error: TTS Module Cannot Get the Speech: ", err)
+		return
+	}
 
 	log.Printf("info: %v, destination=%v playBackVolume=%v duration=%v loop=%v language=%v\n", text, destination, playBackVolume, duration, loop, language)
 
@@ -84,13 +155,9 @@ func (b *Talkkonnect) TTSPlayerMessage(ttsMessage string, ttsLocalPlay bool, tts
 		if Config.Global.Software.TTSMessages.GPIO.Enabled {
 			GPIOOutPin(Config.Global.Software.TTSMessages.GPIO.Name, "on")
 		}
-		if Config.Global.Software.TTSMessages.PreDelay.Value.Seconds() > 0 {
-			time.Sleep(time.Duration(Config.Global.Software.TTSMessages.PreDelay.Value.Seconds()))
-		}
+		time.Sleep(ttsDelay(Config.Global.Software.TTSMessages.PreDelay.Value, Config.Global.Software.TTSMessages.PreDelay.Enabled))
 		b.Speak(ttsMessage, "local", Config.Global.Software.TTS.Volumelevel, 0, 1, language)
-		if Config.Global.Software.TTSMessages.PostDelay.Value.Seconds() > 0 {
-			time.Sleep(time.Duration(Config.Global.Software.TTSMessages.PostDelay.Value.Seconds()))
-		}
+		time.Sleep(ttsDelay(Config.Global.Software.TTSMessages.PostDelay.Value, Config.Global.Software.TTSMessages.PostDelay.Enabled))
 		if Config.Global.Software.TTSMessages.GPIO.Enabled {
 			GPIOOutPin(Config.Global.Software.TTSMessages.GPIO.Name, "off")
 		}

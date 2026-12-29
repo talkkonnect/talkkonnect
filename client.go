@@ -167,16 +167,17 @@ func Init(file string, ServerIndex string) int {
 
 	if Config.Global.Software.AutoProvisioning.Enabled {
 		log.Println("info: Contacting http Provisioning Server Pls Wait")
-		err := autoProvision()
+		provisioned, err := autoProvision()
 		time.Sleep(5 * time.Second)
 		if err != nil {
 			FatalCleanUp("Error from AutoProvisioning Module " + err.Error())
 			return 0
 		} else {
 			log.Println("info: Loading XML Config")
-			ConfigXMLFile = file
-			if err := readxmlconfig(ConfigXMLFile, false); err != nil {
+			if err := readxmlconfig(provisioned, false); err != nil {
 				log.Println("error: Cannot Load the Provisioned Config, Keeping the Previous One: ", err)
+			} else {
+				ConfigXMLFile = provisioned
 			}
 		}
 	}
@@ -360,7 +361,7 @@ func (b *Talkkonnect) ClientStart() {
 					lcd := hd44780.NewI2C4bit(LCDI2CAddress)
 					if err := lcd.Open(); err != nil {
 						log.Println("error: Can't open lcd: " + err.Error())
-						return
+						continue
 					}
 					lcd.ToggleBacklight()
 				}

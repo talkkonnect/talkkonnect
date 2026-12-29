@@ -181,11 +181,15 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 				}
 				lang := ttsLanguageForMessage(msgText)
 				if Config.Global.Software.TTSMessages.TTSMessageFromTag {
-					voiceMessage := fmt.Sprintf("Message from %v %v", sender, msgText)
-					b.TTSPlayerMessage(voiceMessage, Config.Global.Software.TTSMessages.LocalPlay, Config.Global.Software.TTSMessages.PlayIntoStream, lang)
-				} else {
-					b.TTSPlayerMessage(msgText, Config.Global.Software.TTSMessages.LocalPlay, Config.Global.Software.TTSMessages.PlayIntoStream, lang)
+					msgText = fmt.Sprintf("Message from %v %v", sender, msgText)
 				}
+				// Not here: this is the goroutine that reads from the server, and speaking takes
+				// as long as the download, the delays and the message together.
+				SafeGo(func() {
+					ttsMessageMu.Lock()
+					defer ttsMessageMu.Unlock()
+					b.TTSPlayerMessage(msgText, Config.Global.Software.TTSMessages.LocalPlay, Config.Global.Software.TTSMessages.PlayIntoStream, lang)
+				})
 			}
 		}
 	}

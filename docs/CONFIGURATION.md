@@ -87,7 +87,7 @@ Reloading:
 | --- | --- |
 | `Ctrl-B` on the terminal | Live reload — re-reads the file and applies the *reloadable* subset (see [§9](#9-live-reload--what-can-change-at-runtime)) |
 | `Ctrl-H` on the terminal | Re-run the sanity checker against the in-memory config |
-| `http://<host>:<port>/config` | Web editor: saves the posted XML back to disk, then live-reloads it |
+| `http://<host>:<port>/config` | Web editor: checks the posted XML, saves it (keeping a `.bak`), then live-reloads it |
 | `cfg set <path> <value>` in the bottom CLI | Change one leaf value at runtime; `cfg save` writes it back, `cfg restart` re-execs |
 | Restart the process | Only way to apply hardware sections (GPIO, LCD/OLED, GPS, keyboard devices) |
 
@@ -1511,7 +1511,8 @@ Control at runtime with `radiotoggle`, `radionext`, `radioprev`, `radiovolup`,
 ## 9. Live reload — what can change at runtime
 
 `Ctrl-B` (or a save from the `/config` web editor) re-reads the file but applies only an
-allow-list of settings. Everything else keeps its startup value until you restart.
+allow-list of settings. Everything else keeps its startup value until you restart. A file that
+cannot be parsed is reported and changes nothing.
 
 **Applied on live reload:**
 

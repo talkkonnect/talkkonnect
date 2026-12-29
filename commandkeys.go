@@ -821,8 +821,8 @@ func (b *Talkkonnect) cmdLiveReload() {
 	log.Println("info: XML Config Live Reload")
 	err := readxmlconfig(ConfigXMLFile, true)
 	if err != nil {
-		message := err.Error()
-		FatalCleanUp(message)
+		log.Println("error: Config Not Reloaded, Keeping the Settings in Use: ", err)
+		sshRemoteReplyF("Config not reloaded, keeping the settings in use: %v\n", err)
 	}
 }
 

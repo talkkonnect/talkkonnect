@@ -1,16 +1,17 @@
 package talkkonnect
 
 import (
-	//	"fmt"
+	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"html/template"
-	"io/ioutil"
 	"log"
 	"net/http"
-	// "os"
+	"os"
+	"strings"
 )
 
-const configTemplate = `
-<!DOCTYPE html>
+const configTemplate = `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -143,6 +144,7 @@ const configTemplate = `
             {{end}}
         </h1>
         <form action="/config" method="POST">
+            <input type="hidden" name="version" value="{{.Version}}">
             <textarea name="xmlcontent" spellcheck="false">{{.Content}}</textarea>
             <div class="actions">
                 <button type="submit">Save Configuration</button>
@@ -155,9 +157,12 @@ const configTemplate = `
 
 type configPageData struct {
 	Content    string
+	Version    string // of the file the content was made from
 	Message    string
 	StatusType string // "success" or "error"
 }
+
+var configPage = template.Must(template.New("config").Parse(configTemplate))
 
 func (b *Talkkonnect) httpConfig(w http.ResponseWriter, r *http.Request) {
 	if !remoteControlHTTPClientIPAllowed(r) {
@@ -166,59 +171,88 @@ func (b *Talkkonnect) httpConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tmpl, err := template.New("config").Parse(configTemplate)
-	if err != nil {
-		http.Error(w, "Failed to parse template: "+err.Error(), http.StatusInternalServerError)
+	status := http.StatusOK
+	var data configPageData
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		content, err := os.ReadFile(ConfigXMLFile)
+		if err != nil {
+			status = http.StatusInternalServerError
+			data.Message, data.StatusType = "Failed to read config file: "+err.Error(), "error"
+		}
+		data.Content, data.Version = string(content), configVersion(content)
+	case http.MethodPost:
+		// Without this any web page open in a browser that can reach us could send one.
+		if err := http.NewCrossOriginProtection().Check(r); err != nil {
+			log.Printf("error: HTTP config change from %q rejected, it comes from another web site\n", r.RemoteAddr)
+			http.Error(w, "403 forbidden: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		data, status = b.saveWebConfig(r)
+	default:
+		w.Header().Set("Allow", "GET, HEAD, POST")
+		http.Error(w, "405 method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	data := configPageData{}
-
-	if r.Method == http.MethodPost {
-		err := r.ParseForm()
-		if err != nil {
-			data.Message = "Failed to parse form: " + err.Error()
-			data.StatusType = "error"
-		} else {
-			newXMLContent := r.FormValue("xmlcontent")
-
-			// Save the new XML content back to the file
-			err := ioutil.WriteFile(ConfigXMLFile, []byte(newXMLContent), 0644)
-			if err != nil {
-				data.Message = "Failed to write config file: " + err.Error()
-				data.StatusType = "error"
-			} else {
-				log.Println("success: Received and updated Talkkonnect config from web interface.")
-
-				// Attempt to live-reload the internal application state
-				err = readxmlconfig(ConfigXMLFile, true)
-				if err != nil {
-					data.Message = "Config saved, but validation/reload failed: " + err.Error()
-					data.StatusType = "error"
-					log.Println("error: Validation/reload failed after saving web config:", err)
-				} else {
-					CheckConfigSanity(true)
-					data.Message = "Configuration saved and reloaded successfully!"
-					data.StatusType = "success"
-				}
-			}
-		}
-	}
-
-	// Read current file context
-	fileContent, err := ioutil.ReadFile(ConfigXMLFile)
-	if err != nil {
-		if data.Message == "" {
-			data.Message = "Loaded default UI context for config string, but reading raw XML failed: " + err.Error()
-			data.StatusType = "error"
-		}
-	} else {
-		data.Content = string(fileContent)
-	}
-
-	w.Header().Set("Content-Type", "text/html")
-	err = tmpl.Execute(w, data)
-	if err != nil {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store") // there are passwords in it
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.WriteHeader(status)
+	if err := configPage.Execute(w, data); err != nil {
 		log.Println("error: Failed to execute template:", err)
 	}
+}
+
+// configVersion identifies the content of the file a page was made from.
+func configVersion(content []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(content))
+}
+
+// saveWebConfig saves and applies a posted configuration. The file is only touched once
+// it is known that talkkonnect can start with it. When it is not saved the page shows
+// what was posted, so that no work is lost.
+func (b *Talkkonnect) saveWebConfig(r *http.Request) (configPageData, int) {
+	if err := r.ParseForm(); err != nil {
+		return configPageData{Message: "Not saved, failed to parse form: " + err.Error(), StatusType: "error"}, http.StatusBadRequest
+	}
+	// browsers send the lines of a textarea with CRLF
+	content := strings.ReplaceAll(r.FormValue("xmlcontent"), "\r\n", "\n")
+	version := r.FormValue("version")
+	fail := func(status int, message string) (configPageData, int) {
+		log.Println("error: Config from web interface not saved: " + message)
+		return configPageData{Content: content, Version: version, Message: "Not saved: " + message, StatusType: "error"}, status
+	}
+
+	configFileMu.Lock()
+	defer configFileMu.Unlock()
+
+	original, err := os.ReadFile(ConfigXMLFile)
+	if err != nil {
+		return fail(http.StatusInternalServerError, err.Error())
+	}
+	updated := []byte(content)
+	if bytes.Contains(original, []byte("\r\n")) {
+		updated = []byte(strings.ReplaceAll(content, "\n", "\r\n"))
+	}
+	if err := validateConfigXML(updated); err != nil {
+		return fail(http.StatusBadRequest, err.Error())
+	}
+	if current := configVersion(original); version != "" && version != current && !bytes.Equal(updated, original) {
+		version = current
+		return fail(http.StatusConflict, "the file was changed by someone else since you opened this page. Save again to overwrite that change, or copy your text and reload the page")
+	}
+	if err := saveConfigFile(ConfigXMLFile, original, updated); err != nil {
+		return fail(http.StatusInternalServerError, err.Error())
+	}
+	log.Println("info: Received and updated Talkkonnect config from web interface.")
+
+	data := configPageData{Content: string(updated), Version: configVersion(updated)}
+	if err := readxmlconfig(ConfigXMLFile, true); err != nil {
+		log.Println("error: Reload failed after saving web config:", err)
+		data.Message, data.StatusType = "Saved, but not applied: "+err.Error(), "error"
+		return data, http.StatusInternalServerError
+	}
+	data.Message, data.StatusType = "Saved and applied. Accounts, audio devices and hardware change after a restart.", "success"
+	return data, http.StatusOK
 }

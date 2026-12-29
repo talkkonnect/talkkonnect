@@ -186,6 +186,7 @@ type UIStatus struct {
 	VoiceTarget    UIVoiceTarget       `json:"voiceTarget"`
 	Multicast      UIMulticast         `json:"multicast"`
 	VOX            bool                `json:"vox"`
+	Replay         UIReplay            `json:"replay"`
 	InternetRadio  InternetRadioStatus `json:"internetRadio"`
 	IPAddress      string              `json:"ipAddress"`
 	Bitrate        string              `json:"bitrate"`
@@ -365,6 +366,7 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		VoiceTarget:   uiVoiceTargetSnapshot(),
 		Multicast:     multicastUISnapshot(),
 		VOX:           Config.Global.Software.Settings.TXAudio.VOX.Enabled,
+		Replay:        replayUISnapshot(),
 		Receiving:     ReceivingVoice,
 		Scanning:      ScanIsRunning(),
 		ScanHold:      ScanIsHolding(),

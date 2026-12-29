@@ -31,11 +31,19 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.23.01"
+	talkkonnectVersion  string = "4.24.01"
 	talkkonnectReleased string = "29 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.01
+added instant replay (new <replay> section of the XML config). The calls received last are kept in memory,
+never on disk, and can be heard again on the speaker: replaylast plays the last call, and the one before it
+when asked again while it plays, replaymissed plays the calls that came while the speaker was muted and
+replaystop stops. Available over httpapi, mqtt, the keyboard, push buttons on GPIO inputs (replaylast and
+replaymissed) and the replay CLI command (replay last|missed|stop|list), and reported in the /uistatus
+replay object. A live call or transmitting ends the replay. Off unless enabled.
 
 version 4.23.01
 added <txtimeoutsecs>, a time limit for every live transmission, so that a stuck PTT button cannot block

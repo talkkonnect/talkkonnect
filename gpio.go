@@ -352,6 +352,11 @@ var (
 	VOXButtonState uint
 	VOXPushbutton  bool
 
+	ReplayLastButtonUsed   bool
+	ReplayLastButtonPin    uint
+	ReplayMissedButtonUsed bool
+	ReplayMissedButtonPin  uint
+
 	MQTT0ButtonUsed  bool
 	MQTT0Button      *tkInputLine
 	MQTT0ButtonPin   uint
@@ -548,6 +553,14 @@ func (b *Talkkonnect) initGPIO() {
 				VOXUsed = true
 				VOXButtonPin = io.PinNo
 				VOXPushbutton = io.Device == "pushbutton"
+			}
+			if io.Name == "replaylast" && io.PinNo > 0 {
+				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
+				ReplayLastButtonUsed, ReplayLastButtonPin = true, io.PinNo
+			}
+			if io.Name == "replaymissed" && io.PinNo > 0 {
+				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
+				ReplayMissedButtonUsed, ReplayMissedButtonPin = true, io.PinNo
 			}
 			if io.Name == "mqtt0" && io.PinNo > 0 {
 				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
@@ -1222,6 +1235,9 @@ func (b *Talkkonnect) initGPIO() {
 			}
 		}()
 	}
+
+	watchReplayButton(&ReplayLastButtonUsed, ReplayLastButtonPin, "replaylast", b.cmdReplayLast)
+	watchReplayButton(&ReplayMissedButtonUsed, ReplayMissedButtonPin, "replaymissed", b.cmdReplayMissed)
 
 	if MQTT0ButtonUsed {
 		MQTT0Button = openBtnPullup(&MQTT0ButtonUsed, MQTT0ButtonPin, "talkkonnect:mqtt0")
@@ -2200,6 +2216,22 @@ func GPIOInputPinControl(name string, command string) {
 					VOXUsed = !VOXUsed
 				}
 				log.Printf("%v Enabled is Now Set To %v\n", io.Name, VOXUsed)
+			}
+			for _, button := range []struct {
+				name string
+				used *bool
+			}{{"replaylast", &ReplayLastButtonUsed}, {"replaymissed", &ReplayMissedButtonUsed}} {
+				if io.Name == button.name && io.Name == name {
+					switch command {
+					case "off":
+						*button.used = false
+					case "on":
+						*button.used = true
+					case "toggle":
+						*button.used = !*button.used
+					}
+					log.Printf("%v Enabled is Now Set To %v\n", io.Name, *button.used)
+				}
 			}
 			if io.Name == "mqtt0" && io.Name == name {
 				switch command {

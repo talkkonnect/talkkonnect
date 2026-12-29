@@ -229,6 +229,14 @@ func (b *Talkkonnect) executeKeyboardCommand(kb KBStruct) {
 	case "voxtoggle":
 		playIOMedia("usbvoxtoggle")
 		b.cmdVOXToggle()
+	case "replaylast":
+		playIOMedia("usbreplaylast")
+		b.cmdReplayLast()
+	case "replaymissed":
+		playIOMedia("usbreplaymissed")
+		b.cmdReplayMissed()
+	case "replaystop":
+		b.cmdReplayStop()
 	default:
 		log.Println("error: Command Not Defined ", strings.ToLower(kb.Command))
 	}

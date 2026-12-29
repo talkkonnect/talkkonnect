@@ -365,6 +365,8 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 					}
 				}
 
+				interruptReplay()
+
 				if Config.Global.Software.Settings.CancellableStream && NowStreaming {
 					IsPlayStream = !IsPlayStream
 					NowStreaming = IsPlayStream

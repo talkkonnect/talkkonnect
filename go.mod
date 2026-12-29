@@ -46,7 +46,7 @@ require (
 	github.com/talkkonnect/embd v0.0.0-20210824124053-e127c37e1577 // indirect
 	github.com/talkkonnect/go-i2c v0.0.0-20190316095740-e326afb7fdb1 // indirect
 	github.com/talkkonnect/go-logger v0.0.0-20190316101244-635f8e12dd6c // indirect
-	github.com/talkkonnect/gopus v0.0.0-20220213040034-763f05853b2f // indirect
+	github.com/talkkonnect/gopus v0.0.0-20220213040034-763f05853b2f
 	golang.org/x/sync v0.25.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )

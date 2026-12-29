@@ -375,7 +375,10 @@ Fetch the config from an HTTP server at boot, then reload from the downloaded co
 ```
 
 All four children are mandatory when enabled, otherwise provisioning is disabled with a
-warning. `<tkid>` identifies this device to the server. A provisioning failure is fatal.
+warning. `<tkid>` names the file to fetch, with or without `.xml` at the end. A `<tkid>` of fewer
+than 8 characters is replaced by the MAC address of the device without the colons. A provisioning
+failure is fatal, but the local file is only replaced by a complete and usable config, and what it
+held before is kept in a `.bak` file next to it.
 
 ### 5.5 `<beacon>`
 
@@ -1147,11 +1150,11 @@ NMEA GPS on a serial port.
 
 | Tag | Notes |
 | --- | --- |
-| `<port>` | Device path. **Must exist at startup** or GPS is disabled with a warning. |
+| `<port>` | Device path. If it is not there at startup you get a warning; it is opened again for every position request, so a receiver plugged in later works. |
 | `<baud>` | One of `2400`, `4800`, `9600`, `14400`, `19200`, `38400`, `57600`, `115200`. Anything else disables GPS. |
 | `<even>` / `<odd>` | Parity. Setting **both** disables GPS. Both `false` = no parity. |
 | `<stopbits>` / `<databits>` | Must be non-zero, typically `1` and `8`. |
-| `<chartimeout>` / `<minread>` | Read timing: inter-character timeout and minimum bytes per read. |
+| `<chartimeout>` / `<minread>` | No longer used, talKKonnect sets the read timing itself. |
 | `<rx>` | Enable receiving. |
 | `<txdata>` | Optional initialisation string sent to the module. |
 | `<rs485*>` | RS-485 transceiver direction control. |
@@ -1583,7 +1586,7 @@ Summary of automatic corrections:
 | Beacon, SMTP, SSH console, autoprovisioning, MQTT missing required children | Feature disabled |
 | GPIO pin with bad direction / device / name / number / chipid | That pin disabled |
 | LCD interface type or required pins invalid | LCD disabled |
-| GPS port missing, bad baud, both parities, zero stop/data bits | GPS disabled |
+| GPS port not set, bad baud, both parities, zero stop/data bits | GPS disabled |
 | `<ignoreuserregex>` shorter than 4 chars | Ignore-user disabled |
 | Internet radio `InterruptionMode` / `MasterVolume` invalid | Reset to `stop` / `50` |
 | Keyboard action not recognised, or scan id 0 / >255 | That binding disabled |

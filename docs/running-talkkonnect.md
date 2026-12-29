@@ -723,12 +723,14 @@ copy, so a fleet of units can be provisioned centrally.
 </autoprovisioning>
 ```
 
-* `<tkid>` identifies this device to the provisioning server and selects the file it serves
+* `<tkid>` names the file to fetch for this device, with or without `.xml` at the end. Fewer than 8
+  characters are replaced by the MAC address of the device without the colons
 * `<url>` is the provisioning web server hosting the XML
 * `<savefilepath>` and `<savefilename>` are where the fetched file is written locally
 
 All four are mandatory when enabled, otherwise provisioning is disabled with a warning. **A
-provisioning failure is fatal** — a unit that cannot reach its server will not start.
+provisioning failure is fatal** — a unit that cannot reach its server will not start. The local file is
+only replaced by a complete and usable config, and what it held before is kept in a `.bak` file.
 
 Full detail: [CONFIGURATION.md §5.4](./CONFIGURATION.md#54-autoprovisioning).
 
@@ -1507,8 +1509,8 @@ An NMEA GPS on a serial port — a u-blox 6 USB module, for example, which usual
 </gps>
 ```
 
-Set `enabled="false"` if you have no GPS. `<port>` **must exist at startup** or GPS is disabled with a
-warning. `<baud>` must be one of 2400, 4800, 9600, 14400, 19200, 38400, 57600 or 115200 — anything
+Set `enabled="false"` if you have no GPS. If `<port>` is not there at startup you get a
+warning; it is opened again for every position request, so a receiver plugged in later works. `<baud>` must be one of 2400, 4800, 9600, 14400, 19200, 38400, 57600 or 115200 — anything
 else disables GPS. Setting **both** `<even>` and `<odd>` disables GPS; both false means no parity.
 `<stopbits>` and `<databits>` must be non-zero, typically 1 and 8. `<gpsinfoverbose>` logs every
 parsed sentence and is for bring-up only; `<gpsdiagsounds>` gives audible feedback when a fix is
@@ -1948,7 +1950,7 @@ The corrections it makes automatically:
 | Beacon, SMTP, SSH console, autoprovisioning or MQTT missing required children | Feature disabled |
 | GPIO pin with a bad direction, device, name, number or chipid | That pin disabled |
 | LCD interface type or required pins invalid | LCD disabled |
-| GPS port missing, bad baud, both parities, zero stop/data bits | GPS disabled |
+| GPS port not set, bad baud, both parities, zero stop/data bits | GPS disabled |
 | `<ignoreuserregex>` shorter than 4 characters | Ignore-user disabled |
 | Internet radio `InterruptionMode` / `MasterVolume` invalid | Reset to `stop` / `50` |
 | Keyboard action not recognised, or scan id 0 or > 255 | That binding disabled |

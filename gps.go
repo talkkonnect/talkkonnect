@@ -31,15 +31,18 @@
 package talkkonnect
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/adrianmo/go-nmea"
@@ -81,12 +84,10 @@ var (
 	TraccarDiagSounds bool = true
 )
 
-var (
-	RMCSentenceValid bool
-	GGASentenceValid bool
-	GSVSentenceValid bool
-	goodGPSRead      bool
-)
+// gpsAttemptTime is how long one attempt waits for a position. Receivers report once a second.
+const gpsAttemptTime = 4 * time.Second
+
+var gpsMu sync.Mutex // one reader of the serial port at a time, two would each get half
 
 var (
 	TCPErrorCount      int
@@ -95,152 +96,157 @@ var (
 	HTTPErrorThreshold int = 17280
 )
 
+// getGpsPosition reads the GPS until it has a position and passes that on to whoever
+// shows or reports it. An error means the receiver cannot be read now. It leaves the GPS
+// enabled, so that the next request finds a receiver that was plugged in since.
 func getGpsPosition(verbosity int) (bool, error) {
-	RMCSentenceValid = false
-	GGASentenceValid = false
-	GSVSentenceValid = false
-	goodGPSRead = false
+	position, good, err := readGPSReceiver(gpsAttemptTime)
+	if err != nil || !good {
+		return false, err
+	}
+	log.Printf("debug: GPS Good Read Broadcasting to %v GPSDataChannelReceivers\n", GPSDataChannelReceivers)
+	for a := 0; a < GPSDataChannelReceivers; a++ {
+		GNSSDataPublic <- position
+		time.Sleep(100 * time.Millisecond)
+	}
+	return true, nil
+}
 
-	if Config.Global.Hardware.GPS.Enabled {
+func readGPSReceiver(limit time.Duration) (position GNSSDataStruct, good bool, err error) {
+	gpsMu.Lock()
+	defer gpsMu.Unlock()
 
-		if Config.Global.Hardware.GPS.Port == "" {
-			return false, errors.New("gnss port not specified")
-		}
+	config := Config.Global.Hardware.GPS
+	if !config.Enabled {
+		return position, false, errors.New("gnss not enabled")
+	}
+	if config.Port == "" {
+		return position, false, errors.New("gnss port not specified")
+	}
+	if config.Even && config.Odd {
+		return position, false, errors.New("can't specify both even and odd parity")
+	}
+	if !config.Rx {
+		return position, false, errors.New("receiving from the gnss module is not enabled")
+	}
+	txData, err := hex.DecodeString(config.TxData)
+	if err != nil {
+		return position, false, errors.New("cannot decode hex data")
+	}
 
-		if Config.Global.Hardware.GPS.Even && Config.Global.Hardware.GPS.Odd {
-			return false, errors.New("can't specify both even and odd parity")
-		}
+	parity := serial.PARITY_NONE
+	if config.Even {
+		parity = serial.PARITY_EVEN
+	} else if config.Odd {
+		parity = serial.PARITY_ODD
+	}
 
-		parity := serial.PARITY_NONE
+	// With a minimum read size a silent receiver would block the read for ever. Without
+	// one it returns what there is, or io.EOF after half a second of silence.
+	port, err := serial.Open(serial.OpenOptions{
+		PortName:               config.Port,
+		BaudRate:               config.Baud,
+		DataBits:               config.DataBits,
+		StopBits:               config.StopBits,
+		MinimumReadSize:        0,
+		InterCharacterTimeout:  500,
+		ParityMode:             parity,
+		Rs485Enable:            config.Rs485,
+		Rs485RtsHighDuringSend: config.Rs485HighDuringSend,
+		Rs485RtsHighAfterSend:  config.Rs485HighAfterSend,
+	})
+	if err != nil {
+		return position, false, fmt.Errorf("cannot open serial port: %w", err)
+	}
+	defer port.Close()
 
-		if Config.Global.Hardware.GPS.Even {
-			parity = serial.PARITY_EVEN
-		} else if Config.Global.Hardware.GPS.Odd {
-			parity = serial.PARITY_ODD
-		}
-
-		options := serial.OpenOptions{
-			PortName:               Config.Global.Hardware.GPS.Port,
-			BaudRate:               Config.Global.Hardware.GPS.Baud,
-			DataBits:               Config.Global.Hardware.GPS.DataBits,
-			StopBits:               Config.Global.Hardware.GPS.StopBits,
-			MinimumReadSize:        Config.Global.Hardware.GPS.MinRead,
-			InterCharacterTimeout:  Config.Global.Hardware.GPS.CharTimeOut,
-			ParityMode:             parity,
-			Rs485Enable:            Config.Global.Hardware.GPS.Rs485,
-			Rs485RtsHighDuringSend: Config.Global.Hardware.GPS.Rs485HighDuringSend,
-			Rs485RtsHighAfterSend:  Config.Global.Hardware.GPS.Rs485HighAfterSend,
-		}
-
-		f, err := serial.Open(options)
-
+	if len(txData) > 0 {
+		log.Println("debug: Sending To Serial ", hex.EncodeToString(txData))
+		count, err := port.Write(txData)
 		if err != nil {
-			Config.Global.Hardware.GPS.Enabled = false
-			return false, errors.New("cannot open serial port")
-		} else {
-			defer f.Close()
+			return position, false, fmt.Errorf("error writing to serial port: %w", err)
 		}
+		log.Printf("debug: Wrote %v Bytes To Serial\n", count)
+	}
 
-		if Config.Global.Hardware.GPS.TxData != "" {
-			txData_, err := hex.DecodeString(Config.Global.Hardware.GPS.TxData)
+	good, err = readNMEA(port, limit)
+	return GNSSData, good, err
+}
 
-			if err != nil {
-				Config.Global.Hardware.GPS.Enabled = false
-				return false, errors.New("cannot decode hex data")
-			}
+// readNMEA reads sentences into GNSSData until each of the three kinds was there or the
+// time is up. io.EOF only means that the receiver paused.
+func readNMEA(port io.Reader, limit time.Duration) (bool, error) {
+	var haveRMC, haveGGA, haveGSV bool
+	var pending []byte
+	buffer := make([]byte, 512)
 
-			log.Println("debug: Sending To Serial ", hex.EncodeToString(txData_))
-
-			count, err := f.Write(txData_)
-
-			if err != nil {
-				return false, errors.New("error writing to serial port")
-			} else {
-				log.Printf("debug: Wrote %v Bytes To Serial\n", count)
-			}
-
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); {
+		n, err := port.Read(buffer)
+		if err != nil && err != io.EOF {
+			return false, fmt.Errorf("error reading from serial port: %w", err)
 		}
-
-		if Config.Global.Hardware.GPS.Rx {
-			serialPort, err := serial.Open(options)
-			if err != nil {
-				log.Println("warn: Unable to Open Serial Port Error ", err)
+		if n == 0 {
+			time.Sleep(10 * time.Millisecond) // an unplugged port reports io.EOF at once
+			continue
+		}
+		pending = append(pending, buffer[:n]...)
+		for {
+			end := bytes.IndexByte(pending, '\n')
+			if end < 0 {
+				break
 			}
+			line := strings.TrimSpace(string(pending[:end]))
+			pending = pending[end+1:]
 
-			defer serialPort.Close()
-
-			reader := bufio.NewReader(serialPort)
-			scanner := bufio.NewScanner(reader)
-
-			for scanner.Scan() {
-				s, err := nmea.Parse(scanner.Text())
-				if err == nil {
-
-					switch s.DataType() {
-
-					case nmea.TypeRMC:
-						{
-							m := s.(nmea.RMC)
-							if m.Latitude != 0 && m.Longitude != 0 && !RMCSentenceValid {
-								RMCSentenceValid = true
-								GNSSData.DateTime = time.Now().UTC()
-								GNSSData.Date = fmt.Sprintf("%v", m.Date)
-								GNSSData.Time = fmt.Sprintf("%v", m.Time)
-								GNSSData.Validity = fmt.Sprintf("%v", m.Validity)
-								GNSSData.Lattitude = m.Latitude
-								GNSSData.Longitude = m.Longitude
-								GNSSData.Speed = m.Speed
-								GNSSData.Course = m.Course
-								GNSSData.Variation = m.Variation
-								GNSSData.RMCRaw = m.Raw
-							}
-						}
-					case nmea.TypeGGA:
-						{
-							m := s.(nmea.GGA)
-							if m.Latitude != 0 && m.Longitude != 0 && !GGASentenceValid {
-								GGASentenceValid = true
-								GNSSData.FixQuality = m.FixQuality
-								GNSSData.SatsInUse = m.NumSatellites
-								GNSSData.HDOP = m.HDOP
-								GNSSData.Altitude = m.Altitude
-							}
-						}
-
-					case nmea.TypeGSV:
-						{
-							m := s.(nmea.GSV)
-							for i := range m.Info {
-								if m.Info[i].SNR > 0 && !GSVSentenceValid {
-									GNSSData.GSVData[i].PRNNumber = s.(nmea.GSV).Info[i].SVPRNNumber
-									GNSSData.GSVData[i].SNR = s.(nmea.GSV).Info[i].SNR
-									GNSSData.GSVData[i].Azimuth = s.(nmea.GSV).Info[i].Azimuth
-									if i >= 3 {
-										GSVSentenceValid = true
-										GNSSData.SatsInView = m.NumberSVsInView
-									}
-								}
-							}
+			sentence, err := nmea.Parse(line)
+			if err != nil {
+				continue
+			}
+			switch m := sentence.(type) {
+			case nmea.RMC:
+				if m.Latitude != 0 && m.Longitude != 0 && !haveRMC {
+					haveRMC = true
+					GNSSData.DateTime = time.Now().UTC()
+					GNSSData.Date = fmt.Sprintf("%v", m.Date)
+					GNSSData.Time = fmt.Sprintf("%v", m.Time)
+					GNSSData.Validity = fmt.Sprintf("%v", m.Validity)
+					GNSSData.Lattitude = m.Latitude
+					GNSSData.Longitude = m.Longitude
+					GNSSData.Speed = m.Speed
+					GNSSData.Course = m.Course
+					GNSSData.Variation = m.Variation
+					GNSSData.RMCRaw = m.Raw
+				}
+			case nmea.GGA:
+				if m.Latitude != 0 && m.Longitude != 0 && !haveGGA {
+					haveGGA = true
+					GNSSData.FixQuality = m.FixQuality
+					GNSSData.SatsInUse = m.NumSatellites
+					GNSSData.HDOP = m.HDOP
+					GNSSData.Altitude = m.Altitude
+				}
+			case nmea.GSV:
+				for i := range m.Info {
+					if i < len(GNSSData.GSVData) && m.Info[i].SNR > 0 && !haveGSV {
+						GNSSData.GSVData[i].PRNNumber = m.Info[i].SVPRNNumber
+						GNSSData.GSVData[i].SNR = m.Info[i].SNR
+						GNSSData.GSVData[i].Azimuth = m.Info[i].Azimuth
+						if i == len(GNSSData.GSVData)-1 {
+							haveGSV = true
+							GNSSData.SatsInView = m.NumberSVsInView
 						}
 					}
 				}
 			}
-
-			if RMCSentenceValid && GGASentenceValid && GSVSentenceValid {
-				goodGPSRead = true
-				log.Printf("debug: GPS Good Read Broadcasting to %v GPSDataChannelReceivers\n", GPSDataChannelReceivers)
-				for a := 0; a < GPSDataChannelReceivers; a++ {
-					GNSSDataPublic <- GNSSData
-					time.Sleep(100 * time.Millisecond)
-				}
+			if haveRMC && haveGGA && haveGSV {
+				return true, nil
 			}
-
-		} else {
-			return false, errors.New("error parsing gnss module")
 		}
-		return goodGPSRead, nil
+		if len(pending) > 4096 {
+			pending = nil // not NMEA, perhaps the wrong baud rate
+		}
 	}
-	return false, errors.New("gnss not enabled")
+	return false, nil
 }
 
 func httpSendTraccar(tprotocol string) {

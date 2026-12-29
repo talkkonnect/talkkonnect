@@ -36,6 +36,79 @@ const (
 )
 
 /* Release Notes
+changes since version 4.21.01, not released under a version number yet
+(made with Claude AI, see the git log for the details of each one)
+
+Crashes and hangs
+fixed crash when a channel is deleted on the server
+fixed crash on channel up after a channel was added on the server
+fixed crash when users or channels are listed while the server changes them
+fixed crash on connect when no voice targets are configured
+fixed crash on console commands used while not connected
+fixed crash on mqtt commands without a handler (mute-toggle, ttsannouncement) and on "relay 1 on"
+fixed crash on publishing to mqtt while mqtt is off
+fixed hang when a transmission is stopped right after it started
+
+Channels and accounts
+fixed channel up/down being stuck on sub-channels
+fixed channel up/down, scanning and /uistatus ignoring the channels from before connecting
+fixed flooding the server with permission queries for as long as talkkonnect was connected
+fixed listentochannels and the console using the wrong account when a non-default account is listed first
+fixed the old server still being used after autoprovisioning
+fixed crash on a wrong nextserverindex or -serverindex, the first account is used instead
+
+Voice targets
+fixed only the last user or channel of a voice target hearing anything
+voice targets now follow users who connect later or again
+channels of a voice target can be given by path such as Root/Ops/North
+voice target ids are limited to 30, because 31 is the echo test of the server
+
+Transmitting, panic and recording
+fixed transmit being stuck on after a disconnect
+<txlockout> now works for every source (keyboard, web, mqtt, quansheng), not only the gpio PTT button
+a panic alert transmits even when <txlockout> would refuse it
+the panic alarm, TX lock, email and recording no longer depend on the GPS position
+the TX lock of a panic alert holds until its time is over or the connection is lost
+fixed the first press of the TX toggle stopping instead of starting
+removed <eavesdrop>, which never did anything (a config that has it still loads)
+recording continues in a new file after a write error such as a full disk
+only warn about dropped receive audio buffers at 15 or more drops in 5 seconds
+
+GPIO, MQTT, GPS and Traccar
+fixed MCP23017 setup: device addresses 32 to 39, chip ids with gaps, fewer than 16 pins
+a MCP23017 that does not answer no longer stops the setup of all buttons
+fixed the mqtt relay command, and outputs that stayed on when switched off or after a pulse
+the listening, tracking, mqtt0, mqtt1 and internetradio button names are accepted in the config
+the GPS receiver is tried again when it was missing, and positions are returned with a minimum read size of 1
+added <trackintervalsecs> to send the position to Traccar at an interval (off unless set)
+the tracking button now pauses and resumes sending the position at that interval
+Traccar serverurl and serverip are read as attributes as documented
+
+Configuration
+/config now asks for the login set in the new <configeditor> element. Without a password there
+the page only answers requests from the device itself
+the web editor and autoprovisioning no longer save a config that talkkonnect cannot start with,
+and keep the previous file as .bak
+fixed key changes having no effect after a config reload, and Ctrl-B ending talkkonnect on a mistake in the file
+the enabled attribute of <tokens> is honoured
+fixed the backlight timer needing both an LCD and an OLED
+<ttsmessages> predelay and postdelay are seconds (0-60) and honour enabled
+fixed error pages being saved and played as speech
+the second announcement source is disabled in the v4 sample configs
+
+Internet radio and Quansheng
+fixed a second internet radio player starting, or one that could not be stopped, after changing station or volume
+added Quansheng UV-K5 radio gateway via qdock (new <quansheng> section under <hardware>)
+
+Install, update and build
+tk-build-v1.sh stops at the step that fails, checks memory and disk space, and keeps the config and certificates
+tkbuild.sh and tkbuild-orangepi-32bit.sh now run tk-build-v1.sh
+update-talkkonnect.sh no longer loses the certificate, and puts the previous program back if the new one does not run
+tk-post-install.sh writes only the mumble account, no longer every login in the config
+added a script to cross compile for the raspberry pi on a debian pc
+updated Go to 1.27.5 and the golang.org/x packages for security fixes
+fixed go test ./... not running at all
+
 version 4.21.01
 added acl on receive for normalizing received audio
 

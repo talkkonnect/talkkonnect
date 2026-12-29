@@ -492,6 +492,7 @@
       </gps>
       <traccar enabled="false">
         <track>true</track>
+        <trackintervalsecs>0</trackintervalsecs>
         <clientid>traccar_device_1</clientid>
         <devicescreenenabled>true</devicescreenenabled>
         <traccardiagsounds>true</traccardiagsounds>

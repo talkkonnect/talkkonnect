@@ -495,6 +495,7 @@ type ConfigStruct struct {
 			Traccar struct {
 				Enabled             bool   `xml:"enabled,attr"`
 				Track               bool   `xml:"track"`
+				TrackIntervalSecs   uint   `xml:"trackintervalsecs"`
 				ClientId            string `xml:"clientid"`
 				DeviceScreenEnabled bool   `xml:"devicescreenenabled"`
 				TraccarDiagSounds   bool   `xml:"traccardiagsounds"`
@@ -502,16 +503,19 @@ type ConfigStruct struct {
 				Protocol            struct {
 					Name   string `xml:"name,attr"`
 					Osmand struct {
-						Port      string `xml:"port,attr"`
-						ServerURL string `xml:"serverurl"`
+						Port          string `xml:"port,attr"`
+						ServerURL     string `xml:"serverurl"`
+						ServerURLAttr string `xml:"serverurl,attr"`
 					} `xml:"osmand"`
 					T55 struct {
-						Port     string `xml:"port,attr"`
-						ServerIP string `xml:"serverip"`
+						Port         string `xml:"port,attr"`
+						ServerIP     string `xml:"serverip"`
+						ServerIPAttr string `xml:"serverip,attr"`
 					} `xml:"t55"`
 					Opengts struct {
-						Port      string `xml:"port,attr"`
-						ServerURL string `xml:"serverurl"`
+						Port          string `xml:"port,attr"`
+						ServerURL     string `xml:"serverurl"`
+						ServerURLAttr string `xml:"serverurl,attr"`
 					} `xml:"opengts"`
 				} `xml:"protocol"`
 			} `xml:"traccar"`
@@ -849,7 +853,6 @@ var (
 	InStreamTalking         bool
 	InStreamSource          bool
 	LCDIsDark               bool
-	GPSDataChannelReceivers int
 	TXLockOut               bool
 	IsPlaying               bool
 )
@@ -1578,6 +1581,7 @@ func printxmlconfig() {
 		log.Println("info: ------------ Traccar  ------------------------ ")
 		log.Println("info: Enabled               " + fmt.Sprintf("%t", Config.Global.Hardware.Traccar.Enabled))
 		log.Println("info: Track                 ", Config.Global.Hardware.Traccar.Track)
+		log.Println("info: Track Interval (secs) ", Config.Global.Hardware.Traccar.TrackIntervalSecs)
 		log.Println("info: ClientID              ", Config.Global.Hardware.Traccar.ClientId)
 		log.Println("info: Device Screen Enabled " + fmt.Sprintf("%t", Config.Global.Hardware.Traccar.DeviceScreenEnabled))
 	}
@@ -2191,6 +2195,12 @@ func CheckConfigSanity(reloadxml bool) {
 			Config.Global.Hardware.GPS.Enabled = false
 			Warnings++
 		}
+	}
+
+	if interval := &Config.Global.Hardware.Traccar.TrackIntervalSecs; *interval > 0 && *interval < minTrackInterval {
+		log.Printf("warn: Config Error [Section Traccar] trackintervalsecs %v Is Too Short, Using %v\n", *interval, minTrackInterval)
+		*interval = minTrackInterval
+		Warnings++
 	}
 
 	if Config.Global.Software.RemoteControl.MQTT.Enabled {

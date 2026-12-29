@@ -250,16 +250,18 @@ func (b *Talkkonnect) channelUsersSnapshot() []UIChannelUser {
 		activeSpeaker = LastSpeaker
 	}
 	var out []UIChannelUser
-	for _, usr := range b.Client.Self.Channel.Users {
-		if usr == nil || strings.TrimSpace(usr.Name) == "" {
-			continue
+	b.Client.Do(func() {
+		for _, usr := range b.Client.Self.Channel.Users {
+			if usr == nil || strings.TrimSpace(usr.Name) == "" {
+				continue
+			}
+			out = append(out, UIChannelUser{
+				Name:   usr.Name,
+				Status: mumbleUserStatus(usr.Name, activeSpeaker, usr.Muted, usr.SelfMuted, usr.Suppressed),
+				Self:   strings.EqualFold(usr.Name, selfName),
+			})
 		}
-		out = append(out, UIChannelUser{
-			Name:   usr.Name,
-			Status: mumbleUserStatus(usr.Name, activeSpeaker, usr.Muted, usr.SelfMuted, usr.Suppressed),
-			Self:   strings.EqualFold(usr.Name, selfName),
-		})
-	}
+	})
 
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Status == "Speaking" && out[j].Status != "Speaking" {
@@ -317,10 +319,16 @@ func (b *Talkkonnect) appendChannelTree(out *[]UIChannelNode, ch *gumble.Channel
 	}
 }
 
-func (b *Talkkonnect) channelTreeSnapshot() []UIChannelNode {
+func (b *Talkkonnect) channelTreeSnapshot() (tree []UIChannelNode) {
 	if b == nil || b.Client == nil || b.Client.Self == nil {
 		return nil
 	}
+	b.Client.Do(func() { tree = b.channelTreeLocked() })
+	return tree
+}
+
+// channelTreeLocked must run inside Client.Do.
+func (b *Talkkonnect) channelTreeLocked() []UIChannelNode {
 	active := b.Client.Self.Channel
 	var activeID uint32
 	if active != nil {

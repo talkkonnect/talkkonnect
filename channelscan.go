@@ -149,7 +149,7 @@ func (b *Talkkonnect) scanChannelList() []scanChannelStruct {
 
 	var list []scanChannelStruct
 	for _, ch := range ChannelsList {
-		chanName, found := AccessableChannelMap[ch.chanID]
+		chanName, found := accessableChannel(uint32(ch.chanID))
 		if !found {
 			continue
 		}
@@ -338,7 +338,7 @@ func (b *Talkkonnect) scanMoveTo(scanChannel scanChannelStruct) bool {
 		return false
 	}
 
-	channel := b.Client.Channels[scanChannel.chanID]
+	channel := mumbleChannelByID(b.Client, scanChannel.chanID)
 	if channel == nil {
 		log.Printf("warn: Channel Scan Cannot Find Channel ID %v Name %v Anymore\n", scanChannel.chanID, scanChannel.chanName)
 		return false

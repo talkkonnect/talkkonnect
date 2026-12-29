@@ -32,6 +32,7 @@ package talkkonnect
 import (
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"sort"
 	"strconv"
@@ -221,7 +222,7 @@ func (b *Talkkonnect) ChangeChannel(ChannelName string) {
 
 	b.BackLightTimer()
 	channelPath := strings.Split(ChannelName, ",")
-	channel := b.Client.Channels.Find(channelPath...)
+	channel := findMumbleChannel(b.Client, channelPath...)
 	if channel != nil {
 
 		b.Client.Self.Move(channel)
@@ -252,46 +253,50 @@ func (b *Talkkonnect) ListUsers() {
 		return
 	}
 
-	item := 0
-	for _, usr := range b.Client.Users {
-		if usr.Channel.ID == b.Client.Self.Channel.ID {
-			item++
-			log.Printf("info: %d. User %#v is online. [%v]\n", item, usr.Name, usr.Comment)
-			sshRemoteReplyF("%d. User %#v is online. [%v]\n", item, usr.Name, usr.Comment)
+	var online []gumble.User
+	b.Client.Do(func() {
+		for _, usr := range b.Client.Users {
+			if usr.Channel.ID == b.Client.Self.Channel.ID {
+				online = append(online, gumble.User{Name: usr.Name, Comment: usr.Comment})
+			}
 		}
+	})
+	for i, usr := range online {
+		log.Printf("info: %d. User %#v is online. [%v]\n", i+1, usr.Name, usr.Comment)
+		sshRemoteReplyF("%d. User %#v is online. [%v]\n", i+1, usr.Name, usr.Comment)
 	}
-	if item == 0 {
+	if len(online) == 0 {
 		sshRemoteReplyF("No other users in the current channel.\n")
 	}
 }
 
+// ListChannels refreshes ChannelsList, in channel ID order.
 func (b *Talkkonnect) ListChannels(verbose bool) {
 
 	if !(IsConnected) {
 		return
 	}
 
-	ChannelsList = make([]ChannelsListStruct, len(b.Client.Channels))
-	counter := 0
-	ChannelIDs := []int{}
-
-	for _, ch := range b.Client.Channels {
-		ChannelIDs = append(ChannelIDs, int(ch.ID))
-		counter++
+	var list []ChannelsListStruct
+	b.Client.Do(func() {
+		for _, ch := range b.Client.Channels {
+			list = append(list, ChannelsListStruct{
+				chanID:     int(ch.ID),
+				chanName:   ch.Name,
+				chanParent: ch.Parent,
+				chanUsers:  maps.Clone(ch.Users),
+			})
+		}
+	})
+	sort.Slice(list, func(i, j int) bool { return list[i].chanID < list[j].chanID })
+	for i := range list {
+		list[i].chanIndex = i
 	}
+	ChannelsList = list
 
-	sort.Ints(ChannelIDs)
-
-	counter = 0
-	for _, cid := range ChannelIDs {
-		ChannelsList[counter].chanIndex = counter
-		ChannelsList[counter].chanID = cid
-		b.findChannelDetailsByID(uint32(cid), counter)
-		counter++
-	}
 	if verbose {
-		for i := 0; i < len(b.Client.Channels); i++ {
-			log.Println("debug: ", ChannelsList[i])
+		for _, ch := range list {
+			log.Println("debug: ", ch)
 		}
 	}
 }
@@ -344,7 +349,7 @@ func nextAccessableChannel(client *gumble.Client, up bool) *gumble.Channel {
 		}
 		current := client.Self.Channel.ID
 		for id, channel := range client.Channels {
-			if _, found := AccessableChannelMap[int(id)]; !found || id == current {
+			if _, found := accessableChannel(id); !found || id == current {
 				continue
 			}
 			if before(current, id) && (next == nil || before(id, next.ID)) {
@@ -560,7 +565,7 @@ func (b *Talkkonnect) VoiceTargetUserSet(TargetID uint32, TargetUser string) {
 		return
 	}
 
-	vtUser := b.Client.Users.Find(TargetUser)
+	vtUser := findMumbleUser(b.Client, TargetUser)
 	if (vtUser != nil) && (TargetID <= 31) {
 		vtarget := &gumble.VoiceTarget{}
 		vtarget.ID = TargetID
@@ -584,16 +589,13 @@ func (b *Talkkonnect) VoiceTargetChannelSet(targetID uint32, targetChannelName s
 
 	vtarget := &gumble.VoiceTarget{}
 	vtarget.ID = targetID
-	vChannel := b.Client.Channels.Find(targetChannelName)
+	vChannel := findMumbleChannel(b.Client, targetChannelName)
 
 	//find root channel name workarround
 	var RootChannelName string
-	var RootChannel *gumble.Channel
-	for _, v := range b.Client.Channels {
-		if v.ID == 0 {
-			RootChannelName = v.Name
-			RootChannel = v
-		}
+	RootChannel := mumbleChannelByID(b.Client, 0)
+	if RootChannel != nil {
+		RootChannelName = RootChannel.Name
 	}
 
 	if targetChannelName == RootChannelName {
@@ -647,7 +649,7 @@ func (b *Talkkonnect) cmdJoinChannel(channelName string) {
 	}
 	// ChangeChannel only logs a warning when the name is unknown, so look it up
 	// first to give the caller a real answer.
-	if b.Client.Channels.Find(strings.Split(channelName, ",")...) == nil {
+	if findMumbleChannel(b.Client, strings.Split(channelName, ",")...) == nil {
 		log.Println("warn: Unable to Find Channel Name: ", channelName)
 		sshRemoteReplyF("Channel %s not found on this server.\n", channelName)
 		return
@@ -672,7 +674,7 @@ func (b *Talkkonnect) cmdWhisperUser(userName string) {
 		sshRemoteReplyF("Whisper requires a user name.\n")
 		return
 	}
-	if b.Client.Users.Find(userName) == nil {
+	if findMumbleUser(b.Client, userName) == nil {
 		sshRemoteReplyF("User %s is not online; whisper target unchanged.\n", userName)
 		return
 	}
@@ -732,16 +734,6 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 	}
 }
 
-func (b *Talkkonnect) findChannelDetailsByID(ChannelID uint32, index int) {
-	for _, ch := range b.Client.Channels {
-		if ch.ID == ChannelID {
-			ChannelsList[index].chanName = ch.Name
-			ChannelsList[index].chanParent = ch.Parent
-			ChannelsList[index].chanUsers = ch.Users
-		}
-	}
-}
-
 func (b *Talkkonnect) listeningToChannels(command string) {
 	if !(IsConnected) {
 		return
@@ -751,7 +743,7 @@ func (b *Talkkonnect) listeningToChannels(command string) {
 	ListeningChannelIDs := []uint32{}
 
 	for _, ChannelNames := range Config.Accounts.Account[AccountIndex].Listentochannels.ChannelNames {
-		channel := b.Client.Channels.Find(ChannelNames)
+		channel := findMumbleChannel(b.Client, ChannelNames)
 		if channel != nil {
 			ListeningChannelNames = append(ListeningChannelNames, channel.Name)
 			ListeningChannelIDs = append(ListeningChannelIDs, channel.ID)

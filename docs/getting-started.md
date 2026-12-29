@@ -56,8 +56,16 @@ and prompts you for your Mumble server details. See
 [Configuration and Running](./running-talkkonnect.md) for what to put in it.
 
 > **Note:** on an existing installation the script moves the old source folder to `talkkonnect.old-<date>` next to the new
-> one, copies your `talkkonnect.xml` and `mumble.pem` back, and replaces the binary. Delete the old folder when you no
-> longer need it.
+> one, copies your own configs, certificates and sound files back, and replaces the binary. Delete the old folder when you
+> no longer need it.
+
+To update later, run [`scripts/update-talkkonnect.sh`](../scripts/update-talkkonnect.sh) as root. It does the same while
+the old version keeps running, and restarts the `talkkonnect` service when the new one is ready. If the new version does
+not start, it goes back to the old program.
+
+```shell
+sudo bash /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/scripts/update-talkkonnect.sh
+```
 
 #### The manual way
 

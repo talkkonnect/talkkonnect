@@ -105,6 +105,9 @@ download_source() {
    local parent new old file
    parent=$(dirname "$TK_SRC")
    new=$parent/.talkkonnect-new
+   if [ -d "$TK_SRC/.git" ] && [ -n "$(git -C "$TK_SRC" log --oneline -1 --branches --not --remotes 2>/dev/null)" ]; then
+      die "$TK_SRC has commits that are not on GitHub. Push them or move that folder away first"
+   fi
    mkdir -p "$parent"
    rm -rf "$new"
    if ! git clone --depth 1 "$TK_REPO" "$new"; then
@@ -115,12 +118,15 @@ download_source() {
       old=$TK_SRC.old-$(date '+%Y%m%d-%H%M%S')
       mv "$TK_SRC" "$old"
       say "The previous source, with everything in that folder, is now in $old"
-      for file in talkkonnect.xml mumble.pem; do
-         if [ -f "$old/$file" ]; then
+      # Configs, certificates and sounds that are not part of the source are the user's own.
+      while IFS= read -r file; do
+         if [ ! -e "$new/$file" ]; then
+            mkdir -p "$new/$(dirname "$file")"
             cp -p "$old/$file" "$new/$file"
             say "Kept your $file"
          fi
-      done
+      done < <(cd "$old" && find . -maxdepth 1 -type f \( -name '*.xml' -o -name '*.pem' -o -name '*.key' -o -name '*.crt' \) -printf '%P\n'
+               cd "$old" && if [ -d soundfiles ]; then find soundfiles -type f; fi)
    elif [ -d "$TK_SRC" ]; then
       rmdir "$TK_SRC"
    fi

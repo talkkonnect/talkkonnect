@@ -1539,6 +1539,7 @@ Reports the GPS position to a [Traccar](https://www.traccar.org/) server.
 ```xml
 <traccar enabled="true">
     <track>true</track>
+    <trackintervalsecs>60</trackintervalsecs>
     <clientid>traccar_device_1</clientid>
     <devicescreenenabled>true</devicescreenenabled>
     <traccardiagsounds>true</traccardiagsounds>
@@ -1551,7 +1552,9 @@ Reports the GPS position to a [Traccar](https://www.traccar.org/) server.
 </traccar>
 ```
 
-**Both `enabled` and `<track>` must be true** for positions to be sent. `<clientid>` is the device
+**Both `enabled` and `<track>` must be true** for positions to be sent. `<trackintervalsecs>` is how often,
+in seconds, at least 10. With `0` or without it, a position is only sent when something asks for one: the
+`gpsposition` command, the panic function or an alert email. Without a GPS fix nothing is sent. `<clientid>` is the device
 identifier registered in Traccar. Only the child block matching `<protocol name>` is used, so the
 others can stay for reference: `osmand` and `opengts` take a `serverurl` including the scheme, `t55`
 takes a bare `serverip`. The default Traccar ports are 5055 (OsmAnd), 5001 (T55) and 5177 (OpenGTS).

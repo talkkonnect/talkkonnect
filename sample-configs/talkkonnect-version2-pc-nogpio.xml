@@ -381,6 +381,7 @@
       </gps>
       <traccar enabled="true">
       <track>true</track>
+      <trackintervalsecs>0</trackintervalsecs>
       <clientid>suvir</clientid>
       <devicescreenenabled>true</devicescreenenabled>
       <protocol name="osmand">

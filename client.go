@@ -536,26 +536,14 @@ func (b *Talkkonnect) ClientStart() {
 
 	if Config.Global.Hardware.GPS.Enabled {
 		if Config.Global.Hardware.GPS.GpsInfoVerbose {
-			go consoleScreenLogging()
+			go consoleScreenLogging(subscribeGPS())
 		}
 
 		if Config.Global.Hardware.TargetBoard == "rpi" && Config.Global.Hardware.Traccar.DeviceScreenEnabled && (Config.Global.Hardware.LCD.Enabled || Config.Global.Hardware.OLED.Enabled) {
-			go gpsDisplayShow()
+			go gpsDisplayShow(subscribeGPS())
 		}
 
-		if Config.Global.Hardware.Traccar.Enabled {
-			if Config.Global.Hardware.Traccar.Track && Config.Global.Hardware.Traccar.Protocol.Name == "osmand" {
-				go httpSendTraccar("osmand")
-			}
-
-			if Config.Global.Hardware.Traccar.Track && Config.Global.Hardware.Traccar.Protocol.Name == "opengts" {
-				go httpSendTraccar("opengts")
-			}
-
-			if Config.Global.Hardware.Traccar.Track && Config.Global.Hardware.Traccar.Protocol.Name == "t55" {
-				go tcpSendT55Traccar()
-			}
-		}
+		startTraccar(b.MasterCtx)
 	}
 
 	if Config.Global.Hardware.Radio.Enabled {

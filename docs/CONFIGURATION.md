@@ -1184,6 +1184,7 @@ Report GPS position to a [Traccar](https://www.traccar.org/) server.
 ```xml
 <traccar enabled="true">
   <track>true</track>
+  <trackintervalsecs>60</trackintervalsecs>
   <clientid>traccar_device_1</clientid>
   <devicescreenenabled>true</devicescreenenabled>
   <traccardiagsounds>true</traccardiagsounds>
@@ -1199,9 +1200,10 @@ Report GPS position to a [Traccar](https://www.traccar.org/) server.
 | Tag | Notes |
 | --- | --- |
 | `<track>` | Master switch for sending positions — both this **and** `enabled` must be true. |
+| `<trackintervalsecs>` | Send the position this often, in seconds, at least `10`. `0` or absent sends one only when something asks for a position: the `gpsposition` command, the panic function or an alert email. Without a GPS fix nothing is sent. |
 | `<clientid>` | Device identifier registered in Traccar. |
 | `<devicescreenenabled>` / `<traccardispayshow>` | Show tracking state on the display. Note the typo in `traccardispayshow` — it is spelled that way in the parser. |
-| `<traccardiagsounds>` | Audible feedback on report success/failure. |
+| `<traccardiagsounds>` | Audible feedback on report success/failure. Set it to `false` with a short `<trackintervalsecs>`, or it plays for every report. |
 | `<protocol name>` | `osmand`, `t55` or `opengts` — selects which child block is used. |
 
 Only the block matching `name` is used; the others can stay for reference. `osmand` and

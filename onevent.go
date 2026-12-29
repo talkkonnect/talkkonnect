@@ -460,7 +460,7 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 	// gumble detaches a removed channel from its client before raising this event, so
 	// calling RequestPermission or Permission on it would dereference a nil client.
 	if e.Type.Has(gumble.ChannelChangeRemoved) {
-		forgetChannel(e.Client, e.Channel.ID)
+		delete(AccessableChannelMap, int(e.Channel.ID))
 		return
 	}
 	if e.Channel.IsRoot() {
@@ -477,27 +477,6 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 	if permission != nil {
 		if *permission&gumble.PermissionEnter != 0 {
 			AccessableChannelMap[int(e.Channel.ID)] = e.Channel.Name
-			if e.Channel.ID > TopChannelID {
-				TopChannel = e.Channel
-				TopChannelID = e.Channel.ID
-			}
-		}
-	}
-}
-
-// forgetChannel drops a channel the server deleted from the channel up/down state and,
-// when it was the top channel, promotes the highest accessable channel that is left.
-func forgetChannel(client *gumble.Client, channelID uint32) {
-	delete(AccessableChannelMap, int(channelID))
-	if channelID != TopChannelID {
-		return
-	}
-	TopChannel = nil
-	TopChannelID = 0
-	for id := range AccessableChannelMap {
-		if channel := client.Channels[uint32(id)]; channel != nil && channel.ID >= TopChannelID {
-			TopChannel = channel
-			TopChannelID = channel.ID
 		}
 	}
 }

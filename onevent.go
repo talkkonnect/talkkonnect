@@ -466,9 +466,16 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 	if e.Channel.IsRoot() {
 		RootChannel = e.Channel
 	}
-	e.Channel.RequestPermission()
-	if e.Channel.Permission() != nil {
-		if *e.Channel.Permission()&gumble.PermissionEnter != 0 {
+	permission := e.Channel.Permission()
+	// The server answers every query and gumble reports each answer as a permission
+	// change, so querying again on an answer loops forever at network speed. A
+	// permission change without a permission means the server flushed them (for example
+	// after an ACL edit), and only then is a new query needed.
+	if !e.Type.Has(gumble.ChannelChangePermission) || permission == nil {
+		e.Channel.RequestPermission()
+	}
+	if permission != nil {
+		if *permission&gumble.PermissionEnter != 0 {
 			AccessableChannelMap[int(e.Channel.ID)] = e.Channel.Name
 			if e.Channel.ID > TopChannelID {
 				TopChannel = e.Channel

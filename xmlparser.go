@@ -125,6 +125,7 @@ type ConfigStruct struct {
 				ListenToChannelsOnStart bool          `xml:"listentochannelsonstart"`
 				RXALC                   RXALCConfig   `xml:"rxalc"`
 				TXAudio                 TXAudioConfig `xml:"txaudio"`
+				Replay                  ReplayConfig  `xml:"replay"`
 			} `xml:"settings"`
 			ChannelScan struct {
 				DwellTimeMsecs       int    `xml:"dwelltimemsecs"`
@@ -1000,6 +1001,8 @@ var gpioPinNames = map[string]bool{
 	"listening": true,
 	"tracking": true,
 	"vox": true,
+	"replaylast": true,
+	"replaymissed": true,
 	"mqtt0": true,
 	"mqtt1": true,
 	"internetradiotoggle": true,
@@ -1203,6 +1206,7 @@ func readxmlconfig(file string, reloadxml bool) error {
 		Config.Global.Software.Settings.SimplexWithMute = ReConfig.Global.Software.Settings.SimplexWithMute
 		Config.Global.Software.Settings.TXTimeoutSecs = ReConfig.Global.Software.Settings.TXTimeoutSecs
 		Config.Global.Software.Settings.TXAudio = ReConfig.Global.Software.Settings.TXAudio
+		Config.Global.Software.Settings.Replay = ReConfig.Global.Software.Settings.Replay
 		Config.Global.Software.ChannelScan = ReConfig.Global.Software.ChannelScan
 		Config.Global.Software.Beacon = ReConfig.Global.Software.Beacon
 		Config.Global.Software.TTS = ReConfig.Global.Software.TTS
@@ -1312,6 +1316,7 @@ func printxmlconfig() {
 		log.Println("info: Local Playback Device            ", Config.Global.Software.Settings.LocalPlaybackDevice)
 		logRXALCConfig()
 		logTXAudioConfig()
+		logReplayConfig()
 		if strings.EqualFold(Config.Global.Software.Settings.Loglevel, "debug") {
 			LogOpenALDevices()
 		}
@@ -2402,7 +2407,7 @@ func CheckConfigSanity(reloadxml bool) {
 
 	for index, keyboard := range Config.Global.Hardware.Keyboard.Command {
 		if keyboard.Enabled {
-			if !(keyboard.Action == "channelup" || keyboard.Action == "channeldown" || keyboard.Action == "serverup" || keyboard.Action == "serverdown" || keyboard.Action == "mute" || keyboard.Action == "unmute" || keyboard.Action == "mute-toggle" || keyboard.Action == "stream-toggle" || keyboard.Action == "volumeup" || keyboard.Action == "volumedown" || keyboard.Action == "volumerxup" || keyboard.Action == "volumerxdown" || keyboard.Action == "setcomment" || keyboard.Action == "transmitstart" || keyboard.Action == "transmitstop" || keyboard.Action == "pttkey" || keyboard.Action == "soundinterfacepttkey" || keyboard.Action == "record" || keyboard.Action == "voicetargetset" || keyboard.Action == "volup" || keyboard.Action == "voldown" || keyboard.Action == "mqttpubpayloadset" || keyboard.Action == "changechannel" || keyboard.Action == "memorychannel" || keyboard.Action == "listentochannelon" || keyboard.Action == "listentochanneloff" || keyboard.Action == "gpioinput" || keyboard.Action == "gpiooutput" || keyboard.Action == "volumetxup" || keyboard.Action == "volumetxdown" || keyboard.Action == "radiotoggle" || keyboard.Action == "radionext" || keyboard.Action == "radioprev" || keyboard.Action == "radiovolup" || keyboard.Action == "radiovoldown" || keyboard.Action == "voxon" || keyboard.Action == "voxoff" || keyboard.Action == "voxtoggle") {
+			if !(keyboard.Action == "channelup" || keyboard.Action == "channeldown" || keyboard.Action == "serverup" || keyboard.Action == "serverdown" || keyboard.Action == "mute" || keyboard.Action == "unmute" || keyboard.Action == "mute-toggle" || keyboard.Action == "stream-toggle" || keyboard.Action == "volumeup" || keyboard.Action == "volumedown" || keyboard.Action == "volumerxup" || keyboard.Action == "volumerxdown" || keyboard.Action == "setcomment" || keyboard.Action == "transmitstart" || keyboard.Action == "transmitstop" || keyboard.Action == "pttkey" || keyboard.Action == "soundinterfacepttkey" || keyboard.Action == "record" || keyboard.Action == "voicetargetset" || keyboard.Action == "volup" || keyboard.Action == "voldown" || keyboard.Action == "mqttpubpayloadset" || keyboard.Action == "changechannel" || keyboard.Action == "memorychannel" || keyboard.Action == "listentochannelon" || keyboard.Action == "listentochanneloff" || keyboard.Action == "gpioinput" || keyboard.Action == "gpiooutput" || keyboard.Action == "volumetxup" || keyboard.Action == "volumetxdown" || keyboard.Action == "radiotoggle" || keyboard.Action == "radionext" || keyboard.Action == "radioprev" || keyboard.Action == "radiovolup" || keyboard.Action == "radiovoldown" || keyboard.Action == "voxon" || keyboard.Action == "voxoff" || keyboard.Action == "voxtoggle" || keyboard.Action == "replaylast" || keyboard.Action == "replaymissed" || keyboard.Action == "replaystop") {
 				log.Printf("warn: Config Error [Section Keyboard] Enabled Keyboard Action %v Invalid\n", keyboard.Action)
 				Config.Global.Hardware.Keyboard.Command[index].Enabled = false
 				Warnings++

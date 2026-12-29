@@ -470,6 +470,7 @@ func (b *Talkkonnect) ClientStart() {
 	}
 
 	b.startVOX(b.MasterCtx)
+	b.startReplayStore()
 
 	// The multicast tap attaches to b.Config rather than to this session, so it is
 	// started once and keeps its socket across reconnects.

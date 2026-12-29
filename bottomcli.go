@@ -356,7 +356,7 @@ func bottomCLICompletionCandidates() []string {
 		}
 	}
 	for _, s := range []string{
-		"help", "?", "menu", "cfg", "vt", "mc", "vox", "clearhist", "c", "clear", "cls", "q", "quit", "exit", "...", "…",
+		"help", "?", "menu", "cfg", "vt", "mc", "vox", "replay", "clearhist", "c", "clear", "cls", "q", "quit", "exit", "...", "…",
 		"0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
 		"a", "b", "d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "z",
 	} {
@@ -736,6 +736,11 @@ const bottomCLIMenuBanner = `
   vox status                VOX, noise suppression and AGC settings in use
   vox on / off / toggle     Transmit by voice, without PTT
 ------------------------------------------------------------------------------------
+ Replay Commands:
+  replay                    Hear the last call again, once more for the one before it
+  replay missed             Hear the calls that came while the speaker was muted
+  replay list / stop        List the calls that are kept / stop the replay
+------------------------------------------------------------------------------------
 Visit us at www.talkkonnect.com and github.com/talkkonnect
 Thanks to Global Coders Co., Ltd. for their sponsorship 	
 ------------------------------------------------------------------------------------
@@ -909,6 +914,10 @@ func (b *Talkkonnect) bottomCLIDispatchRemoteLine(w io.Writer, line string, sshC
 			b.bottomCLIHandleVOXLine(w, line)
 			return false
 		}
+		if len(parts) >= 1 && strings.EqualFold(parts[0], "replay") {
+			b.bottomCLIHandleReplayLine(w, line)
+			return false
+		}
 		q := bottomCLIPartsToRemoteQuery(parts)
 		b.HandleRemoteAPICommand(w, q)
 	}
@@ -1031,6 +1040,10 @@ func (b *Talkkonnect) runBottomTerminalCLI() {
 			}
 			if len(parts) >= 1 && strings.EqualFold(parts[0], "vox") {
 				b.bottomCLIHandleVOXLine(bottomCLIEchoWriter{}, line)
+				break
+			}
+			if len(parts) >= 1 && strings.EqualFold(parts[0], "replay") {
+				b.bottomCLIHandleReplayLine(bottomCLIEchoWriter{}, line)
 				break
 			}
 			q := bottomCLIPartsToRemoteQuery(parts)

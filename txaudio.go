@@ -297,7 +297,7 @@ func (v *voxMonitor) listen(config TXAudioConfig) bool {
 	s.deviceSource.CaptureStart() // does nothing unless a transmission has just stopped it
 
 	// The speaker is loud in the microphone unless there is a headset.
-	deaf := !config.VOX.WhileReceiving && (ReceivingVoice || IsPlayStream || InternetRadioStatusSnapshot().Playing)
+	deaf := !config.VOX.WhileReceiving && (ReceivingVoice || IsPlayStream || InternetRadioStatusSnapshot().Playing || globalReplay.playing.Load())
 	frameMs := int(time.Duration(size) * time.Second / gumble.AudioSampleRate / time.Millisecond)
 	for s.deviceSource.CapturedSamples() >= size {
 		frame := pcmFromBytes(s.deviceSource.CaptureSamples(size))

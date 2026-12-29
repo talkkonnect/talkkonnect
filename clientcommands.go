@@ -157,6 +157,7 @@ func (b *Talkkonnect) startTransmitting() {
 	}
 
 	internetRadioNotifyVoiceOrTX()
+	interruptReplay()
 
 	b.BackLightTimer()
 	LastSpeaker = ""

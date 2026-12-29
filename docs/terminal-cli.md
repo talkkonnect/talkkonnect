@@ -29,6 +29,7 @@ Typed commands, with **Tab completion** throughout:
 * `vt …` — voice targets, see [Voice Targets (Whisper and Shout)](./voice-targets.md)
 * `mc …` — multicast output, see [Multicast to IP Speakers and SIP Phones](./multicast.md)
 * `vox …` — transmit by voice, see [`<txaudio>`](./CONFIGURATION.md#51-settings)
+* `replay …` — hear the last or the missed calls again, see [`<replay>`](./CONFIGURATION.md#51-settings)
 * any HTTP API action name, typed directly — for example `announcement main_announcement`,
   `voicetargetset 3` or `showuptime`. These go through the same allow-list as the HTTP API, so the action
   must be enabled under `<http>` in the XML

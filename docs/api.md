@@ -334,6 +334,10 @@ current channel, or is absent. Do not assume a root node exists.
 | `internetRadio.stationCount` | int | Number of configured stations. |
 | `internetRadio.volume` | int | Player volume. |
 | `vox` | bool | VOX is switched on. `transmitting` tells whether it is transmitting. |
+| `replay.enabled` | bool | Calls are kept for replay. |
+| `replay.playing` | bool | A call is being replayed now. |
+| `replay.calls` | int | Calls that can be replayed. |
+| `replay.missed` | int | How many of them were missed. |
 | `multicast.enabled` | bool | `<multicast enabled="…">` in the config, i.e. whether multicast output is wanted. |
 | `multicast.running` | bool | The sender is actually up and can send. Use this one for the indicator; `enabled` without `running` means it failed to start or was switched off at run time. |
 | `multicast.group` | string | Destination as `address:port`. Omitted when no group is configured. |
@@ -490,6 +494,16 @@ Commands with an empty **Params** column take no query parameters.
 | `voxon` / `voxoff` / `voxtoggle` | | Switch VOX (transmit by voice) until the config is next loaded. |
 
 The settings are in [`<txaudio>`](CONFIGURATION.md#51-settings). `/uistatus` reports the state as `vox`.
+
+#### Instant replay
+
+| Command | Params | Effect |
+| --- | --- | --- |
+| `replaylast` | | Play the last call again on the speaker. While one is playing, play the one before it. |
+| `replaymissed` | | Play the calls that came while the speaker was muted. |
+| `replaystop` | | Stop the replay. |
+
+These need [`<replay enabled="true">`](CONFIGURATION.md#51-settings). `/uistatus` has the state in its `replay` object.
 
 #### Multicast (RTP to IP speakers / SIP phones)
 

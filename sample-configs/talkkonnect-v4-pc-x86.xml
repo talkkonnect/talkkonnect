@@ -90,6 +90,8 @@
           <agc enabled="false" targetdbfs="-18" maxgaindb="12" mingaindb="-12" gatedbfs="-50"/>
           <vox enabled="false" thresholddbfs="-35" attackms="40" hangtimems="1000" prerollms="250" maxtxsecs="120" whilereceiving="false"/>
         </txaudio>
+        <!-- keeps the last calls in memory (never on disk) to hear them again: replaylast, replaymissed, replaystop -->
+        <replay enabled="true" keepminutes="10" maxcalls="50" volume="100"/>
       </settings>
       <remotesshconsole enabled="false">
         <username>changeme</username>
@@ -230,6 +232,9 @@
           <command action="whisperclear" funcparamname="" message="Clear Whisper Target" enabled="true"/>
           <command action="setrxvolume" funcparamname="value" message="Set rx Volume" enabled="true"/>
           <command action="listapi" funcparamname="" message="List API" enabled="true"/>
+          <command action="replaylast" funcparamname="" message="Replay Last Call" enabled="true"/>
+          <command action="replaymissed" funcparamname="" message="Replay Missed Calls" enabled="true"/>
+          <command action="replaystop" funcparamname="" message="Stop Replay" enabled="true"/>
           <command action="listeningstart" funcparamname="" message="Listen To Channel On" enabled="true"/>
           <command action="listeningstop" funcparamname="" message="Listen To Channel Off" enabled="true"/>
           <command action="radiotoggle" funcparamname="" message="Online Radio On/Off" enabled="true"/>
@@ -417,6 +422,8 @@
           <pin direction="input" device="pushbutton" name="voldown" pinno="13" type="gpio" chipid="0" enabled="false"/>
           <pin direction="input" device="toggleswitch" name="tracking" pinno="13" type="gpio" chipid="0" enabled="false"/>
           <pin direction="input" device="toggleswitch" name="vox" pinno="13" type="gpio" chipid="0" enabled="false"/>
+          <pin direction="input" device="pushbutton" name="replaylast" pinno="13" type="gpio" chipid="0" enabled="false"/>
+          <pin direction="input" device="pushbutton" name="replaymissed" pinno="13" type="gpio" chipid="0" enabled="false"/>
           <pin direction="input" device="pushbutton" name="mqtt0" pinno="13" type="gpio" chipid="0" enabled="false"/>
           <pin direction="input" device="pushbutton" name="mqtt1" pinno="13" type="gpio" chipid="0" enabled="false"/>
           <pin direction="input" device="pushbutton" name="nextserver" pinno="13" type="gpio" chipid="0" enabled="false"/>

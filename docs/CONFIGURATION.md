@@ -362,6 +362,32 @@ VOX respects `<txlockout>` and never interferes with a panic alert. Switch it at
 once they are listed as `<command>` entries. A USB keyboard uses the same three names as
 [`<keyboard>`](#69-usbkeyboard-and-keyboard) actions, and a button or switch is a GPIO input named `vox`.
 
+**Instant replay: `<replay>`**
+
+Keeps the calls received last, to hear them again on the speaker. They are kept in memory only
+and are gone after a restart; to record to disk use `<audiorecordfunction>`. Off unless enabled.
+Live reload applies changes.
+
+```xml
+<replay enabled="true" keepminutes="10" maxcalls="50" volume="100"/>
+```
+
+| Attribute | Default | Notes |
+| --- | --- | --- |
+| `keepminutes` | 10 | How much speech is kept, the pauses do not count. The oldest calls are dropped. |
+| `maxcalls` | 50 | How many calls are kept. A second of silence ends a call. |
+| `volume` | 100 | Volume of the replay, 1 to 100. |
+
+* `replaylast` plays the last call. Again while it plays, it goes back one call further.
+* `replaymissed` plays the missed calls, the oldest first. A call is missed when the speaker was
+  muted as it began, and no longer missed when it has been played to the end.
+* `replaystop` stops the replay.
+
+These are actions over HTTP, MQTT and the [keyboard](#69-usbkeyboard-and-keyboard), and `replaylast`
+and `replaymissed` are also GPIO inputs for push buttons. In the terminal type `replay`,
+`replay missed`, `replay stop` or `replay list`. A live call or transmitting ends the replay. There is
+no replay while the speaker is muted. Playing needs `ffplay`, like the other local sounds.
+
 ### 5.2 `<channelscan>`
 
 Scanning steps through accessible channels looking for traffic.
@@ -557,13 +583,13 @@ what the code requests; the GPIO events are prefixed `io`, the USB-keyboard even
 *GPIO:* `iotxpttstart`, `iotxpttstop`, `txtogglestart`, `iotxtogglestop`,
 `iochannelup`, `iochanneldown`, `iovolup`, `iovoldown`, `iopanic`, `iostreamtoggle`,
 `iocommenton`, `iocommentoff`, `iorotarycw`, `iorotaryccw`, `iorotarybutton`,
-`iotrackingon`, `iotrackingoff`, `iovoxon`, `iovoxoff`, `iolisteningstart`, `iolisteningstop`,
+`iotrackingon`, `iotrackingoff`, `iovoxon`, `iovoxoff`, `ioreplaylast`, `ioreplaymissed`, `iolisteningstart`, `iolisteningstop`,
 `iorepeatertone`, `iocnextserver`, `memorychannel`, `changechannel`, `shutdown`
 
 *USB keyboard:* `usbchannelup`, `usbchanneldown`, `usbvolup`, `usbvoldown`,
 `usbcurrentrxvol`, `usbcurrenttxvol`, `usbmute`, `usbunmute`, `usbmutetoggle`,
 `usbstarttx`, `usbstoptx`, `usbstartlisten`, `usbstopliosten`, `usbstreamtoggle`,
-`usbrecord`, `usbvoxon`, `usbvoxoff`, `usbvoxtoggle`, `usbsetcomment`, `usbserverup`, `usbpreviousserver`, `usbvoicetarget`,
+`usbrecord`, `usbvoxon`, `usbvoxoff`, `usbvoxtoggle`, `usbreplaylast`, `usbreplaymissed`, `usbsetcomment`, `usbserverup`, `usbpreviousserver`, `usbvoicetarget`,
 `usbmqttpubpayloadset`
 
 There is no volume attribute here — these play through `aplay` at the device volume.
@@ -625,7 +651,8 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 `showuptime`, `showversion`, `dumpxmlconfig`, `ttsannouncement`, `announcement`,
 `voicetargetset`, `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`,
 `radioprev`, `radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`,
-`multicasttoggle`, `voxon`, `voxoff`, `voxtoggle`, `listapi`.
+`multicasttoggle`, `voxon`, `voxoff`, `voxtoggle`,
+`replaylast`, `replaymissed`, `replaystop`, `listapi`.
 
 **Query parameters** (all case-insensitive; the `funcparamname` attribute is
 documentation only — the parameter names below are what the server reads):
@@ -767,7 +794,7 @@ in place of `mute`/`unmute`/`mute-toggle`, and no `ttsannouncement`, `showversio
 `thanks`, `showuptime`, `dumpxmlconfig`, `announcement`, `voicetargetset`,
 `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`, `radioprev`,
 `radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`,
-`voxon`, `voxoff`, `voxtoggle`, `attention`, `relay`.
+`voxon`, `voxoff`, `voxtoggle`, `replaylast`, `replaymissed`, `replaystop`, `attention`, `relay`.
 
 ### 5.10 `<printvariables>`
 
@@ -1330,7 +1357,8 @@ Maps key scan codes to actions. Each `<command>` is one action; the nested
 `transmitstart`, `transmitstop`, `pttkey`, `soundinterfacepttkey`, `record`,
 `voicetargetset`, `mqttpubpayloadset`, `changechannel`, `listentochannelon`,
 `listentochanneloff`, `gpioinput`, `gpiooutput`, `radiotoggle`, `radionext`,
-`radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`.
+`radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`,
+`replaylast`, `replaymissed`, `replaystop`.
 
 `<ttykeyboard>` elements appear in shipped configs but are **not parsed** — only
 `<usbkeyboard>` bindings take effect. Find scan codes with `evtest` or

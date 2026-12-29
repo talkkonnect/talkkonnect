@@ -439,7 +439,15 @@ func (b *Talkkonnect) BackLightTimer() {
 		Oled.DisplayOn()
 	}
 
-	BackLightTime.Reset(time.Duration(LCDBackLightTimeout) * time.Second)
+	resetBackLightTime()
+}
+
+// resetBackLightTime starts the wait until the display goes dark again. A ticker panics when
+// it is reset to zero, which is what a config without a timeout has.
+func resetBackLightTime() {
+	if LCDBackLightTimeout > 0 {
+		BackLightTime.Reset(LCDBackLightTimeout * time.Second)
+	}
 }
 
 func (b *Talkkonnect) pingServers() {

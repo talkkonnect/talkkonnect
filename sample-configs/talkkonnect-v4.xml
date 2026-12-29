@@ -134,9 +134,10 @@
                 <sound action="participants" enabled="false"/>
                 <sound action="channelup" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ChannelUp.wav" blocking="false" enabled="false"/>
                 <sound action="channeldown" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ChannelDown.wav" blocking="false" enabled="false"/>
-                <sound action="muteSpeaker" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/MuteSpeaker.wav" blocking="true" enabled="true"/>
-                <sound action="unmuteSpeaker" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/UnmuteSpeaker.wav" blocking="true" enabled="true"/>
-                <sound action="currentvolumelevel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/CurrentVolumeLevel.wav" blocking="false" enabled="false"/>
+                <sound action="mutespeaker" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/MuteSpeaker.wav" blocking="true" enabled="true"/>
+                <sound action="unmutespeaker" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/UnmuteSpeaker.wav" blocking="true" enabled="true"/>
+                <sound action="currentrxvolumelevel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/CurrentVolumeLevel.wav" blocking="false" enabled="false"/>
+                <sound action="currenttxvolumelevel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/CurrentVolumeLevel.wav" blocking="false" enabled="false"/>
                 <sound action="digitalvolumeup" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/DigitalVolumeUp.wav" blocking="false" enabled="false"/>
                 <sound action="digitalvolumedown" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/DigitalVolumeDown.wav" blocking="false" enabled="false"/>
                 <sound action="listserverchannels" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ListServerChannels.wav" blocking="false" enabled="true"/>
@@ -156,8 +157,6 @@
                 <sound action="quittalkkonnect" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/QuitTalkkonnect.wav" blocking="true" enabled="true"/>
                 <sound action="talkkonnectloaded" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/Loaded.wav" blocking="true" enabled="true"/>
                 <sound action="pingservers" file="" blocking="false" enabled="true"/>
-                <sound action="listentochannelson" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ListenToChannelsOn.wav" blocking="false" enabled="true"/>
-                <sound action="listentochannelsoff" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ListenToChannelsOff.wav" blocking="false" enabled="true"/>
             </tts>
             <smtp enabled="false">
                 <username>email@example.com</username>
@@ -173,28 +172,27 @@
                 <sound event="joinedchannel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/stop-13692.wav" volume="50" blocking="false" enabled="false"/>
                 <sound event="leftchannel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/discord-leave.wav" volume="100" blocking="false" enabled="false"/>
                 <sound event="message" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/message.wav" volume="10" blocking="true" enabled="false"/>
-                <sound event="alert" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/alerts/alert.wav" volume="10" blocking="false" enabled="false"/>
                 <sound event="incommingbeep" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Waterdrop.wav" volume="50" blocking="false" enabled="false"/>
                 <sound event="txlockout" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Error.wav" volume="50" blocking="true" enabled="false"/>
                 <sound event="rogerbeep" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Apollo.wav" volume="50" blocking="false" enabled="true"/>
                 <sound event="stream" file="/root/tk-thai.wav" volume="100" blocking="false" enabled="true"/> 
            	        <input enabled="true">
-                        <sound event="txpttstart"   file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/YellowJacket.wav" enabled="true"/>
-                        <sound event="txpttstop"     file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RogerBeep3.wav" enabled="false"/>
+                        <sound event="iotxpttstart"   file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/YellowJacket.wav" enabled="true"/>
+                        <sound event="iotxpttstop"     file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RogerBeep3.wav" enabled="false"/>
                         <sound event="txtogglestart"    file="" enabled="false"/>
-                        <sound event="txtogglestop"    file="" enabled="false"/>
-                        <sound event="channelup"   file="" enabled="false"/>
-                        <sound event="channeldown" file="" enabled="false"/>
-                        <sound event="panic"       file="" enabled="false"/>
-                        <sound event="streamtoggle" file="/root/tk-thai.wav" enabled="false"/>
-                        <sound event="commenton"     file="" enabled="false"/>
-                        <sound event="commentoff"     file="" enabled="false"/>
-                        <sound event="rotarycw"     file="" enabled="false"/>
-                        <sound event="rotaryccw"     file="" enabled="false"/>
-                        <sound event="volup"       file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RC210#2.wav" enabled="true"/>
-                        <sound event="voldown"     file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RC210#2.wav" enabled="true"/>
-                        <sound event="listentochannelon" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/ListenToChannelOn.wav" enabled="true"/>
-                        <sound event="listentochanneloff" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/ListenToChannelOff.wav" enabled="true"/>
+                        <sound event="iotxtogglestop"    file="" enabled="false"/>
+                        <sound event="iochannelup"   file="" enabled="false"/>
+                        <sound event="iochanneldown" file="" enabled="false"/>
+                        <sound event="iopanic"       file="" enabled="false"/>
+                        <sound event="iostreamtoggle" file="/root/tk-thai.wav" enabled="false"/>
+                        <sound event="iocommenton"     file="" enabled="false"/>
+                        <sound event="iocommentoff"     file="" enabled="false"/>
+                        <sound event="iorotarycw"     file="" enabled="false"/>
+                        <sound event="iorotaryccw"     file="" enabled="false"/>
+                        <sound event="iovolup"       file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RC210#2.wav" enabled="true"/>
+                        <sound event="iovoldown"     file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RC210#2.wav" enabled="true"/>
+                        <sound event="iolisteningstart" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/ListenToChannelOn.wav" enabled="true"/>
+                        <sound event="iolisteningstop" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/ListenToChannelOff.wav" enabled="true"/>
                     </input>
                 <repeatertone enabled="true">
                   <sound event="repeatertone" tonefrequencyhz="1750" volume="50" tonedurationsec="1" blocking="false" enabled="true"/>
@@ -372,8 +370,8 @@
                 <speakvolumeintostream>50</speakvolumeintostream>
                 <playvolumeintostream>0.6</playvolumeintostream>
                 <gpio name="tts_active_led" enabled="true"/>
-                <predelay value="500" enabled="true"/>
-                <postdelay value="500" enabled="true"/>
+                <predelay value="1" enabled="true"/>
+                <postdelay value="1" enabled="true"/>
             </ttsmessages>
             <ignoreuser enabled="false">
                 <ignoreuserregex>(?i)bot|spam</ignoreuserregex>
@@ -423,12 +421,7 @@
                 <gpioexpander enabled="false">
                     <chip id="0" i2cbus="1" mcp23017device="32" enabled="false"/>
                 </gpioexpander>
-                <max7219 enabled="false">
-                    <max7219cascaded>1</max7219cascaded>
-                    <spibus>0</spibus>
-                    <spidevice>0</spidevice>
-                    <brightness>5</brightness>
-                </max7219>
+                <max7219 enabled="false" max7219cascaded="1" spibus="0" spidevice="0" brightness="5"/>
                 <pins>
                     <pin direction="output" device="led/relay"     name="voiceactivity" pinno="17" type="gpio" chipid="0" inverted="false" enabled="false"/>
                     <pin direction="output" device="led/relay"     name="participants" pinno="27" type="gpio" chipid="0" inverted="false" enabled="true"/>

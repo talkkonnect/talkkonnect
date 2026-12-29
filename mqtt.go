@@ -220,7 +220,7 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 				case "muteunmute":
 					if len(Command) == 2 {
 						if Command[1] == "toggle" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "mute-toggle")
+							_, Err = b.Call(funcs, mqttcommand.Action, "toggle")
 						}
 						if Command[1] == "mute" {
 							_, Err = b.Call(funcs, mqttcommand.Action, "mute")
@@ -248,13 +248,13 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 				case "relay":
 					if len(Command) == 3 {
 						if Command[2] == "pulse" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "pulse", Command[3])
+							_, Err = b.Call(funcs, mqttcommand.Action, "pulse", Command[1])
 						}
 						if Command[2] == "on" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "on", Command[3])
+							_, Err = b.Call(funcs, mqttcommand.Action, "on", Command[1])
 						}
 						if Command[2] == "off" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "off", Command[3])
+							_, Err = b.Call(funcs, mqttcommand.Action, "off", Command[1])
 						}
 					} else {
 						log.Println("error: Malformed MQTT Command")
@@ -294,7 +294,7 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 				if Err == nil {
 					log.Printf("MQTT Command %v Processed", Command)
 				} else {
-					log.Printf("error: MQTT Command %v Failed", Command)
+					log.Printf("error: MQTT Command %v Failed: %v", Command, Err)
 				}
 			}
 		}

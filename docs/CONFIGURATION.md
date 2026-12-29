@@ -1637,7 +1637,7 @@ These are real behaviours of the current code. Knowing them saves hours.
     `mute`/`unmute`/`toggle` argument) where HTTP uses three separate actions, and MQTT
     has no `ttsannouncement`, `showversion`, `joinchannel`, `whisperuser`, `setrxvolume`
     or `listapi`. Declaring an MQTT command that has no handler passes the "is it
-    defined?" check and then fails at dispatch time.
+    defined?" check and then fails at dispatch time with an error in the log.
 
 11. **An HTTP command must be declared in the XML *and* be a built-in.** Adding
     `radiovolup` / `radiovoldown` `<command>` entries is needed to reach those handlers —
@@ -1653,8 +1653,7 @@ These are real behaviours of the current code. Knowing them saves hours.
 
 14. **The MQTT `relay` command does not work as written.** It accepts a relay number of
     `1` or `2` and drives a pin named `relay1` / `relay2` — but the pin validator only
-    allows `relay0`, so such a pin is disabled at startup. Separately, the handler reads
-    the fourth word of a three-word payload, so the argument lookup is out of range.
+    allows `relay0`, so such a pin is disabled at startup.
     Use `<analogrelays>` or a GPIO output driven by another action instead.
 
 ---

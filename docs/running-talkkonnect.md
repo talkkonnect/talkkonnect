@@ -867,12 +867,12 @@ keyboard events `usb`.
 
 *GPIO:* `iotxpttstart`, `iotxpttstop`, `txtogglestart`, `iotxtogglestop`, `iochannelup`,
 `iochanneldown`, `iovolup`, `iovoldown`, `iopanic`, `iostreamtoggle`, `iocommenton`, `iocommentoff`,
-`iorotarycw`, `iorotaryccw`, `iorotarybutton`, `iotrackingon`, `iotrackingoff`, `iolisteningstart`,
+`iorotarycw`, `iorotaryccw`, `iorotarybutton`, `iotrackingon`, `iotrackingoff`, `iovoxon`, `iovoxoff`, `iolisteningstart`,
 `iolisteningstop`, `iorepeatertone`, `iocnextserver`, `memorychannel`, `changechannel`, `shutdown`
 
 *USB keyboard:* `usbchannelup`, `usbchanneldown`, `usbvolup`, `usbvoldown`, `usbcurrentrxvol`,
 `usbcurrenttxvol`, `usbmute`, `usbunmute`, `usbmutetoggle`, `usbstarttx`, `usbstoptx`,
-`usbstartlisten`, `usbstopliosten`, `usbstreamtoggle`, `usbrecord`, `usbsetcomment`, `usbserverup`,
+`usbstartlisten`, `usbstopliosten`, `usbstreamtoggle`, `usbrecord`, `usbvoxon`, `usbvoxoff`, `usbvoxtoggle`, `usbsetcomment`, `usbserverup`,
 `usbpreviousserver`, `usbvoicetarget`, `usbmqttpubpayloadset`
 
 There is no volume attribute here — these play through `aplay` at the device volume. `usbstopliosten`
@@ -1360,12 +1360,16 @@ per [`<heartbeat>`](#the-heartbeat-section-output)), `backlight` (LCD backlight 
 
 > **More button names:** `listening`, `mqtt0`, `mqtt1`, `internetradiotoggle`,
 > `internetradiochannelup`, `internetradiochanneldown`, `internetradiovolup`,
-> `internetradiovoldown` and `tracking`. `mqtt0` and `mqtt1` publish the
+> `internetradiovoldown`, `tracking` and `vox`. `mqtt0` and `mqtt1` publish the
 > `<pubpayload>` items `0` and `1`.
 >
 > **`tracking`** pauses and resumes sending the position every `<trackintervalsecs>`, which has to
 > be set. A `toggleswitch` tracks while it is closed (connected to ground), a `pushbutton` changes
 > over with every press. The panic function and other requests for a position still send it.
+>
+> **`vox`** switches [VOX](./CONFIGURATION.md#51-settings) on and off. With a `toggleswitch` VOX is
+> on while the switch is closed (connected to ground), and the position of the switch at start
+> overrides `<vox enabled>`. A `pushbutton` changes over with every press.
 >
 > `radiomodule` is not a valid `device` value.
 
@@ -1645,7 +1649,7 @@ Valid `action` values: `channelup`, `channeldown`, `serverup`, `serverdown`, `mu
 `volumetxdown`, `volup`, `voldown`, `setcomment`, `transmitstart`, `transmitstop`, `pttkey`,
 `soundinterfacepttkey`, `record`, `voicetargetset`, `mqttpubpayloadset`, `changechannel`,
 `listentochannelon`, `listentochanneloff`, `gpioinput`, `gpiooutput`, `radiotoggle`, `radionext`,
-`radioprev`, `radiovolup`, `radiovoldown`.
+`radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`.
 
 **`<ttykeyboard>` elements appear in shipped configs but are not parsed** — only `<usbkeyboard>`
 bindings take effect. Terminal keys come from the [bottom CLI](#driving-talkkonnect-from-the-terminal)

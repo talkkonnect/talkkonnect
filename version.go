@@ -31,14 +31,22 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.22.01"
-	talkkonnectReleased string = "29 DEC  2026"
+	talkkonnectVersion  string = "4.23.01"
+	talkkonnectReleased string = "29 DEC 2026"
 )
 
 /* Release Notes
 
+version 4.23.01
+added <txtimeoutsecs>, a time limit for every live transmission, so that a stuck PTT button cannot block
+the channel. It covers PTT, keyboard, web, MQTT, VOX, radio and txonstart. A button or key has to be
+released before it transmits again. 0 or missing is no limit. Panic alerts keep their own limit.
+added the txtimeout event sound
+fixed live reload not applying changes to <txaudio>
+
 version 4.22.01
 added vox functionality to talkkonnect
+added noise suppression and automatic gain for the microphone (new <txaudio> section of the XML config)
 
 version 4.21.01
 added acl on receive for normalizing received audio

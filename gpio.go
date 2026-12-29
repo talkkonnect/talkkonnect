@@ -820,7 +820,7 @@ func (b *Talkkonnect) initGPIO() {
 	if PanicUsed {
 		go func() {
 			for {
-				if IsConnected && PanicUsed {
+				if PanicUsed { // also while disconnected, an email can still go out
 					currentState, err := PanicButton.Read()
 					time.Sleep(150 * time.Millisecond)
 					if currentState != PanicButtonState && err == nil {
@@ -830,7 +830,9 @@ func (b *Talkkonnect) initGPIO() {
 							log.Println("debug: Panic Button is released")
 						} else {
 							log.Println("debug: Panic Button is pressed")
-							playIOMedia("iopanic")
+							if !Config.Global.Hardware.PanicFunction.PLowProfile {
+								playIOMedia("iopanic")
+							}
 							b.cmdPanicSimulation()
 							time.Sleep(150 * time.Millisecond)
 						}

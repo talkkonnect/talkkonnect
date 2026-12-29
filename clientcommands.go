@@ -442,21 +442,6 @@ func (b *Talkkonnect) BackLightTimer() {
 	BackLightTime.Reset(time.Duration(LCDBackLightTimeout) * time.Second)
 }
 
-func (b *Talkkonnect) TxLockTimer() {
-	if Config.Global.Hardware.PanicFunction.TxLockEnabled {
-		TxLockTicker := time.NewTicker(time.Duration(Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs) * time.Second)
-		log.Println("info: TX Locked for ", Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs, " seconds")
-		b.TransmitStop(false)
-		b.TransmitStart()
-
-		go func() {
-			<-TxLockTicker.C
-			b.TransmitStop(true)
-			log.Println("info: TX UnLocked After ", Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs, " seconds")
-		}()
-	}
-}
-
 func (b *Talkkonnect) pingServers() {
 	currentconn := " Not Connected "
 	for i := 0; i < len(Server); i++ {

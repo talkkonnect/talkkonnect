@@ -123,11 +123,11 @@ XML, and the unit is applied in code:
 | `<predelay>` / `<postdelay>` under `<ttsmessages>` | integer | **nanoseconds** — effectively no delay (see [§11](#11-known-quirks-and-traps)) |
 | everything named `*msecs` / `*secs` | integer | as the name says |
 
-**Volumes** come in three flavours depending on where they appear:
+**Volumes** come in two flavours depending on where they appear:
 
-* `0–100` percent integers (event sounds, beacon, multimedia, internet radio).
-* `0.0–1.0` float gains for into-stream playback (`<beaconvolumeintostream>`,
-  `<playvolumeintostream>`, `<panicfunction><volume>`).
+* `0–100` percent (event sounds, beacon, multimedia, internet radio, and into-stream
+  playback: `<beaconvolumeintostream>`, `<playvolumeintostream>`,
+  `<panicfunction><volume>`).
 * `1–200` percent for multicast (values above 100 amplify).
 
 **File paths** must be absolute. Local sound files are validated at startup — a missing
@@ -316,7 +316,7 @@ Core behaviour. All children are elements, not attributes.
 | `<simplexwithmute>` | bool | Mute the speaker while transmitting (simplex/half-duplex behaviour — prevents acoustic feedback on a single speaker+mic build). |
 | `<txcounter>` | bool | Count and display PTT presses. |
 | `<nextserverindex>` | int | Account index to connect to on startup, overriding `-serverindex`. Must be ≤ the number of default accounts, otherwise it is reset to `0` with a warning. |
-| `<txlockout>` | bool | Honour TX lock-out (used by the panic function's `txlockenabled`) and play the `txlockout` event sound when TX is refused. |
+| `<txlockout>` | bool | Honour TX lock-out and play the `txlockout` event sound when TX is refused. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
 
 ### 5.2 `<channelscan>`
@@ -460,7 +460,8 @@ Email alerts, used by the `sendemail` command and the panic function.
 
 `<username>`, `<password>` and `<receiver>` are mandatory when enabled; missing any of
 them disables SMTP with a warning. The three GPS flags append the current fix time,
-latitude/longitude, and a clickable Google Maps link to the message body.
+latitude/longitude, and a clickable Google Maps link to the message body. Without a GPS
+fix the email is sent anyway and says so.
 
 ### 5.8 `<sounds>`
 
@@ -1211,15 +1212,15 @@ Emergency alert triggered by the `panic` input pin or the `panicsimulation` comm
 | Tag | Notes |
 | --- | --- |
 | `<filenameandpath>` | Alert sound transmitted into the channel. |
-| `<volume>` | Into-stream gain, `0.0–1.0`. |
+| `<volume>` | Volume of the alert sound in percent, `0–100`. |
 | `blocking` | **Attribute on `<panicfunction>`**, not an element, in the parser. |
 | `<sendident>` | Include the account's `<ident>` in the message. |
 | `<panicmessage>` | Text message sent to the channel. |
-| `<panicemail>` | Also send email — requires [`<smtp>`](#57-smtp) enabled. |
-| `<eavesdrop>` | Open the microphone so the channel can hear the scene. |
+| `<panicemail>` | Also send email — requires [`<smtp>`](#57-smtp) enabled. Sent even when not connected to Mumble. |
+| `<eavesdrop>` | Accepted but not implemented. Use `<txlockenabled>` to let the channel hear the scene. |
 | `<recursivesendmessage>` | Send the text to sub-channels as well. |
-| `<sendgpslocation>` | Append the current fix — requires [`<gps>`](#66-gps). |
-| `<txlockenabled>` / `<txlocktimeoutsecs>` | Hold TX locked open for this many seconds after the panic. Honoured only when `<txlockout>` is true in `<settings>`. |
+| `<sendgpslocation>` | Send the current fix in a separate message once the GPS has one — requires [`<gps>`](#66-gps). |
+| `<txlockenabled>` / `<txlocktimeoutsecs>` | Hold TX locked open for this many seconds after the alert sound, or until PTT is released. |
 | `<lowprofile>` | Silent panic: suppress local sound and screen indication so a bystander cannot tell it fired. |
 
 ### 6.9 `<usbkeyboard>` and `<keyboard>`

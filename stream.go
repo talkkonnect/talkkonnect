@@ -223,9 +223,12 @@ func (b *Talkkonnect) StartSource() error {
 		}
 	}
 	b.Stream.deviceSource.CaptureStart()
-	b.Stream.sourceStop = make(chan bool)
+	// Handed over here: TransmitStop may clear the field before the goroutine runs, which
+	// would then never see the stop while StopSource waits for it to end.
+	stop := make(chan bool)
+	b.Stream.sourceStop = stop
 	b.Stream.sourceWG.Add(1)
-	SafeGo(func() { b.sourceRoutine() })
+	SafeGo(func() { b.sourceRoutine(stop) })
 	return nil
 }
 
@@ -384,7 +387,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 	})
 }
 
-func (b *Talkkonnect) sourceRoutine() {
+func (b *Talkkonnect) sourceRoutine(stop <-chan bool) {
 	defer b.Stream.sourceWG.Done()
 
 	interval := b.Stream.client.Config.AudioInterval
@@ -412,7 +415,6 @@ func (b *Talkkonnect) sourceRoutine() {
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	stop := b.Stream.sourceStop
 
 	var connDone <-chan struct{}
 	if b.Stream.connCtx != nil {
@@ -467,13 +469,14 @@ func (b *Talkkonnect) playIntoStream(filepath string, vol float32) {
 		//MyLedStripTransmitLEDOn()
 
 		IsPlayStream = true
-		pstream = gumbleffmpeg.New(b.Client, gumbleffmpeg.SourceFile(filepath), vol/100)
-		if err := pstream.Play(); err != nil {
+		stream := gumbleffmpeg.New(b.Client, gumbleffmpeg.SourceFile(filepath), vol/100)
+		pstream = stream // the panic alarm can replace it while this one is ending
+		if err := stream.Play(); err != nil {
 			log.Printf("error: Can't play %s error %s", filepath, err)
 		} else {
 			log.Printf("info: File %s Playing!", filepath)
-			pstream.Wait()
-			pstream.Stop()
+			stream.Wait()
+			stream.Stop()
 			GPIOOutPin("transmit", "off")
 			//MyLedStripTransmitLEDOff()
 		}

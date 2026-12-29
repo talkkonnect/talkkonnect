@@ -371,9 +371,8 @@ func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 	b.cmdSendVoiceTargets(targetID)
 
 	// cmdSendVoiceTargets is best effort: it silently does nothing when the id is
-	// missing from <voicetargets>, and VoiceTargetUserSet / VoiceTargetChannelSet
-	// bail out when the named user or channel is not on the server. Either way the
-	// target is left unset, so fall back to the channel rather than announcing at
+	// missing from <voicetargets>, and clears the target when none of its users and
+	// channels are on the server. Either way fall back to the channel rather than announcing at
 	// whatever target happened to be selected before.
 	if b.Client.VoiceTarget == nil || b.Client.VoiceTarget.ID != targetID {
 		log.Printf("warn: voicetarget id %v could not be applied, announcing to the current channel. Check that the id exists under <voicetargets> for the active account and that its user or channel is present on the server", targetID)
@@ -387,6 +386,8 @@ func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 		restoreUIVoiceTarget(previousUI)
 		if previous == nil {
 			GPIOOutPin("voicetarget", "off")
+		} else {
+			GPIOOutPin("voicetarget", "on")
 		}
 	}
 }

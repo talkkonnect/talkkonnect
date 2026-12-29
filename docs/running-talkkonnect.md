@@ -568,6 +568,8 @@ sent.
 
 * a target may list several `<user>` entries, several `<channel>` entries, or both
 * multiple `<id>` blocks with the same `value` are merged
+* members that are not on the server when the target is selected are left out, so select it again after
+  they connect; if none are there, audio goes to the joined channel
 * `<iscurrent>` marks the slot to select at startup
 * `recursive` includes the sub-channels of the named channel, `links` includes channels linked to it,
   and `group` restricts the shout to one ACL group — leave it empty for everyone

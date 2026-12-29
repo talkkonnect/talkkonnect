@@ -31,11 +31,15 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.21.01"
+	talkkonnectVersion  string = "4.22.01"
 	talkkonnectReleased string = "29 DEC  2026"
 )
 
 /* Release Notes
+
+version 4.22.01
+added vox functionality to talkkonnect
+
 version 4.21.01
 added acl on receive for normalizing received audio
 

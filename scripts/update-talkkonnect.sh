@@ -24,107 +24,81 @@
 ## The source code is hosted at github.com/talkkonnect
 
 
-## Installation BASH Script for talkkonnect on fresh install of raspbian
-## Please RUN this Script as root user
+## Updates talkkonnect to the latest version. Please RUN this Script as root user
+##
+## tk-build-v1.sh does the work: it downloads and builds the new version before it replaces
+## the old one, and keeps your configs, certificates and sounds. The old version runs until then.
+##
+## Usage: bash update-talkkonnect.sh [options for go build]
 
-SERVICE="talkkonnect"
-BACKUPXML=talkkonnect-$(date +"%Y%m%d-%H%M%S").xml
-BACKUPCERT=mumble-$(date +"%Y%m%d-%H%M%S").pem
+set -Eeuo pipefail
 
-if pgrep -x "$SERVICE" >/dev/null
-then
-    echo "$SERVICE is running"
-    systemctl stop talkkonnect
-else
-    echo "$SERVICE stopped"
+SERVICE=talkkonnect
+TK_BIN=/home/talkkonnect/bin/talkkonnect
+INSTALLER_URL=https://raw.githubusercontent.com/talkkonnect/talkkonnect/main/scripts/tk-build-v1.sh
+SETTLE_SECS="${SETTLE_SECS:-8}" # less than the RestartSec of the service, to notice a crash
+
+say() { echo "=> $*"; }
+
+service_runs() { [ "$(systemctl is-active "$SERVICE" 2>/dev/null)" = active ]; }
+
+restart_service() {
+   systemctl restart "$SERVICE" || return 1
+   sleep "$SETTLE_SECS"
+   service_runs
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+   say "ERROR: run this script as root, for example: sudo bash $0" >&2
+   exit 1
 fi
 
-if [[ -f "/home/talkkonnect/bin/talkkonnect" ]]
-then
-	echo "removing /home/talkkonnect/bin/talkkonnect binary"
-	rm /home/talkkonnect/bin/talkkonnect
+WORK=$(mktemp -d /var/tmp/tk-update.XXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+
+# A copy, because the folder this script is in is moved away during the update.
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+if [ -f "$SCRIPT_DIR/tk-build-v1.sh" ]; then
+   cp "$SCRIPT_DIR/tk-build-v1.sh" "$WORK/"
+elif ! curl -fsSL --retry 3 -o "$WORK/tk-build-v1.sh" "$INSTALLER_URL"; then
+   say "ERROR: could not download $INSTALLER_URL. Nothing was changed."
+   exit 1
 fi
 
-if [[ -f "/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml" ]]
-then
-	echo "copying talkkonnect.xml for safe keeping to /root/"$BACKUPXML
-	cp /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml /root/$BACKUPXML
+was_running=no
+if service_runs; then was_running=yes; fi
+
+had_binary=no
+if [ -f "$TK_BIN" ]; then
+   cp -p "$TK_BIN" "$TK_BIN.previous"
+   had_binary=yes
 fi
 
-if [[ -f "/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/mumble.pem" ]]
-then
-	echo "copying mumble.pem for safe keeping to /root/"$BACKUPXML
-	cp /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml /root/$BACKUPCERT
+if ! bash "$WORK/tk-build-v1.sh" "$@"; then
+   say "ERROR: the update failed, see above. The talkkonnect program was not replaced or restarted."
+   exit 1
 fi
 
-rm -rf /home/talkkonnect/gocode/src/github.old
-rm -rf /home/talkkonnect/gocode/src/google.golang.org
-rm -rf /home/talkkonnect/gocode/src/golang.org
-rm -rf  /home/talkkonnect/gocode/src/github.com
-rm -rf  /home/talkkonnect/bin/talkkonnect
-
-
-## Check Latest of GOLANG 64 Bit Version for Raspberry Pi
-GOLANG_LATEST_STABLE_VERSION=$(curl -s https://go.dev/VERSION?m=text | grep go)
-cputype=`lscpu | grep Architecture | cut -d ":" -f 2 | sed 's/ //g'`
-bitsize=`getconf LONG_BIT`
-
-cd /usr/local
-
-if [ $bitsize == '32' ]
-then
-echo "32 bit processor"
-wget -nc https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-armv6l.tar.gz $GOLANG_LATEST_STABLE_VERSION.linux-armv6l.tar.gz
-tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-armv6l.tar.gz
-else
-echo "64 bit processor"
-wget -nc https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-arm64.tar.gz $GOLANG_LATEST_STABLE_VERSION.linux-arm64.tar.gz
-tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-arm64.tar.gz
+if [ "$was_running" = no ]; then
+   say "Finished updating talkkonnect. The $SERVICE service was not running, start talkkonnect yourself."
+   exit 0
 fi
 
-
-## Create the necessary directoy structure under /home/talkkonnect/
-mkdir -p /home/talkkonnect/gocode
-mkdir -p /home/talkkonnect/gocode/src
-mkdir -p /home/talkkonnect/gocode/src/github.com
-
-
-## Set up GOENVIRONMENT
-export PATH=$PATH:/usr/local/go/bin
-export GOPATH=/home/talkkonnect/gocode
-export GOBIN=/home/talkkonnect/bin
-
-## Get the latest source code of talkkonnect from github.com
-echo "installing talkkonnect with go installing"
-cd $GOPATH
-mkdir -p /home/talkkonnect/gocode/src/github.com/talkkonnect
-cd /home/talkkonnect/gocode/src/github.com/talkkonnect
-git clone https://github.com/talkkonnect/talkkonnect
-cd /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect
-go mod init
-go mod tidy
-
-## Build talkkonnect as binary
-cd $GOPATH/src/github.com/talkkonnect/talkkonnect
-go build -o /home/talkkonnect/bin/talkkonnect cmd/talkkonnect/main.go
-
-echo copying $BACKUPXML
-cp /root/$BACKUPCERT /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/mumble.pem
-cp /root/$BACKUPXML /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml
-
-if pgrep -x "$SERVICE" >/dev/null
-then
-    echo "$SERVICE is running I will stop it please start talkkonnect manually"
-    systemctl stop talkkonnect
-else
-    echo "$SERVICE is stopped now restarting talkkonnect"
-    systemctl start talkkonnect
+say "Restarting the $SERVICE service"
+if restart_service; then
+   say "Finished updating talkkonnect, the new version is running."
+   if [ "$had_binary" = yes ]; then say "The previous program is in $TK_BIN.previous"; fi
+   exit 0
 fi
 
-## Notify User
-echo "=> Finished Updating TalKKonnect"
-echo "=> Updated talkkonnect binary is in /home/talkkonect/bin"
-echo "copied old talkkonnect.xml file and replaced in /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/"
-echo "Happy talkkonnecting!!"
-
-exit
+say "ERROR: the new version does not keep running. See: journalctl -u $SERVICE, and /var/log/talkkonnect.log"
+if [ "$had_binary" = yes ]; then
+   mv -f "$TK_BIN" "$TK_BIN.failed"
+   cp -p "$TK_BIN.previous" "$TK_BIN"
+   if restart_service; then
+      say "The previous version is running again. The new one is in $TK_BIN.failed"
+   else
+      say "The previous version was put back, but does not keep running either."
+   fi
+fi
+exit 1

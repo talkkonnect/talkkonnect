@@ -77,4 +77,18 @@ If you have any trouble with the `make deps` command, you may need to try explic
 1. Arch (and Manjaro, EndeavourOS, etc.): `make deps-arch`
 2. Debian (and Ubuntu, Raspbian, and so on): `make deps-debian`
 
+#### Cross compiling for a Raspberry Pi on a Debian PC
+
+Building on a PC is much faster than on a Pi 3B+. On a Debian PC with Go installed:
+
+```shell
+scripts/cross-compile.sh setup   # once, installs the compiler tools (uses sudo)
+scripts/cross-compile.sh arm64   # 64-bit Raspberry Pi OS
+scripts/cross-compile.sh armhf   # 32-bit Raspberry Pi OS
+```
+
+Run `dpkg --print-architecture` on the Pi to see which one you need. The binary is written to `dist/talkkonnect-<arch>`
+and runs on Bookworm and newer. libopus is built in; the Pi only needs `sudo apt install libopenal1`, plus the usual
+runtime programs such as `ffmpeg`. Stop talkkonnect on the Pi before replacing its binary.
+
 

@@ -90,7 +90,7 @@ func downloadFile(SaveFilePath string, SaveFilename string, URL string) error {
 	if resp.StatusCode == 200 {
 		log.Println("debug: HTTP Provisioning Server Responded With Status 200 OK ")
 	} else {
-		return fmt.Errorf("error: HTTP Provisioning Server Returned Status %q %q", resp.StatusCode, http.StatusText(resp.StatusCode))
+		return fmt.Errorf("error: HTTP Provisioning Server Returned Status %v %q", resp.StatusCode, http.StatusText(resp.StatusCode))
 
 	}
 

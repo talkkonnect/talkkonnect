@@ -1,6 +1,7 @@
 package talkkonnect
 
 import (
+	"os/exec"
 	"testing"
 
 	"github.com/talkkonnect/gumble/gumble"
@@ -10,6 +11,9 @@ func TestLoadPCMSoundViaFFmpeg(t *testing.T) {
 	const apollo = "/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Apollo.wav"
 	if !FileExists(apollo) {
 		t.Skip("Apollo.wav not present")
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not on PATH")
 	}
 	pcm, err := loadPCMSoundViaFFmpeg(apollo)
 	if err != nil {

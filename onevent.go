@@ -245,6 +245,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 
 func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 	b.BackLightTimer()
+	b.voiceTargetUserChanged(e)
 
 	var info string = ""
 	var shortInfo string = ""
@@ -459,6 +460,7 @@ func (b *Talkkonnect) OnPermissionDenied(e *gumble.PermissionDeniedEvent) {
 }
 
 func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
+	b.voiceTargetChannelChanged(e)
 	// gumble detaches a removed channel from its client before raising this event, so
 	// calling RequestPermission or Permission on it would dereference a nil client.
 	if e.Type.Has(gumble.ChannelChangeRemoved) {

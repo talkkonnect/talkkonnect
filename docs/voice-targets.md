@@ -4,7 +4,7 @@ A voice target sends your transmitted audio to specific users or a specific chan
 channel you are joined to — Mumble calls this whispering (to users) and shouting (to a channel). It is
 how one device pages a single zone rather than everybody.
 
-Targets are numbered 1 to 31 and are defined per account in `talkkonnect.xml`:
+Targets are numbered 1 to 30 and are defined per account in `talkkonnect.xml`:
 
 ```xml
 <voicetargets>

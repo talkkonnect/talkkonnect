@@ -409,7 +409,7 @@ Ways to reload it:
 | --- | --- |
 | `h` at the prompt | Re-run the sanity checker against the in-memory config, changing nothing |
 | `Ctrl-B` on the terminal | Live reload — re-read the file and apply the reloadable subset ([see below](#live-reload--what-can-change-at-runtime)) |
-| `http://<host>:<port>/config` | Built-in web editor: saves the posted XML to disk, then live-reloads it |
+| `http://<host>:<port>/config` | Built-in web editor: checks the posted XML, saves it (keeping a `.bak`), then live-reloads it |
 | `cfg set <path> <value>` | Change one leaf value at runtime; `cfg save` writes it back, `cfg restart` re-execs |
 | Restart the process | The only way to apply the hardware sections (GPIO, LCD/OLED, GPS, keyboard devices) |
 

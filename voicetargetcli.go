@@ -542,6 +542,9 @@ func voiceTargetWriteToConfigFile(accountIndex int, targetID uint32, users []str
 		return fmt.Errorf("config file path is empty")
 	}
 
+	configFileMu.Lock()
+	defer configFileMu.Unlock()
+
 	original, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -556,19 +559,7 @@ func voiceTargetWriteToConfigFile(accountIndex int, targetID uint32, users []str
 		return err
 	}
 
-	if err := os.WriteFile(path+".bak", original, 0644); err != nil {
-		return fmt.Errorf("cannot write backup %s.bak: %v", path, err)
-	}
-
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(updated), 0644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return saveConfigFile(path, original, []byte(updated))
 }
 
 // voiceTargetVerifyDocument re-parses an edited config and confirms the entries

@@ -15,6 +15,6 @@ func (b *Talkkonnect) TTYKeyboard() {
 		return
 	}
 	for _, devicePath := range Config.Global.Hardware.TTYKeyboard.TTYKeyboardPaths {
-		go b.evdevKeyboardListener(devicePath, "TTY Keyboard", TTYKeyMap, Config.Global.Hardware.TTYKeyboard.NumlockScanID)
+		go b.evdevKeyboardListener(devicePath, "TTY Keyboard", ttyKey, Config.Global.Hardware.TTYKeyboard.NumlockScanID)
 	}
 }

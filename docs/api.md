@@ -156,7 +156,7 @@ Be explicit with yourself about this before you build anything that faces a netw
   channel changes, TTS into the channel, e-mail sending, and — through `/config` — arbitrary rewriting of
   `talkkonnect.xml`.
 * **There is no TLS.** Everything is plaintext HTTP.
-* **There is no CSRF protection**, and every control command is a plain `GET`. An HTML `<img>` tag on any
+* **There is no CSRF protection** except for saving through `/config`, and every control command is a plain `GET`. An HTML `<img>` tag on any
   page a browser on your LAN visits can trigger a command.
 * **The only access control is the CIDR ACL** in `<networkacl>`.
 
@@ -556,11 +556,23 @@ field you expected to change; surface a timeout in the UI if it does not.
 ## Config editor — `/config`
 
 `GET /config` renders the whole of `talkkonnect.xml` in a textarea. `POST /config` with form field
-`xmlcontent` writes the file (mode `0644`), reloads it, and re-runs the configuration sanity check. The
-page reports success, or a save-succeeded-but-reload-failed state — in which case the file on disk has
-already been overwritten while the running configuration may be partly the old one.
+`xmlcontent` checks the text, saves it, and live-reloads it. The text is only saved when it is well-formed,
+its values have the right type, and at least one account has `default="true"` and a `<serverandport>`.
+Otherwise the file is left alone, and the page shows the reason together with the posted text. The previous
+contents are kept as `talkkonnect.xml.bak`.
 
-It is an editor, not an API: HTML in, HTML out, no JSON, no schema validation beyond XML parsing, and no
+| Status | Meaning |
+| --- | --- |
+| `200` | Saved and applied |
+| `400` | Not saved, the configuration is not valid |
+| `403` | Refused by the network ACL, or sent by a page of another web site |
+| `409` | Not saved, the file changed since the page was opened. Only with form field `version`, which the page sends |
+| `500` | The file could not be read, written or reloaded |
+
+Settings that only apply after a restart are listed in
+[CONFIGURATION.md](./CONFIGURATION.md#9-live-reload--what-can-change-at-runtime).
+
+It is an editor, not an API: HTML in, HTML out, no JSON, no schema validation beyond the checks above, and no
 authentication beyond the network ACL. Do not build a UI on top of it. If your UI needs to change
 configuration, generate the XML, `POST` it, and then verify by re-reading `GET /config` — and gate that
 capability behind your reverse proxy's authentication.

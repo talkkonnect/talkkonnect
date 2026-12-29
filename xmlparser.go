@@ -972,9 +972,10 @@ func readxmlconfig(file string, reloadxml bool) error {
 			return errors.New(filepath.Base(file) + " " + err.Error())
 		}
 	}
-	CheckConfigSanity(reloadxml)
 
 	if !reloadxml {
+		CheckConfigSanity(reloadxml)
+		buildKeyMaps()
 		for _, account := range Config.Accounts.Account {
 			if account.Default {
 				Name = append(Name, account.Name)
@@ -993,20 +994,6 @@ func readxmlconfig(file string, reloadxml bool) error {
 			}
 		}
 	}
-	USBKeyMap = make(map[rune]KBStruct)
-	TTYKeyMap = make(map[rune]KBStruct)
-	for _, kMainCommands := range Config.Global.Hardware.Keyboard.Command {
-		if kMainCommands.Enabled {
-			if kMainCommands.Usbkeyboard.Enabled {
-				USBKeyMap[kMainCommands.Usbkeyboard.Scanid] = KBStruct{kMainCommands.Usbkeyboard.Enabled, kMainCommands.Usbkeyboard.Keylabel, kMainCommands.Action, kMainCommands.ParamName, kMainCommands.Paramvalue}
-			}
-			if kMainCommands.Ttykeyboard.Enabled {
-				TTYKeyMap[kMainCommands.Ttykeyboard.Scanid] = KBStruct{kMainCommands.Ttykeyboard.Enabled, kMainCommands.Ttykeyboard.Keylabel, kMainCommands.Action, kMainCommands.ParamName, kMainCommands.Paramvalue}
-			}
-
-		}
-	}
-
 	for _, memoryButtonCommands := range Config.Global.Software.MemoryChannels.Channel {
 		if memoryButtonCommands.Enabled {
 			log.Printf("debug: Populating %v With Channel %v\n", memoryButtonCommands.GPIOName, memoryButtonCommands.ChannelName)
@@ -1127,8 +1114,10 @@ func readxmlconfig(file string, reloadxml bool) error {
 		}
 	}
 	log.Println("info: Successfully loaded XML configuration file into memory")
-	internetRadioConfigureFromXML()
-	multicastConfigureFromXML()
+	if !reloadxml {
+		internetRadioConfigureFromXML()
+		multicastConfigureFromXML()
+	}
 
 	// Add Allowed Mutable Settings For talkkonnect upon live reloadxml config to the list below omit all other variables
 	if reloadxml {
@@ -1159,15 +1148,54 @@ func readxmlconfig(file string, reloadxml bool) error {
 		Config.Global.Hardware.Keyboard.Command = ReConfig.Global.Hardware.Keyboard.Command
 		Config.Global.Multimedia = ReConfig.Global.Multimedia
 		Config.Global.StreamingRadio = ReConfig.Global.StreamingRadio
+
+		// only now, these work on the settings in use
+		CheckConfigSanity(reloadxml)
+		buildKeyMaps()
 		internetRadioConfigureFromXML()
 		multicastApplyReload()
-		preloadEventSounds()
 		//ReConfig.Accounts.Account[0].Listentochannels
 
 	}
 	applyUIStatusConfigDefaults(byteValue)
 	reloadRemoteControlNetworkACLFromConfig()
 	return nil
+}
+
+// keyMapMu guards USBKeyMap and TTYKeyMap, which a config reload replaces.
+var keyMapMu sync.RWMutex
+
+func usbKey(scanID rune) (KBStruct, bool) {
+	keyMapMu.RLock()
+	defer keyMapMu.RUnlock()
+	key, found := USBKeyMap[scanID]
+	return key, found
+}
+
+func ttyKey(scanID rune) (KBStruct, bool) {
+	keyMapMu.RLock()
+	defer keyMapMu.RUnlock()
+	key, found := TTYKeyMap[scanID]
+	return key, found
+}
+
+// buildKeyMaps fills USBKeyMap and TTYKeyMap from the keyboard commands.
+func buildKeyMaps() {
+	usbKeys, ttyKeys := make(map[rune]KBStruct), make(map[rune]KBStruct)
+	for _, command := range Config.Global.Hardware.Keyboard.Command {
+		if !command.Enabled {
+			continue
+		}
+		if key := command.Usbkeyboard; key.Enabled {
+			usbKeys[key.Scanid] = KBStruct{key.Enabled, key.Keylabel, command.Action, command.ParamName, command.Paramvalue}
+		}
+		if key := command.Ttykeyboard; key.Enabled {
+			ttyKeys[key.Scanid] = KBStruct{key.Enabled, key.Keylabel, command.Action, command.ParamName, command.Paramvalue}
+		}
+	}
+	keyMapMu.Lock()
+	defer keyMapMu.Unlock()
+	USBKeyMap, TTYKeyMap = usbKeys, ttyKeys
 }
 
 func printxmlconfig() {

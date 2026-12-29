@@ -12,7 +12,7 @@ import (
 	evdev "github.com/gvalkov/golang-evdev"
 )
 
-func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel string, keyMap map[rune]KBStruct, numlockScanID rune) {
+func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel string, lookup func(scanID rune) (KBStruct, bool), numlockScanID rune) {
 	device, err := evdev.Open(devicePath)
 	if err != nil {
 		log.Printf("error: Unable to open %s input device %s: %v It will now be disabled\n", deviceLabel, devicePath, err)
@@ -36,7 +36,7 @@ func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel strin
 			}
 
 			ke := evdev.NewKeyEvent(&ev)
-			kb, mapped := keyMap[rune(ke.Scancode)]
+			kb, mapped := lookup(rune(ke.Scancode))
 
 			if ke.State == evdev.KeyDown {
 				keyPrevStateDown = true

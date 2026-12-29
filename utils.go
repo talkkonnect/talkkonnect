@@ -213,7 +213,9 @@ func (b *Talkkonnect) pingconnectedserver() {
 	major, minor, patch := resp.Version.SemanticVersion()
 
 	log.Println("info: Server Address:         ", resp.Address)
-	log.Println("info: Current Channel:        ", b.Client.Self.Channel.Name)
+	if IsConnected {
+		log.Println("info: Current Channel:        ", b.Client.Self.Channel.Name)
+	}
 	log.Println("info: Server Ping:            ", resp.Ping)
 	log.Println("info: Server Version:         ", major, ".", minor, ".", patch)
 	log.Println("info: Server Users:           ", resp.ConnectedUsers, "/", resp.MaximumUsers)

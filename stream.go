@@ -346,7 +346,9 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				if Config.Global.Software.Settings.CancellableStream && NowStreaming {
 					IsPlayStream = !IsPlayStream
 					NowStreaming = IsPlayStream
-					pstream.Stop()
+					if pstream != nil {
+						pstream.Stop()
+					}
 				}
 				Talking <- talkingStruct{true, e.User.Name, e.User.Channel.Name}
 				samples := len(packet.AudioBuffer)
@@ -446,7 +448,9 @@ func (b *Talkkonnect) sourceRoutine() {
 func (b *Talkkonnect) playIntoStream(filepath string, vol float32) {
 	if !IsPlayStream {
 		log.Printf("info: File %s Stopped!", filepath)
-		pstream.Stop()
+		if pstream != nil { // nil until connected and while reconnecting
+			pstream.Stop()
+		}
 		GPIOOutPin("transmit", "off")
 		//MyLedStripTransmitLEDOff()
 		return

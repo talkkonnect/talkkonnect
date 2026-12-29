@@ -48,9 +48,9 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 		//MyLedStripOnlineLEDOn()
 	}
 
+	b.Client = e.Client // before IsConnected, which tells other goroutines they may use it
 	IsConnected = true
 	//MyLedStripOnlineLEDOn()
-	b.Client = e.Client
 	ConnectAttempts = 1
 
 	//serialize tokens send one by one from slice to server

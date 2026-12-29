@@ -317,7 +317,7 @@ Core behaviour. All children are elements, not attributes.
 | `<repeattxdelay>` | int (seconds) | Gap between repeated transmissions. `0` disables the loop. |
 | `<simplexwithmute>` | bool | Mute the speaker while transmitting (simplex/half-duplex behaviour — prevents acoustic feedback on a single speaker+mic build). |
 | `<txcounter>` | bool | Count and display PTT presses. |
-| `<nextserverindex>` | int | Account index to connect to on startup, overriding `-serverindex`. Must be ≤ the number of default accounts, otherwise it is reset to `0` with a warning. |
+| `<nextserverindex>` | int | Account index to connect to on startup, overriding `-serverindex`. Counting starts at 0, so it must be less than the number of default accounts, otherwise it is reset to `0` with a warning. |
 | `<txlockout>` | bool | Honour TX lock-out and play the `txlockout` event sound when TX is refused. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
 
@@ -1573,7 +1573,7 @@ Summary of automatic corrections:
 | `<logfilenameandpath>` empty and logging ≠ `screen` | First writable of config dir, CWD, `/var/log`, `/tmp` |
 | `<voiceactivitytimermsecs>` < 200 | Set to 200 |
 | `<volupstep>` / `<voldownstep>` = 0 | Set to `+1` / `-1` |
-| `<nextserverindex>` > number of default accounts | Reset to 0 (fatal if there are no accounts) |
+| `<nextserverindex>` ≥ number of default accounts | Reset to 0 (fatal if there are no accounts) |
 | Channel scan dwell/hang < 500 ms | 500 ms used |
 | Sound file missing (and not an `http`/`rtsp` URL) | That sound disabled |
 | Sound `volume="0"` | That sound disabled |

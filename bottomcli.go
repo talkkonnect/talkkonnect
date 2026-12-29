@@ -86,8 +86,8 @@ func bottomCLIQueryRows() int {
 }
 
 func bottomCLIPromptLabel() string {
-	if Config.Accounts.Account != nil && AccountIndex < len(Config.Accounts.Account) && AccountIndex >= 0 {
-		if n := strings.TrimSpace(Config.Accounts.Account[AccountIndex].Name); n != "" {
+	if index := configAccountIndex(); index >= 0 {
+		if n := strings.TrimSpace(Config.Accounts.Account[index].Name); n != "" {
 			return n
 		}
 	}

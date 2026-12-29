@@ -35,7 +35,7 @@ func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) {
 		return
 	}
 
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
 		return
 	}

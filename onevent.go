@@ -460,7 +460,7 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 	// gumble detaches a removed channel from its client before raising this event, so
 	// calling RequestPermission or Permission on it would dereference a nil client.
 	if e.Type.Has(gumble.ChannelChangeRemoved) {
-		delete(AccessableChannelMap, int(e.Channel.ID))
+		forgetAccessableChannel(e.Channel.ID)
 		return
 	}
 	if e.Channel.IsRoot() {
@@ -476,7 +476,7 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 	}
 	if permission != nil {
 		if *permission&gumble.PermissionEnter != 0 {
-			AccessableChannelMap[int(e.Channel.ID)] = e.Channel.Name
+			setAccessableChannel(e.Channel.ID, e.Channel.Name)
 		}
 	}
 }

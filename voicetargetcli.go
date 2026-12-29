@@ -226,16 +226,18 @@ func voiceTargetOnlineUserNames() []string {
 		return nil
 	}
 	var out []string
-	for _, user := range b.Client.Users {
-		if user == nil || user.Name == "" || (b.Client.Self != nil && user.Name == b.Client.Self.Name) {
-			continue
+	b.Client.Do(func() {
+		for _, user := range b.Client.Users {
+			if user == nil || user.Name == "" || (b.Client.Self != nil && user.Name == b.Client.Self.Name) {
+				continue
+			}
+			if strings.ContainsAny(user.Name, " \t") {
+				out = append(out, `"`+user.Name+`"`)
+				continue
+			}
+			out = append(out, user.Name)
 		}
-		if strings.ContainsAny(user.Name, " \t") {
-			out = append(out, `"`+user.Name+`"`)
-			continue
-		}
-		out = append(out, user.Name)
-	}
+	})
 	return out
 }
 
@@ -361,7 +363,7 @@ func (b *Talkkonnect) voiceTargetCLIWhisper(w io.Writer, args []string) {
 		fmt.Fprintln(w, "Not connected to Mumble; cannot set a whisper target.")
 		return
 	}
-	if b.Client.Users.Find(name) == nil {
+	if findMumbleUser(b.Client, name) == nil {
 		fmt.Fprintf(w, "vt whisper: %q is not on the server right now, whisper target unchanged\n", name)
 		return
 	}
@@ -400,14 +402,14 @@ func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
 			fmt.Fprintf(w, "  id %d\n", target.Value)
 			for _, user := range target.Users.User {
 				note := ""
-				if connected && b.Client.Users.Find(user) == nil {
+				if connected && findMumbleUser(b.Client, user) == nil {
 					note = "   (not on the server right now)"
 				}
 				fmt.Fprintf(w, "    user    %s%s\n", user, note)
 			}
 			for _, channel := range target.Channels.Channel {
 				note := ""
-				if connected && b.Client.Channels.Find(channel.Name) == nil {
+				if connected && findMumbleChannel(b.Client, channel.Name) == nil {
 					note = "   (no such channel on the server)"
 				}
 				fmt.Fprintf(w, "    channel %s recursive=%v links=%v group=%q%s\n",
@@ -514,14 +516,14 @@ func (b *Talkkonnect) voiceTargetCLIAdd(w io.Writer, args []string) {
 
 	for _, user := range users {
 		fmt.Fprintf(w, "Added user %q to voice target %d of account %q.\n", user, targetID, Config.Accounts.Account[accountIndex].Name)
-		if IsConnected && b.Client != nil && b.Client.Users.Find(user) == nil {
+		if IsConnected && b.Client != nil && findMumbleUser(b.Client, user) == nil {
 			fmt.Fprintf(w, "Note: %q is not on the server right now, so the target cannot be sent until they connect.\n", user)
 		}
 	}
 	for _, channel := range channels {
 		fmt.Fprintf(w, "Added channel %q (recursive=%v links=%v group=%q) to voice target %d of account %q.\n",
 			channel.Name, channel.Recursive, channel.Links, channel.Group, targetID, Config.Accounts.Account[accountIndex].Name)
-		if IsConnected && b.Client != nil && b.Client.Channels.Find(channel.Name) == nil {
+		if IsConnected && b.Client != nil && findMumbleChannel(b.Client, channel.Name) == nil {
 			fmt.Fprintf(w, "Note: there is no channel %q on the server, so selecting this target will fall back to plain channel speech.\n", channel.Name)
 		}
 	}

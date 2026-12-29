@@ -56,7 +56,8 @@ If you would rather do it yourself, or you are on a distribution the script does
 build it by hand.
 
 Requirements:
-* [Go 1.25.0 or newer](https://go.dev/doc/install)
+* [Go 1.26.0 or newer](https://go.dev/doc/install). The build downloads the exact release named in `go.mod` when the
+  installed one is older
 * **libopus 1.6.1** development headers (`libopus-dev` or built from source)
 
 Debian and Raspbian often ship an older `libopus-dev`. The dependency installer builds and installs libopus 1.6.1 automatically when needed. You can also run it directly:

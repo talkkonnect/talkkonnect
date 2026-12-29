@@ -121,6 +121,9 @@ func (b *Talkkonnect) Speak(text string, destination string, playBackVolume int,
 		log.Println("debug: Playing TTS Media Into Stream")
 		b.BackLightTimer()
 
+		if txLockedAgainst("Speech") {
+			return
+		}
 		if b.IsTransmitting {
 			log.Println("alert: talkkonnect was already transmitting will now stop transmitting and start the stream")
 			b.TransmitStop(false)

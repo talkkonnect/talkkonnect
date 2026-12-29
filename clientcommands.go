@@ -115,7 +115,39 @@ func CleanUp(withShutdown bool) {
 	os.Exit(0)
 }
 
+// TransmitStart opens the microphone to the channel, unless <txlockout> is set and somebody
+// else is speaking.
 func (b *Talkkonnect) TransmitStart() {
+	if IsConnected && !b.IsTransmitting && Config.Global.Software.Settings.TXLockOut && TXLockOut.Load() {
+		txRefused()
+		return
+	}
+	b.startTransmitting()
+}
+
+var txRefusedLast atomic.Int64 // when, in nanoseconds
+
+// txRefused tells the user that somebody else is speaking. A key that is held down asks many
+// times a second and gets one answer.
+func txRefused() {
+	now := time.Now().UnixNano()
+	if now-txRefusedLast.Swap(now) < int64(2*time.Second) {
+		return
+	}
+	log.Println("warn: TX Lockout Stopping Transmission")
+	sshRemoteReplyF("Not transmitting, somebody else is speaking (txlockout).\n")
+	eventSound := findEventSound("txlockout")
+	if !eventSound.Enabled {
+		return
+	}
+	if v, err := strconv.Atoi(eventSound.Volume); err == nil {
+		log.Println("debug: Playing txlockout Sound")
+		localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
+	}
+}
+
+// startTransmitting is TransmitStart for the panic alert, which nothing holds back.
+func (b *Talkkonnect) startTransmitting() {
 	if !(IsConnected) {
 		return
 	}
@@ -184,6 +216,7 @@ func (b *Talkkonnect) TransmitStart() {
 // abandonTransmit clears the transmit state when the connection is gone. The audio has
 // ended with it, so there is no stream left to stop the way TransmitStop does.
 func (b *Talkkonnect) abandonTransmit() {
+	txLocked.Store(false)
 	if !b.IsTransmitting {
 		return
 	}
@@ -199,7 +232,17 @@ func (b *Talkkonnect) abandonTransmit() {
 	}
 }
 
+// TransmitStop ends the transmission, unless a panic alert holds it.
 func (b *Talkkonnect) TransmitStop(withBeep bool) {
+	if IsConnected && txLocked.Load() {
+		log.Println("info: Still Transmitting, TX is Locked by the Panic Alert")
+		sshRemoteReplyF("Still transmitting, locked by the panic alert.\n")
+		return
+	}
+	b.stopTransmitting()
+}
+
+func (b *Talkkonnect) stopTransmitting() {
 	if !(IsConnected) {
 		b.abandonTransmit()
 		return
@@ -491,10 +534,8 @@ func (b *Talkkonnect) repeatTx() {
 	}
 	for i := 0; i < Config.Global.Software.Settings.RepeatTXTimes; i++ {
 		b.TransmitStart()
-		b.IsTransmitting = true
 		time.Sleep(Config.Global.Software.Settings.RepeatTXDelay * time.Second)
 		b.TransmitStop(true)
-		b.IsTransmitting = false
 		time.Sleep(Config.Global.Software.Settings.RepeatTXDelay * time.Second)
 		if i > 0 {
 			log.Println("info: TX Cycle ", i)

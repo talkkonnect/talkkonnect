@@ -479,6 +479,11 @@ func (b *Talkkonnect) cmdPlayback() {
 
 	TTSEvent("playstream")
 
+	if txLockedAgainst("the Stream") {
+		sshRemoteReplyF("Not streaming, a panic alert is transmitting.\n")
+		return
+	}
+
 	if b.IsTransmitting {
 		log.Println("alert: talkkonnect was already transmitting will now stop transmitting and start the stream")
 		b.TransmitStop(false)

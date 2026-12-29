@@ -102,7 +102,10 @@ func TestPanicTxLock(t *testing.T) {
 		t.Fatal("not transmitting after the lock was set")
 	}
 	time.Sleep(600 * time.Millisecond)
-	b.TransmitStop(false)
+	b.TransmitStop(false) // releasing PTT
+	if !transmitting() {
+		t.Error("releasing PTT ended the lock")
+	}
 	b.TxLockTimer()
 	time.Sleep(600 * time.Millisecond)
 	if !transmitting() {
@@ -111,6 +114,11 @@ func TestPanicTxLock(t *testing.T) {
 	time.Sleep(700 * time.Millisecond)
 	if transmitting() {
 		t.Error("still transmitting after the lock timed out")
+	}
+	b.TransmitStart()
+	b.TransmitStop(false)
+	if b.IsTransmitting {
+		t.Error("PTT does not stop any more after the lock")
 	}
 }
 

@@ -458,6 +458,11 @@ func (b *Talkkonnect) playIntoStream(filepath string, vol float32) {
 		return
 	}
 
+	if txLockedAgainst(filepath) {
+		IsPlayStream, NowStreaming = false, false
+		return
+	}
+
 	var eventSound EventSoundStruct = findEventSound("stream")
 	if eventSound.Enabled {
 		if pstream != nil && pstream.State() == gumbleffmpeg.StatePlaying {

@@ -318,7 +318,7 @@ Core behaviour. All children are elements, not attributes.
 | `<simplexwithmute>` | bool | Mute the speaker while transmitting (simplex/half-duplex behaviour — prevents acoustic feedback on a single speaker+mic build). |
 | `<txcounter>` | bool | Count and display PTT presses. |
 | `<nextserverindex>` | int | Account index to connect to on startup, overriding `-serverindex`. Counting starts at 0, so it must be less than the number of default accounts, otherwise it is reset to `0` with a warning. |
-| `<txlockout>` | bool | Honour TX lock-out and play the `txlockout` event sound when TX is refused. |
+| `<txlockout>` | bool | Refuse to transmit while somebody else is speaking, however it was asked for: PTT, keyboard, web, MQTT or a Quansheng radio. Plays the `txlockout` event sound when TX is refused. A panic alert transmits anyway. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
 
 ### 5.2 `<channelscan>`
@@ -1212,7 +1212,6 @@ Emergency alert triggered by the `panic` input pin or the `panicsimulation` comm
   <sendident>true</sendident>
   <panicmessage>I Need Help! Now!</panicmessage>
   <panicemail>false</panicemail>
-  <eavesdrop>false</eavesdrop>
   <recursivesendmessage>false</recursivesendmessage>
   <sendgpslocation>true</sendgpslocation>
   <txlockenabled>true</txlockenabled>
@@ -1229,10 +1228,9 @@ Emergency alert triggered by the `panic` input pin or the `panicsimulation` comm
 | `<sendident>` | Include the account's `<ident>` in the message. |
 | `<panicmessage>` | Text message sent to the channel. |
 | `<panicemail>` | Also send email — requires [`<smtp>`](#57-smtp) enabled. Sent even when not connected to Mumble. |
-| `<eavesdrop>` | Accepted but not implemented. Use `<txlockenabled>` to let the channel hear the scene. |
 | `<recursivesendmessage>` | Send the text to sub-channels as well. |
 | `<sendgpslocation>` | Send the current fix in a separate message once the GPS has one — requires [`<gps>`](#66-gps). |
-| `<txlockenabled>` / `<txlocktimeoutsecs>` | Hold TX locked open for this many seconds after the alert sound, or until PTT is released. |
+| `<txlockenabled>` / `<txlocktimeoutsecs>` | Hold TX locked open for this many seconds after the alert sound, so that the channel hears the scene. Releasing PTT, a stop command or another sound does not end it, a lost connection does. |
 | `<lowprofile>` | Silent panic: suppress local sound and screen indication so a bystander cannot tell it fired. |
 
 ### 6.9 `<usbkeyboard>` and `<keyboard>`

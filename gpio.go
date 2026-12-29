@@ -641,20 +641,7 @@ func (b *Talkkonnect) initGPIO() {
 								} else {
 									time.Sleep(150 * time.Millisecond)
 								}
-								txlockout := &TXLockOut
-								if Config.Global.Software.Settings.TXLockOut && *txlockout {
-									log.Println("warn: TX Lockout Stopping Transmission")
-									eventSound := findEventSound("txlockout")
-									if eventSound.Enabled {
-										if v, err := strconv.Atoi(eventSound.Volume); err == nil {
-											localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
-											log.Printf("debug: Playing txlockout Sound")
-										}
-									}
-								} else {
-									b.TransmitStart()
-								}
-
+								b.TransmitStart()
 							}
 						}
 					}
@@ -680,8 +667,9 @@ func (b *Talkkonnect) initGPIO() {
 						break
 					}
 					if currentState != prevState {
-						isTx = !isTx
-						if isTx {
+						// A start can be refused and a transmission can end by itself.
+						stop := b.IsTransmitting
+						if stop {
 							b.TransmitStop(true)
 							log.Println("debug: Toggle Stopped Transmitting")
 							playIOMedia("iotxtogglestop")
@@ -695,7 +683,7 @@ func (b *Talkkonnect) initGPIO() {
 							prevState = 1
 							time.Sleep(150 * time.Millisecond)
 						}
-						if !isTx {
+						if !stop {
 							if Config.Global.Software.Sounds.Input.Enabled {
 								var inputEventSoundFile InputEventSoundFileStruct = findInputEventSoundFile("txtogglestart")
 								if inputEventSoundFile.Enabled {

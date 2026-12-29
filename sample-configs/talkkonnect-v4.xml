@@ -541,7 +541,6 @@
                 <sendident>true</sendident>
                 <panicmessage>I Need Help! Now!</panicmessage>
                 <panicemail>false</panicemail> 
-                <eavesdrop>false</eavesdrop>
                 <recursivesendmessage>false</recursivesendmessage>
                 <sendgpslocation>true</sendgpslocation>
                 <txlockenabled>true</txlockenabled>

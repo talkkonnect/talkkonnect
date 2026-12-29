@@ -121,6 +121,7 @@ type ConfigStruct struct {
 				TxCounter               bool          `xml:"txcounter"`
 				NextServerIndex         int           `xml:"nextserverindex"`
 				TXLockOut               bool          `xml:"txlockout"`
+				TXTimeoutSecs           int           `xml:"txtimeoutsecs"`
 				ListenToChannelsOnStart bool          `xml:"listentochannelsonstart"`
 				RXALC                   RXALCConfig   `xml:"rxalc"`
 				TXAudio                 TXAudioConfig `xml:"txaudio"`
@@ -1200,6 +1201,8 @@ func readxmlconfig(file string, reloadxml bool) error {
 		Config.Global.Software.Settings.RepeatTXTimes = ReConfig.Global.Software.Settings.RepeatTXTimes
 		Config.Global.Software.Settings.RepeatTXDelay = ReConfig.Global.Software.Settings.RepeatTXDelay
 		Config.Global.Software.Settings.SimplexWithMute = ReConfig.Global.Software.Settings.SimplexWithMute
+		Config.Global.Software.Settings.TXTimeoutSecs = ReConfig.Global.Software.Settings.TXTimeoutSecs
+		Config.Global.Software.Settings.TXAudio = ReConfig.Global.Software.Settings.TXAudio
 		Config.Global.Software.ChannelScan = ReConfig.Global.Software.ChannelScan
 		Config.Global.Software.Beacon = ReConfig.Global.Software.Beacon
 		Config.Global.Software.TTS = ReConfig.Global.Software.TTS
@@ -1326,6 +1329,7 @@ func printxmlconfig() {
 		log.Println("info: TxCounter                        ", fmt.Sprintf("%t", Config.Global.Software.Settings.TxCounter))
 		log.Println("info: NextServerIndex                  ", fmt.Sprintf("%v", Config.Global.Software.Settings.NextServerIndex))
 		log.Println("info: TXLockOut                        ", fmt.Sprintf("%t", Config.Global.Software.Settings.TXLockOut))
+		log.Println("info: TX Timeout Secs (0 is Off)        ", Config.Global.Software.Settings.TXTimeoutSecs)
 		log.Println("info: ListenToChannelOnStart           ", fmt.Sprintf("%t", Config.Global.Software.Settings.ListenToChannelsOnStart))
 		log.Println("info: ChannelScan DwellTime           ", fmt.Sprintf("%v", scanDwellDuration()))
 		log.Println("info: ChannelScan HangTime            ", fmt.Sprintf("%v", scanHangDuration()))

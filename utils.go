@@ -610,44 +610,60 @@ func joinedLeftScreen(user string, info string) {
 	}
 }
 
+// markFirstVoiceTargetCurrent makes the first configured voice target the starting
+// point for VTMove. An account without any voice targets is valid and left alone.
+func markFirstVoiceTargetCurrent() {
+	accountIndex := voiceTargetConfigAccountIndex()
+	if accountIndex < 0 {
+		return
+	}
+	if targets := Config.Accounts.Account[accountIndex].Voicetargets.ID; len(targets) > 0 {
+		targets[0].IsCurrent = true
+	}
+}
+
+// VTMove steps to the next ("up") or previous ("down") voice target of the account in
+// use, wrapping around at the ends.
 func (b *Talkkonnect) VTMove(command string) {
-	var TargetID uint32
-	for Index := range Config.Accounts.Account[AccountIndex].Voicetargets.ID {
-		targetCount := len(Config.Accounts.Account[AccountIndex].Voicetargets.ID) - 1
-		if command == "up" {
-			if Index <= targetCount {
-				if Config.Accounts.Account[AccountIndex].Voicetargets.ID[Index].IsCurrent {
-					Config.Accounts.Account[AccountIndex].Voicetargets.ID[CurrentIndex].IsCurrent = false
-					if Index < targetCount {
-						CurrentIndex = Index + 1
-					}
-					if Index == targetCount {
-						CurrentIndex = 0
-					}
-					Config.Accounts.Account[AccountIndex].Voicetargets.ID[CurrentIndex].IsCurrent = true
-					TargetID = Config.Accounts.Account[AccountIndex].Voicetargets.ID[CurrentIndex].Value
-					break
-				}
-			}
-		}
-		if command == "down" {
-			if Index >= 0 {
-				if Config.Accounts.Account[AccountIndex].Voicetargets.ID[Index].IsCurrent {
-					Config.Accounts.Account[AccountIndex].Voicetargets.ID[CurrentIndex].IsCurrent = false
-					if Index > 0 {
-						CurrentIndex = Index - 1
-					}
-					if Index == 0 {
-						CurrentIndex = targetCount
-					}
-					Config.Accounts.Account[AccountIndex].Voicetargets.ID[CurrentIndex].IsCurrent = true
-					TargetID = Config.Accounts.Account[AccountIndex].Voicetargets.ID[CurrentIndex].Value
-					break
-				}
-			}
+	accountIndex := voiceTargetConfigAccountIndex()
+	if accountIndex < 0 {
+		return
+	}
+	targets := Config.Accounts.Account[accountIndex].Voicetargets.ID
+	if len(targets) == 0 {
+		return
+	}
+
+	current := -1
+	for i := range targets {
+		if targets[i].IsCurrent {
+			current = i
+			break
 		}
 	}
-	b.cmdSendVoiceTargets(TargetID)
+
+	last := len(targets) - 1
+	next := 0
+	switch command {
+	case "up":
+		// Nothing is current when the first target was added at run time: start at 0.
+		if current < last {
+			next = current + 1
+		}
+	case "down":
+		next = last
+		if current > 0 {
+			next = current - 1
+		}
+	default:
+		return
+	}
+
+	if current >= 0 {
+		targets[current].IsCurrent = false
+	}
+	targets[next].IsCurrent = true
+	b.cmdSendVoiceTargets(targets[next].Value)
 }
 
 func stripRegex(in string) string {

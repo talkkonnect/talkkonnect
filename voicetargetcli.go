@@ -330,10 +330,8 @@ func (b *Talkkonnect) voiceTargetCLIStep(w io.Writer, sub string) {
 		fmt.Fprintln(w, "Not connected to Mumble; cannot change the voice target.")
 		return
 	}
-	// VTMove indexes Config.Accounts.Account[AccountIndex] directly, so check the
-	// bounds it assumes before calling it.
-	if AccountIndex < 0 || AccountIndex >= len(Config.Accounts.Account) ||
-		len(Config.Accounts.Account[AccountIndex].Voicetargets.ID) == 0 {
+	accountIndex := voiceTargetConfigAccountIndex()
+	if accountIndex < 0 || len(Config.Accounts.Account[accountIndex].Voicetargets.ID) == 0 {
 		fmt.Fprintln(w, "No voice targets are configured for the account in use, see \"vt list\".")
 		return
 	}

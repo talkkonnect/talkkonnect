@@ -583,8 +583,7 @@ func (b *Talkkonnect) ClientStart() {
 
 	b.ListChannels(true)
 
-	// Set VT index to Zero
-	Config.Accounts.Account[AccountIndex].Voicetargets.ID[0].IsCurrent = true
+	markFirstVoiceTargetCurrent()
 	b.sevenSegment("mumblechannel", strconv.Itoa(int(b.Client.Self.Channel.ID)))
 
 	//Channel Listening on Startup

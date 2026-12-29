@@ -22,7 +22,8 @@ On a **fresh install of Debian or Raspberry Pi OS (minimal)** you do not have to
 The [`scripts/tk-build-v1.sh`](../scripts/tk-build-v1.sh) bash script installs talKKonnect from source for you. It:
 
 * installs all the build and runtime dependencies (`git`, `pkg-config`, `gccgo`, PulseAudio, ALSA, `ffmpeg`, libopus and friends)
-* installs the latest Go toolchain for your architecture (64-bit and 32-bit ARM, and 64-bit and 32-bit x86 PC are all handled)
+* checks that there is enough memory (950 MB of RAM and swap together) and disk space (3 GB)
+* installs the latest Go toolchain, unless a recent enough one is there, for your architecture (64-bit and 32-bit ARM, and 64-bit and 32-bit x86 PC are all handled)
 * creates the `talkkonnect` user and adds it to the `audio`, `dialout`, `gpio` and other required groups
 * sets up `GOPATH`, `GOBIN` and the `tk` shell alias in your `.bashrc`
 * clones the talKKonnect source into `/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect`
@@ -41,14 +42,22 @@ If you have already cloned the repository, just run it from the `scripts` direct
 sudo bash scripts/tk-build-v1.sh
 ```
 
+The script stops at the first step that fails and says which one. Fix the cause and run it again; there is no need to
+reinstall the system. A board with little memory, such as a Pi Zero 2 W, needs swap space first:
+
+```shell
+sudo fallocate -l 2G /var/tkswap && sudo chmod 600 /var/tkswap && sudo mkswap /var/tkswap && sudo swapon /var/tkswap
+```
+
 The whole run is logged to `/var/log/tk-install.log`. When it finishes you still need a configuration file — copy one of
 the [sample configs](https://github.com/talkkonnect/talkkonnect/tree/main/sample-configs) to the program directory as
 `talkkonnect.xml`, or run [`scripts/tk-post-install.sh`](../scripts/tk-post-install.sh), which fetches a default config
 and prompts you for your Mumble server details. See
 [Configuration and Running](./running-talkkonnect.md) for what to put in it.
 
-> **Note:** the script overwrites an existing talKKonnect source tree and binary under `/home/talkkonnect`, so back up
-> your `talkkonnect.xml` before re-running it on an existing installation.
+> **Note:** on an existing installation the script moves the old source folder to `talkkonnect.old-<date>` next to the new
+> one, copies your `talkkonnect.xml` and `mumble.pem` back, and replaces the binary. Delete the old folder when you no
+> longer need it.
 
 #### The manual way
 

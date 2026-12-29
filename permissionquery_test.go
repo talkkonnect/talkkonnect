@@ -22,12 +22,9 @@ import (
 // The server answers every permission query. OnChannelChange used to send a new
 // query for each answer, which flooded the server for as long as it was connected.
 func TestPermissionQueriesDoNotLoop(t *testing.T) {
-	savedMap, savedTop, savedTopID, savedRoot := AccessableChannelMap, TopChannel, TopChannelID, RootChannel
-	defer func() {
-		AccessableChannelMap, TopChannel, TopChannelID, RootChannel = savedMap, savedTop, savedTopID, savedRoot
-	}()
+	savedMap, savedRoot := AccessableChannelMap, RootChannel
+	defer func() { AccessableChannelMap, RootChannel = savedMap, savedRoot }()
 	AccessableChannelMap = make(map[int]string)
-	TopChannel, TopChannelID = nil, 0
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -99,8 +96,8 @@ func TestPermissionQueriesDoNotLoop(t *testing.T) {
 		t.Fatalf("queries after one channel change = %v, want 1", got)
 	}
 	mu.Lock()
-	if AccessableChannelMap[1] != "A" || TopChannelID != 1 {
-		t.Errorf("channel A not recorded as accessable: %v top %v", AccessableChannelMap, TopChannelID)
+	if AccessableChannelMap[1] != "A" {
+		t.Errorf("channel A not recorded as accessable: %v", AccessableChannelMap)
 	}
 	mu.Unlock()
 

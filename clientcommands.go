@@ -297,97 +297,68 @@ func (b *Talkkonnect) ListChannels(verbose bool) {
 }
 
 func (b *Talkkonnect) ChannelUp() {
-
-	if !(IsConnected) {
-		sshRemoteReplyF("Not connected to Mumble; channel change ignored.\n")
-		return
-	}
-
-	b.ScanStopForChannelChange()
-
-	ChannelAction = "channelup"
-	TTSEvent("channelup")
-
-	currentChannelIndex := b.findChannelIndex(b.Client.Self.Channel.ID)
-
-	//handling of roll over when max channel reached
-	if b.Client.Self.Channel == TopChannel {
-		log.Println("debug: Maximum Channel Reached Rolling Over")
-		for i := 0; i <= len(b.Client.Channels)-1; i++ {
-			if chanName, found := AccessableChannelMap[ChannelsList[i].chanID]; found {
-				log.Printf("info: Moving to Accessable Channel (ID %v Name %v)\n", ChannelsList[i].chanID, chanName)
-				sshRemoteReplyF("Moving to channel ID %v name %v\n", ChannelsList[i].chanID, chanName)
-				// look up by ID, Channels.Find() only searches direct children of root
-				channel := b.Client.Channels[uint32(ChannelsList[i].chanID)]
-				if channel != nil {
-					b.Client.Self.Move(channel)
-					break
-				} else {
-					b.Client.Self.Move(RootChannel)
-					break
-				}
-			}
-		}
-		return
-	}
-
-	//handling of connecting to next channel in accessable channel index
-	for i := currentChannelIndex + 1; i <= len(b.Client.Channels)-1; i++ {
-		if chanName, found := AccessableChannelMap[ChannelsList[i].chanID]; found {
-			log.Printf("info: Moving to Accessable Channel (ID %v Name %v)\n", ChannelsList[i].chanID, chanName)
-			sshRemoteReplyF("Moving to channel ID %v name %v\n", ChannelsList[i].chanID, chanName)
-			// look up by ID, Channels.Find() only searches direct children of root
-			channel := b.Client.Channels[uint32(ChannelsList[i].chanID)]
-			if channel == nil {
-				log.Printf("alert: Channel ID %v No Longer Exists, Skipping\n", ChannelsList[i].chanID)
-				continue
-			}
-			b.Client.Self.Move(channel)
-			break
-		} else {
-			log.Println("alert: Skipping Unaccessable Channel!")
-		}
-	}
+	b.channelStep("channelup", true)
 }
 
 func (b *Talkkonnect) ChannelDown() {
+	b.channelStep("channeldown", false)
+}
+
+func (b *Talkkonnect) channelStep(action string, up bool) {
 	if !(IsConnected) {
 		sshRemoteReplyF("Not connected to Mumble; channel change ignored.\n")
 		return
 	}
+
 	b.ScanStopForChannelChange()
 
-	ChannelAction = "channeldown"
-	TTSEvent("channeldown")
+	ChannelAction = action
+	TTSEvent(action)
 
-	currentChannelIndex := b.findChannelIndex(b.Client.Self.Channel.ID)
-
-	if currentChannelIndex == 0 {
-		log.Println("debug: Root Channel Reached Rolling Over")
-		if TopChannel != nil {
-			b.Client.Self.Move(TopChannel)
-			return
-		} else {
-			log.Println("alert: Skipping Unaccessable Channel!")
-		}
+	channel := nextAccessableChannel(b.Client, up)
+	if channel == nil {
+		log.Println("alert: No Other Accessable Channel to Move to")
+		sshRemoteReplyF("No other accessable channel to move to.\n")
+		return
 	}
+	log.Printf("info: Moving to Accessable Channel (ID %v Name %v)\n", channel.ID, channel.Name)
+	sshRemoteReplyF("Moving to channel ID %v name %v\n", channel.ID, channel.Name)
+	b.Client.Self.Move(channel)
+}
 
-	//handling of connecting to previous channel in accessable channel index
-	for i := currentChannelIndex - 1; i >= 0; i-- {
-		if chanName, found := AccessableChannelMap[ChannelsList[i].chanID]; found {
-			log.Printf("info: Moving to Accessable Channel (ID %v Name %v)\n", ChannelsList[i].chanID, chanName)
-			sshRemoteReplyF("Moving to channel ID %v name %v\n", ChannelsList[i].chanID, chanName)
-			// look up by ID, Channels.Find() only searches direct children of root
-			channel := b.Client.Channels[uint32(ChannelsList[i].chanID)]
-			if channel != nil {
-				b.Client.Self.Move(channel)
-				break
-			} else {
-				b.Client.Self.Move(RootChannel)
-				break
+// nextAccessableChannel returns the accessable channel with the next higher (up) or
+// next lower ID than the current one, rolling over at the ends, or nil when there is no
+// other. It looks at the channels the server has right now, since they come and go.
+func nextAccessableChannel(client *gumble.Client, up bool) *gumble.Channel {
+	var next, rollover *gumble.Channel
+	// before reports whether a comes before b in the direction of travel
+	before := func(a, b uint32) bool {
+		if up {
+			return a < b
+		}
+		return a > b
+	}
+	client.Do(func() {
+		if client.Self == nil || client.Self.Channel == nil {
+			return
+		}
+		current := client.Self.Channel.ID
+		for id, channel := range client.Channels {
+			if _, found := AccessableChannelMap[int(id)]; !found || id == current {
+				continue
+			}
+			if before(current, id) && (next == nil || before(id, next.ID)) {
+				next = channel
+			}
+			if rollover == nil || before(id, rollover.ID) {
+				rollover = channel
 			}
 		}
+	})
+	if next == nil {
+		return rollover
 	}
+	return next
 }
 
 func (b *Talkkonnect) SendMessage(textmessage string, PRecursive bool) {
@@ -759,17 +730,6 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 		}
 		b.sevenSegment("localvolume", strconv.Itoa(current))
 	}
-}
-
-func (b *Talkkonnect) findChannelIndex(currentChannelID uint32) int {
-	index := 0
-	for _, ch := range ChannelsList {
-		if ch.chanID == int(currentChannelID) {
-			return index
-		}
-		index++
-	}
-	return 0
 }
 
 func (b *Talkkonnect) findChannelDetailsByID(ChannelID uint32, index int) {

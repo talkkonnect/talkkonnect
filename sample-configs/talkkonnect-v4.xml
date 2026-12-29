@@ -707,7 +707,7 @@
                 <schedule intervalsecs="0" enabled="false"/>
                 <media>
                   <source name="1st-song" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/announcements/announcement-01.wav" volume="10" duration="0" offset="0" loop="1" blocking="true" enabled="false"/>
-                  <source name="2nd-song" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/announcements/announcement-01.wav" volume="10" duration="0" offset="0" loop="1" blocking="true" enabled="true"/>
+                  <source name="2nd-song" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/announcements/announcement-01.wav" volume="10" duration="0" offset="0" loop="1" blocking="true" enabled="false"/>
                 </media>
             </id>
         </multimedia>

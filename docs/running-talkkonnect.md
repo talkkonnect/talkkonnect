@@ -532,7 +532,7 @@ parsed but never used — including their voice targets.
 | `<channel>` | Channel to join after connecting; sub-channels work as a path. Leave empty to stay in Root |
 | `<ident>` | Device identity string, sent in panic messages and shown in status output |
 | `<listentochannels><channel>` | Extra channels to monitor without joining. Activated at boot by `<listentochannelsonstart>`, or on demand with `listeningstart` |
-| `<tokens><token>` | Mumble access tokens sent on connect, for token-protected channels |
+| `<tokens><token>` | Mumble access tokens sent on connect, for token-protected channels. Not sent with `<tokens enabled="false">`. |
 | `<voicetargets>` | Preset whisper/shout targets, below |
 
 Full detail: [CONFIGURATION.md §4](./CONFIGURATION.md#4-accounts).
@@ -1363,8 +1363,11 @@ per [`<heartbeat>`](#the-heartbeat-section-output)), `backlight` (LCD backlight 
 > `internetradiovoldown` and `tracking`. `mqtt0` and `mqtt1` publish the
 > `<pubpayload>` items `0` and `1`.
 >
-> **`tracking`** is accepted, but the button only plays its sounds: it does not start or stop
-> tracking. `radiomodule` is not a valid `device` value.
+> **`tracking`** pauses and resumes sending the position every `<trackintervalsecs>`, which has to
+> be set. A `toggleswitch` tracks while it is closed (connected to ground), a `pushbutton` changes
+> over with every press. The panic function and other requests for a position still send it.
+>
+> `radiomodule` is not a valid `device` value.
 
 Only `type="gpio"` inputs are polled as buttons — MCP23017 pins are configured as inputs but the
 button-press paths run on SoC pins.
@@ -1996,8 +1999,7 @@ These are real behaviours of the current code. Knowing them saves hours.
 4. **`<sound event="alert">`**, which older sample configs had, is not requested anywhere.
    The panic alert sound comes from `<panicfunction><filenameandpath>` instead.
 
-5. **The `tracking` button only plays its sounds.** It does not start or stop GPS tracking.
-   `device="radiomodule"` is not a valid device value.
+5. **`device="radiomodule"`** is not a valid device value.
 
 6. **`<listening>` and `<comment><commentbuttonpin>` are ignored.** Button binding is by the pin's
    `name` attribute under `<pins>` (`comment`, `listening`), never by these fields.
@@ -2014,8 +2016,8 @@ These are real behaviours of the current code. Knowing them saves hours.
     `radiovoldown` `<command>` entries is needed to reach those handlers — the shipped config omits
     them.
 
-10. **`<tokens enabled="…">` is read from the `<account>` element, not `<tokens>`.** The attribute is
-    declared on the account struct, so the flag on `<tokens>` has no effect and tokens are always sent.
+10. **`<tokens enabled="false">` keeps the tokens from being sent.** Without the attribute they
+    are sent.
 
 11. **`<hardware><radio>` and `<global><Radio>` are different features.** The first is the SA818 RF
     module; the second is internet streaming radio with capitalised tag names.

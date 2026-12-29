@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	hd44780 "github.com/talkkonnect/go-hd44780"
@@ -49,6 +50,46 @@ func publishGPS(position GNSSDataStruct) {
 		default:
 		}
 		positions <- position // there is room, only this function sends
+	}
+}
+
+var (
+	trackingPaused  atomic.Bool
+	trackingResumed = make(chan struct{}, 1)
+)
+
+// setTracking starts or pauses tracking at an interval, for the tracking button. A position
+// that something else asks for, such as the panic function, is reported either way.
+func setTracking(on bool) {
+	if trackingPaused.Swap(!on) == !on {
+		return
+	}
+	if !on {
+		log.Println("info: Tracking Paused")
+		return
+	}
+	log.Println("info: Tracking Resumed")
+	select {
+	case trackingResumed <- struct{}{}:
+	default:
+	}
+}
+
+// trackingInput handles a change of the tracking input, which is low when closed. A toggle
+// switch tracks while it is closed, a push button changes over with every press.
+func trackingInput(state uint, pushbutton bool) {
+	on := state == 0
+	if pushbutton {
+		if state != 0 {
+			return // released
+		}
+		on = trackingPaused.Load()
+	}
+	setTracking(on)
+	if on {
+		playIOMedia("iotrackingon")
+	} else {
+		playIOMedia("iotrackingoff")
 	}
 }
 
@@ -96,17 +137,21 @@ func traccarServer() (server, port string) {
 }
 
 // trackPosition reads the GPS at every interval. Reading passes the position on to the
-// subscribers. Trouble is logged when it starts and when it is over, not every time.
+// subscribers. Trouble is logged when it starts and when it is over, not every time. While
+// tracking is paused nothing is read.
 func trackPosition(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	trouble := ""
 	for {
-		now := ""
-		if good, err := getGpsPosition(3); err != nil {
-			now = err.Error()
-		} else if !good {
-			now = "no position from the satellites"
+		now := trouble
+		if !trackingPaused.Load() {
+			now = ""
+			if good, err := getGpsPosition(3); err != nil {
+				now = err.Error()
+			} else if !good {
+				now = "no position from the satellites"
+			}
 		}
 		if now != trouble {
 			if now != "" {
@@ -120,6 +165,8 @@ func trackPosition(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-trackingResumed:
+			ticker.Reset(interval)
 		}
 	}
 }

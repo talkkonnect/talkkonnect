@@ -38,6 +38,7 @@ func postWebConfig(form url.Values, header ...string) *httptest.ResponseRecorder
 	for i := 0; i+1 < len(header); i += 2 {
 		r.Header.Set(header[i], header[i+1])
 	}
+	r.RemoteAddr = "127.0.0.1:1234"
 	w := httptest.NewRecorder()
 	(&Talkkonnect{}).httpConfig(w, r)
 	return w
@@ -123,7 +124,9 @@ func TestWebConfigChangedMeanwhile(t *testing.T) {
 		return match[1]
 	}
 	page := httptest.NewRecorder()
-	(&Talkkonnect{}).httpConfig(page, httptest.NewRequest(http.MethodGet, "/config", nil))
+	get := httptest.NewRequest(http.MethodGet, "/config", nil)
+	get.RemoteAddr = "127.0.0.1:1234"
+	(&Talkkonnect{}).httpConfig(page, get)
 
 	other := strings.Replace(webConfigTestDoc, "host:1", "other:1", 1)
 	if err := os.WriteFile(path, []byte(other), 0600); err != nil {

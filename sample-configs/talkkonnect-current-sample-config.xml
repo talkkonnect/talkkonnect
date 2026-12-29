@@ -195,6 +195,11 @@
                </repeatertone>
             </sounds>
             <remotecontrol>
+                <!-- Login for the web page /config. Without a password it only works from the device itself. -->
+                <configeditor>
+                    <username>admin</username>
+                    <password></password>
+                </configeditor>
                 <!-- Optional: restrict HTTP API + /config + SSH remote console to these CIDRs. Use enabled="false" or omit to allow all. -->
                 <networkacl enabled="false">
                 </networkacl>

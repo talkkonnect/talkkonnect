@@ -87,7 +87,7 @@ Reloading:
 | --- | --- |
 | `Ctrl-B` on the terminal | Live reload — re-reads the file and applies the *reloadable* subset (see [§9](#9-live-reload--what-can-change-at-runtime)) |
 | `Ctrl-H` on the terminal | Re-run the sanity checker against the in-memory config |
-| `http://<host>:<port>/config` | Web editor: checks the posted XML, saves it (keeping a `.bak`), then live-reloads it |
+| `http://<host>:<port>/config` | Web editor, needs a password in [`<configeditor>`](#configeditor--login-for-config): checks the posted XML, saves it (keeping a `.bak`), then live-reloads it |
 | `cfg set <path> <value>` in the bottom CLI | Change one leaf value at runtime; `cfg save` writes it back, `cfg restart` re-execs |
 | Restart the process | Only way to apply hardware sections (GPIO, LCD/OLED, GPS, keyboard devices) |
 
@@ -610,6 +610,20 @@ curl "http://192.168.1.50:8080/?command=joinchannel&channel=Root/Operations"
 
 The listener also serves the XML config editor at `/config`. See
 [api.md](./api.md) for full request/response detail.
+
+#### `<configeditor>` — login for `/config`
+
+```xml
+<configeditor>
+  <username>admin</username>
+  <password>a long password</password>
+</configeditor>
+```
+
+Browsers ask for this username and password when you open `/config`. **Without a password the editor
+only works from the device itself**, everyone else gets a `403` that says how to set one. It protects
+`/config` only, not the HTTP API or `/uistatus`. The login travels unencrypted, so choose one that you
+do not use elsewhere.
 
 #### `<uistatus>` — JSON status for external displays
 
@@ -1522,7 +1536,7 @@ cannot be parsed is reported and changes nothing.
 * `<settings>`: `loglevel`, `cancellablestream`, `streamsendmessage`, `repeattxtimes`,
   `repeattxdelay`, `simplexwithmute`
 * `<channelscan>`, `<beacon>`, `<tts>`, `<sounds>` (event sounds are re-preloaded)
-* `<remotecontrol>`: `<http enabled>` and its `<command>` list, `<uistatus>`,
+* `<remotecontrol>`: `<http enabled>` and its `<command>` list, `<configeditor>`, `<uistatus>`,
   `<networkacl>`, MQTT `<commands>`
 * `<printvariables>`, `<ttsmessages>`, `<ignoreuser>`
 * `<multicast>` (re-applied to the running sender)

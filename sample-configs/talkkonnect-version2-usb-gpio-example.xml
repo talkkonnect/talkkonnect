@@ -197,6 +197,11 @@
         </repeatertone>
       </sounds>
       <remotecontrol>
+        <!-- Login for the web page /config. Without a password it only works from the device itself. -->
+        <configeditor>
+          <username>admin</username>
+          <password></password>
+        </configeditor>
         <http listenport="8080" enabled="true">
           <command action="displaymenu" funcparamname="" message="Display Menu" enabled="true"/>
           <command action="channelup" funcparamname="" message="Channel Up" enabled="true"/>

@@ -2147,9 +2147,13 @@ func CheckConfigSanity(reloadxml bool) {
 	}
 
 	if Config.Global.Hardware.GPS.Enabled {
-		if !FileExists(Config.Global.Hardware.GPS.Port) {
-			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid\n", Config.Global.Hardware.GPS.Port)
+		if Config.Global.Hardware.GPS.Port == "" {
+			log.Print("warn: Config Error [Section GPS] Enabled GPS Without a Port\n")
 			Config.Global.Hardware.GPS.Enabled = false
+			Warnings++
+		} else if !FileExists(Config.Global.Hardware.GPS.Port) {
+			// it may still be starting, or be plugged in later
+			log.Printf("warn: [Section GPS] GPS Port %v Is Not There Yet\n", Config.Global.Hardware.GPS.Port)
 			Warnings++
 		}
 		if !(Config.Global.Hardware.GPS.Baud == 2400 || Config.Global.Hardware.GPS.Baud == 4800 || Config.Global.Hardware.GPS.Baud == 9600 || Config.Global.Hardware.GPS.Baud == 14400 || Config.Global.Hardware.GPS.Baud == 19200 || Config.Global.Hardware.GPS.Baud == 38400 || Config.Global.Hardware.GPS.Baud == 57600 || Config.Global.Hardware.GPS.Baud == 115200) {

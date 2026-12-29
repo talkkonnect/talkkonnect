@@ -31,79 +31,84 @@
 package talkkonnect
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
-	"regexp"
+	"path/filepath"
+	"strings"
+	"time"
 )
 
+// provisioningTimeout keeps a server that does not answer from holding up the start for ever.
+const provisioningTimeout = 30 * time.Second
+
 func autoProvision() error {
-	if len(Config.Global.Software.AutoProvisioning.TkID) < 8 {
-		var err error
-		var macaddress []string
-		macaddress, err = getMacAddr()
+	config := Config.Global.Software.AutoProvisioning
+
+	name := config.TkID
+	if len(name) < 8 {
+		macaddress, err := getMacAddr()
 		if err != nil {
 			return errors.New("TkID Configuration Provisioning XML Filenaame Not Found And Cannot Get Mac Address ")
 		}
-		for _, a := range macaddress {
-			re, err := regexp.Compile(`(:)`)
-			if err != nil {
-				FatalCleanUp(err.Error())
-			}
-			Config.Global.Software.AutoProvisioning.TkID = re.ReplaceAllString(a, "")
+		if len(macaddress) > 0 {
+			name = strings.ReplaceAll(macaddress[len(macaddress)-1], ":", "")
+			log.Printf("warn: Autoprovisioning tkid %q Is Shorter Than 8 Characters, Using the MAC Address %v\n", config.TkID, name)
 		}
 	}
-
-	if string(Config.Global.Software.AutoProvisioning.TkID[len(Config.Global.Software.AutoProvisioning.TkID)-4]) != ".xml" {
-		Config.Global.Software.AutoProvisioning.TkID = Config.Global.Software.AutoProvisioning.TkID + ".xml"
+	if name == "" {
+		return errors.New("no tkid and no MAC address to ask the provisioning server for")
+	}
+	if !strings.HasSuffix(strings.ToLower(name), ".xml") {
+		name += ".xml"
 	}
 
-	if string(Config.Global.Software.AutoProvisioning.URL[len(Config.Global.Software.AutoProvisioning.URL)-1]) != "/" {
-		Config.Global.Software.AutoProvisioning.URL = Config.Global.Software.AutoProvisioning.URL + "/"
-	}
-
-	if string(Config.Global.Software.AutoProvisioning.SaveFilePath[len(Config.Global.Software.AutoProvisioning.SaveFilePath)-1]) != "/" {
-		Config.Global.Software.AutoProvisioning.SaveFilePath = Config.Global.Software.AutoProvisioning.SaveFilePath + "/"
-	}
-
-	fileURL := Config.Global.Software.AutoProvisioning.URL + Config.Global.Software.AutoProvisioning.TkID
+	fileURL := strings.TrimSuffix(config.URL, "/") + "/" + name
 	log.Println("info: Trying to Autoprovision with URL: ", fileURL)
-	err := downloadFile(Config.Global.Software.AutoProvisioning.SaveFilePath, Config.Global.Software.AutoProvisioning.SaveFilename, fileURL)
-	if err != nil {
+	if err := downloadConfig(filepath.Join(config.SaveFilePath, config.SaveFilename), fileURL); err != nil {
 		return fmt.Errorf("error: DownloadFile Module Returned an Error: %q", err.Error())
 	}
-
 	return nil
-
 }
 
-func downloadFile(SaveFilePath string, SaveFilename string, URL string) error {
-	resp, err := http.Get(URL)
+// downloadConfig replaces the config file at path with the one at url. The file stays as
+// it is unless all of a usable config arrived, talkkonnect could not start again without.
+func downloadConfig(path string, url string) error {
+	client := http.Client{Timeout: provisioningTimeout}
+	resp, err := client.Get(url)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == 200 {
-		log.Println("debug: HTTP Provisioning Server Responded With Status 200 OK ")
-	} else {
+	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("error: HTTP Provisioning Server Returned Status %v %q", resp.StatusCode, http.StatusText(resp.StatusCode))
-
 	}
+	log.Println("debug: HTTP Provisioning Server Responded With Status 200 OK ")
 
-	out, err := os.Create(SaveFilePath + SaveFilename)
+	updated, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("error: Cannot Create File Error: %q", err.Error())
+		return err
 	}
-	defer out.Close()
+	if err := validateConfigXML(updated); err != nil {
+		return fmt.Errorf("the provisioned config is not usable: %w", err)
+	}
 
-	_, err = io.Copy(out, resp.Body)
+	configFileMu.Lock()
+	defer configFileMu.Unlock()
+	original, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return os.WriteFile(path, updated, 0600)
+	}
 	if err != nil {
-		return fmt.Errorf("error: Cannot Copy File Error: %q", err.Error())
+		return err
 	}
-
-	return nil
+	if bytes.Equal(original, updated) {
+		return nil
+	}
+	return saveConfigFile(path, original, updated)
 }

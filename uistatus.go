@@ -111,7 +111,8 @@ func lastUIMessageSnapshot() UILastMessage {
 
 // UIVoiceTarget is the whisper / shout voice target talkkonnect last sent to the
 // server. ID 0 means no target is set and transmitted audio goes to the joined
-// channel the normal way. Kind is "user" or "channel" and Names lists whoever
+// channel the normal way. Kind is "user", "channel" or
+// "mixed" for both, and Names lists whoever
 // the target points at, so a dashboard can show *who* is being whispered to.
 type UIVoiceTarget struct {
 	ID    uint32   `json:"id"`
@@ -126,7 +127,7 @@ var (
 
 // RecordUIVoiceTarget stores the voice target that was just sent to the server.
 // Every input path — HTTP API, GPIO button, USB keyboard — sets its target
-// through VoiceTargetUserSet or VoiceTargetChannelSet, so recording it there
+// through applyVoiceTarget, so recording it there
 // keeps /uistatus authoritative no matter who changed it. An ID of 0 is Mumble's
 // "normal talking" target and clears the recorded state.
 func RecordUIVoiceTarget(id uint32, kind string, names ...string) {

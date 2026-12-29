@@ -222,7 +222,8 @@ Accounts with `default="false"` are parsed but never used.
 
 Each `<id value="N">` defines Mumble voice target slot *N* (valid range **1–31**;
 0 means "normal channel speech"). Multiple `<id>` blocks may share the same `value` —
-their members are merged. Activate a slot with the `voicetargetset` command from the
+their members are merged. Members that are not on the server when the slot is activated are
+left out; if none are, audio goes to the joined channel. Activate a slot with the `voicetargetset` command from the
 keyboard, HTTP API or MQTT.
 
 ```xml

@@ -320,7 +320,7 @@ current channel, or is absent. Do not assume a root node exists.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `voiceTarget.id` | int | Mumble voice target ID. **`0` means no target** — audio goes to the joined channel normally. |
-| `voiceTarget.kind` | string | `"user"` or `"channel"`. Omitted when `id` is 0. |
+| `voiceTarget.kind` | string | `"user"`, `"channel"`, or `"mixed"` when the target has both. Omitted when `id` is 0. |
 | `voiceTarget.names` | array | Who or what the target points at, so you can display *whom* you are whispering to. Omitted when empty. |
 | `scanning` | bool | Channel scan is running. |
 | `scanHold` | bool | Scan has paused on an active channel. Show a distinct indicator — this is the state where the operator needs to know why scanning stopped. |

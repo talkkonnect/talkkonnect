@@ -7,3 +7,4 @@ talkkonnect.lock
 CLAUDE.md
 *.bak
 *.bak-*
+.claude/worktrees/

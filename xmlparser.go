@@ -70,9 +70,9 @@ type ConfigStruct struct {
 			Listentochannels struct {
 				ChannelNames []string `xml:"channel"`
 			} `xml:"listentochannels"`
-			TokensEnabled bool `xml:"enabled,attr"`
-			Tokens        struct {
-				Token []string `xml:"token"`
+			Tokens struct {
+				Enabled *bool    `xml:"enabled,attr"` // nil, not given, is enabled
+				Token   []string `xml:"token"`
 			} `xml:"tokens"`
 			Voicetargets struct {
 				ID []struct {
@@ -1050,7 +1050,11 @@ func readxmlconfig(file string, reloadxml bool) error {
 				Certificate = append(Certificate, account.Certificate)
 				Channel = append(Channel, account.Channel)
 				Ident = append(Ident, account.Ident)
-				Tokens = append(Tokens, account.Tokens.Token)
+				if enabled := account.Tokens.Enabled; enabled == nil || *enabled {
+					Tokens = append(Tokens, account.Tokens.Token)
+				} else {
+					Tokens = append(Tokens, nil) // the index is that of the account
+				}
 				VT = append(VT, VTStruct(account.Voicetargets))
 				//ListenChannelNameList = append(ListenChannelNameList, account.Listentochannels.ChannelNames...)
 				AccountCount++
@@ -1282,7 +1286,7 @@ func printxmlconfig() {
 				log.Printf("info: %v Channel          %v \n", AcctIsDefault, account.Channel)
 				log.Printf("info: %v Ident            %v \n", AcctIsDefault, account.Ident)
 				log.Printf("info: %v ListentoChannels %v \n", AcctIsDefault, account.Listentochannels)
-				log.Printf("info: %v Tokens           %v \n", AcctIsDefault, account.Tokens)
+				log.Printf("info: %v Tokens           %v \n", AcctIsDefault, account.Tokens.Token)
 				log.Printf("info: %v VoiceTargets     %v \n", AcctIsDefault, account.Voicetargets)
 			}
 		}
@@ -1649,7 +1653,7 @@ func printxmlconfig() {
 		log.Println("info: Panic Send Ident               ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.SendIdent))
 		log.Println("info: Panic Send GPS Location        ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.SendGpsLocation))
 		log.Println("info: Panic TX Lock Enabled          ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.TxLockEnabled))
-		log.Println("info: Panic TX Lock Timeout Secs     ", fmt.Sprintf("%v", Config.Global.Hardware.PanicFunction.TxLockEnabled))
+		log.Println("info: Panic TX Lock Timeout Secs     ", fmt.Sprintf("%v", Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs))
 		log.Println("info: Panic Low Profile Lights Enable", fmt.Sprintf("%v", Config.Global.Hardware.PanicFunction.PLowProfile))
 	}
 
@@ -2109,11 +2113,6 @@ func CheckConfigSanity(reloadxml bool) {
 				Warnings++
 			}
 
-			if gpio.Name == "tracking" {
-				log.Println("warn: Config Error [Section GPIO] The tracking Button Only Plays Its Sounds, It Does Not Start or Stop Tracking")
-				Warnings++
-			}
-
 			onExpander := gpio.Type == "mcp23017"
 			if onExpander && gpio.PinNo >= expanderPins || !onExpander && !((gpio.PinNo > 0 && gpio.PinNo < 28) || (gpio.PinNo > 512 && gpio.PinNo < 540)) {
 				log.Printf("warn: Config Error [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
@@ -2263,6 +2262,15 @@ func CheckConfigSanity(reloadxml bool) {
 		log.Printf("warn: Config Error [Section Traccar] trackintervalsecs %v Is Too Short, Using %v\n", *interval, minTrackInterval)
 		*interval = minTrackInterval
 		Warnings++
+	}
+
+	if traccar := Config.Global.Hardware.Traccar; !Config.Global.Hardware.GPS.Enabled || !traccar.Enabled || !traccar.Track || traccar.TrackIntervalSecs == 0 {
+		for _, pin := range Config.Global.Hardware.IO.Pins.Pin {
+			if pin.Enabled && pin.Name == "tracking" {
+				log.Println("warn: Config Error [Section GPIO] The tracking Button Needs GPS, Traccar and track Enabled and trackintervalsecs Set, It Only Plays Its Sounds")
+				Warnings++
+			}
+		}
 	}
 
 	if Config.Global.Software.RemoteControl.MQTT.Enabled {

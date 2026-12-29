@@ -344,6 +344,7 @@ var (
 	TrackingButton      *tkInputLine
 	TrackingButtonPin   uint
 	TrackingButtonState uint
+	TrackingPushbutton  bool
 
 	MQTT0ButtonUsed  bool
 	MQTT0Button      *tkInputLine
@@ -534,6 +535,7 @@ func (b *Talkkonnect) initGPIO() {
 				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
 				TrackingUsed = true
 				TrackingButtonPin = io.PinNo
+				TrackingPushbutton = io.Device == "pushbutton"
 			}
 			if io.Name == "mqtt0" && io.PinNo > 0 {
 				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
@@ -1169,6 +1171,13 @@ func (b *Talkkonnect) initGPIO() {
 		TrackingButton = openBtnPullup(&TrackingUsed, TrackingButtonPin, "talkkonnect:tracking")
 	}
 	if TrackingUsed {
+		// A switch that is open at start keeps tracking off from the beginning.
+		if state, err := TrackingButton.Read(); err == nil {
+			TrackingButtonState = state
+			if !TrackingPushbutton {
+				setTracking(state == 0)
+			}
+		}
 		go func() {
 			for {
 				if IsConnected && TrackingUsed {
@@ -1176,16 +1185,8 @@ func (b *Talkkonnect) initGPIO() {
 					time.Sleep(150 * time.Millisecond)
 					if currentState != TrackingButtonState && err == nil {
 						TrackingButtonState = currentState
-						if TrackingButtonState == 1 {
-							playIOMedia("iotrackingon")
-							log.Println("debug: Tracking Button State 1 setting GPS Tracking on  ")
-							// place holder to start tracking timer
-						} else {
-							playIOMedia("iotrackingoff")
-							log.Println("debug: Tracking Button State 1 setting GPS Tracking off ")
-							// place holder to start tracking timer
-							time.Sleep(150 * time.Millisecond)
-						}
+						log.Printf("debug: Tracking Button State %v\n", currentState)
+						trackingInput(currentState, TrackingPushbutton)
 					}
 				} else {
 					time.Sleep(1 * time.Second)

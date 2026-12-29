@@ -151,14 +151,15 @@ a warning is logged, so check your log after editing.
 
 Be explicit with yourself about this before you build anything that faces a network:
 
-* **There is no authentication.** No API key, no bearer token, no HTTP Basic, no session. Any client that
-  can open a TCP connection and pass the network ACL has full control of the device, including PTT,
-  channel changes, TTS into the channel, e-mail sending, and — through `/config` — arbitrary rewriting of
-  `talkkonnect.xml`.
+* **Only `/config` has authentication**, HTTP Basic with the login in
+  [`<configeditor>`](./CONFIGURATION.md#configeditor--login-for-config). Without a password there it only
+  answers requests from the device itself. Everything else has none: any client that can open a TCP
+  connection and pass the network ACL can control the device, including PTT, channel changes, TTS into the
+  channel and e-mail sending.
 * **There is no TLS.** Everything is plaintext HTTP.
 * **There is no CSRF protection** except for saving through `/config`, and every control command is a plain `GET`. An HTML `<img>` tag on any
   page a browser on your LAN visits can trigger a command.
-* **The only access control is the CIDR ACL** in `<networkacl>`.
+* **The only access control for the rest is the CIDR ACL** in `<networkacl>`.
 
 Therefore:
 
@@ -167,7 +168,8 @@ Therefore:
   Traefik) that terminates TLS and enforces authentication, and restrict `<networkacl>` to the proxy's
   address. This also solves CORS — see [Building a web UI](#building-a-web-ui).
 * Treat `/config` as root-equivalent. If your deployment does not need remote configuration editing,
-  block `/config` at the proxy.
+  block `/config` at the proxy. A proxy on the device must send `X-Forwarded-For`, or its requests count as
+  coming from the device itself.
 * Reachable over a VPN or WireGuard tunnel is fine. Reachable from the public internet is not.
 
 ---
@@ -565,15 +567,15 @@ contents are kept as `talkkonnect.xml.bak`.
 | --- | --- |
 | `200` | Saved and applied |
 | `400` | Not saved, the configuration is not valid |
-| `403` | Refused by the network ACL, or sent by a page of another web site |
+| `401` | Wrong or missing login |
+| `403` | Refused by the network ACL, sent by a page of another web site, or no password is set and the request is not from the device itself |
 | `409` | Not saved, the file changed since the page was opened. Only with form field `version`, which the page sends |
 | `500` | The file could not be read, written or reloaded |
 
 Settings that only apply after a restart are listed in
 [CONFIGURATION.md](./CONFIGURATION.md#9-live-reload--what-can-change-at-runtime).
 
-It is an editor, not an API: HTML in, HTML out, no JSON, no schema validation beyond the checks above, and no
-authentication beyond the network ACL. Do not build a UI on top of it. If your UI needs to change
+It is an editor, not an API: HTML in, HTML out, no JSON, no schema validation beyond the checks above. Do not build a UI on top of it. If your UI needs to change
 configuration, generate the XML, `POST` it, and then verify by re-reading `GET /config` — and gate that
 capability behind your reverse proxy's authentication.
 

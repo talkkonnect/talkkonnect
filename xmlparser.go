@@ -219,6 +219,10 @@ type ConfigStruct struct {
 						Enabled       bool   `xml:"enabled,attr"`
 					} `xml:"command"`
 				} `xml:"http"`
+				ConfigEditor struct {
+					Username string `xml:"username"`
+					Password string `xml:"password"`
+				} `xml:"configeditor"`
 				UIStatus struct {
 					Enabled    bool   `xml:"enabled,attr"`
 					ListenIP   string `xml:"listenip,attr"`
@@ -1143,6 +1147,7 @@ func readxmlconfig(file string, reloadxml bool) error {
 		Config.Global.Software.Sounds = ReConfig.Global.Software.Sounds
 		Config.Global.Software.RemoteControl.HTTP.Enabled = ReConfig.Global.Software.RemoteControl.HTTP.Enabled
 		Config.Global.Software.RemoteControl.HTTP.Command = ReConfig.Global.Software.RemoteControl.HTTP.Command
+		Config.Global.Software.RemoteControl.ConfigEditor = ReConfig.Global.Software.RemoteControl.ConfigEditor
 		Config.Global.Software.RemoteControl.UIStatus = ReConfig.Global.Software.RemoteControl.UIStatus
 		Config.Global.Software.RemoteControl.NetworkACL = ReConfig.Global.Software.RemoteControl.NetworkACL
 		Config.Global.Software.RemoteControl.MQTT.Commands.Command = ReConfig.Global.Software.RemoteControl.MQTT.Commands.Command
@@ -1356,6 +1361,7 @@ func printxmlconfig() {
 		log.Println("info: ------------ HTTP API  ----------------- ")
 		log.Println("info: HTTP API Enabled ", Config.Global.Software.RemoteControl.HTTP.Enabled)
 		log.Println("info: HTTP API Listen Port ", Config.Global.Software.RemoteControl.HTTP.ListenPort)
+		log.Println("info: Config Editor Password Set ", Config.Global.Software.RemoteControl.ConfigEditor.Password != "")
 		log.Println("info: UIStatus Enabled ", Config.Global.Software.RemoteControl.UIStatus.Enabled)
 		log.Println("info: UIStatus Listen IP ", Config.Global.Software.RemoteControl.UIStatus.ListenIP)
 		log.Println("info: UIStatus Listen Port ", Config.Global.Software.RemoteControl.UIStatus.ListenPort)

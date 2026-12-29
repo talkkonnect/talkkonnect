@@ -971,6 +971,20 @@ The same listener serves the **XML config editor** at `/config`, which saves the
 and live-reloads it. Full request and response detail is in [api.md](./api.md); the tag reference is
 [CONFIGURATION.md §5.9](./CONFIGURATION.md#59-remotecontrol).
 
+##### configeditor
+
+The login for `/config`:
+
+```xml
+<configeditor>
+  <username>admin</username>
+  <password>a long password</password>
+</configeditor>
+```
+
+**Without a password the editor only works from the device itself.** The login does not protect the HTTP
+API or `/uistatus`, and it travels unencrypted, so choose one that you do not use elsewhere.
+
 ##### uistatus
 
 A pretty-printed JSON snapshot of the current state — channel, users, talk state, version, multicast —
@@ -1887,7 +1901,7 @@ settings. Everything else keeps its startup value until you restart.
 **Applied on live reload:** `<settings>` `loglevel`, `cancellablestream`, `streamsendmessage`,
 `repeattxtimes`, `repeattxdelay` and `simplexwithmute`; `<channelscan>`, `<beacon>`, `<tts>`,
 `<sounds>` (event sounds are re-preloaded); `<remotecontrol>` `<http enabled>` and its `<command>`
-list, `<uistatus>`, `<networkacl>` and the MQTT `<commands>`; `<printvariables>`, `<ttsmessages>`,
+list, `<configeditor>`, `<uistatus>`, `<networkacl>` and the MQTT `<commands>`; `<printvariables>`, `<ttsmessages>`,
 `<ignoreuser>`; `<multicast>` (re-applied to the running sender); `<panicfunction>`; `<keyboard>`
 commands; `<multimedia>`; `<Radio>`.
 

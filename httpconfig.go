@@ -3,12 +3,16 @@ package talkkonnect
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/subtle"
 	"fmt"
 	"html/template"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 )
 
 const configTemplate = `<!DOCTYPE html>
@@ -171,6 +175,10 @@ func (b *Talkkonnect) httpConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !configEditorAllowed(w, r) {
+		return
+	}
+
 	status := http.StatusOK
 	var data configPageData
 	switch r.Method {
@@ -202,6 +210,52 @@ func (b *Talkkonnect) httpConfig(w http.ResponseWriter, r *http.Request) {
 	if err := configPage.Execute(w, data); err != nil {
 		log.Println("error: Failed to execute template:", err)
 	}
+}
+
+// configEditorAllowed asks for the login in <configeditor>. Until a password is set there
+// the editor only works from the device itself: the config holds the passwords of
+// everything else. When it returns false the request was answered.
+func configEditorAllowed(w http.ResponseWriter, r *http.Request) bool {
+	login := Config.Global.Software.RemoteControl.ConfigEditor
+	if login.Password == "" {
+		if requestFromThisDevice(r) {
+			return true
+		}
+		log.Printf("warn: HTTP config UI request from %q refused, no password is set in <configeditor>\n", r.RemoteAddr)
+		http.Error(w, "403 forbidden: the config editor has no password, so it only works from the device itself.\n\n"+
+			"To use it from here, add this inside <remotecontrol> in "+filepath.Base(ConfigXMLFile)+" on the device and restart talkkonnect:\n\n"+
+			"<configeditor>\n  <username>admin</username>\n  <password>your password</password>\n</configeditor>", http.StatusForbidden)
+		return false
+	}
+
+	username, password, given := r.BasicAuth()
+	// hashes have the same length, so the time taken tells nothing about the login
+	usernameHash, wantUsername := sha256.Sum256([]byte(username)), sha256.Sum256([]byte(login.Username))
+	passwordHash, wantPassword := sha256.Sum256([]byte(password)), sha256.Sum256([]byte(login.Password))
+	if given && subtle.ConstantTimeCompare(usernameHash[:], wantUsername[:])&subtle.ConstantTimeCompare(passwordHash[:], wantPassword[:]) == 1 {
+		return true
+	}
+	if given {
+		log.Printf("warn: HTTP config UI login from %q failed\n", r.RemoteAddr)
+		time.Sleep(configLoginDelay)
+	}
+	w.Header().Set("WWW-Authenticate", `Basic realm="talkkonnect config", charset="UTF-8"`)
+	http.Error(w, "401 unauthorized: wrong or missing username and password", http.StatusUnauthorized)
+	return false
+}
+
+// configLoginDelay slows down guessing.
+var configLoginDelay = time.Second
+
+// requestFromThisDevice is false for what a reverse proxy on this device passes on.
+func requestFromThisDevice(r *http.Request) bool {
+	for _, header := range []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip"} {
+		if r.Header.Get(header) != "" {
+			return false
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	return err == nil && net.ParseIP(host).IsLoopback()
 }
 
 // configVersion identifies the content of the file a page was made from.

@@ -443,11 +443,10 @@ first.
 | `<predelay>` / `<postdelay>` under `<ttsmessages>` | **nanoseconds** — effectively no delay, see [Known quirks](#known-quirks-and-traps) |
 | anything named `*msecs` / `*secs` | as the name says |
 
-**Volumes** come in three flavours depending on where they appear:
+**Volumes** come in two flavours depending on where they appear:
 
-* `0–100` percent integers — event sounds, beacon local play, multimedia, internet radio
-* `0.0–1.0` float gains for into-stream playback — `<beaconvolumeintostream>`,
-  `<playvolumeintostream>`, `<panicfunction><volume>`
+* `0–100` percent — event sounds, beacon local play, multimedia, internet radio, and into-stream
+  playback: `<beaconvolumeintostream>`, `<playvolumeintostream>`, `<panicfunction><volume>`
 * `1–200` percent for multicast, where above 100 amplifies
 
 **File paths must be absolute.** Local sound files are checked at startup and a missing file disables
@@ -647,7 +646,7 @@ Core behaviour. All children are elements, not attributes. Audio device tags are
 | `<simplexwithmute>` | Mute the speaker while transmitting — half-duplex radio behaviour, and what stops acoustic feedback on a single speaker-plus-mic build |
 | `<txcounter>` | Count and display PTT presses since startup, for debugging |
 | `<nextserverindex>` | Account index to connect to at startup, overriding `-serverindex`. Counting starts at 0 from the first `default="true"` account. Larger than the number of default accounts resets to `0` with a warning |
-| `<txlockout>` | Refuse to transmit while someone else is speaking on the channel, play the `txlockout` event sound when TX is refused, and enable the panic function's `txlockenabled` |
+| `<txlockout>` | Refuse to transmit while someone else is speaking on the channel and play the `txlockout` event sound when TX is refused |
 | `<listentochannelsonstart>` | Activate the account's `<listentochannels>` list at boot |
 
 Full detail: [CONFIGURATION.md §5.1](./CONFIGURATION.md#51-settings).
@@ -813,7 +812,8 @@ one SMTP server, Gmail's.
 `<username>`, `<password>` and `<receiver>` are mandatory when enabled; missing any of them disables
 SMTP with a warning. Use a Gmail **app password**, not the account password. The three GPS flags
 append the current fix time, the latitude/longitude, and a clickable Google Maps link to the message
-body — all three need a working [`<gps>`](#the-gps-section).
+body — all three need a working [`<gps>`](#the-gps-section). Without a fix the email is sent anyway
+and says so.
 
 Full detail: [CONFIGURATION.md §5.7](./CONFIGURATION.md#57-smtp).
 
@@ -1556,18 +1556,18 @@ An emergency "I need help" alert, triggered by the `panic` input pin or the `pan
 </panicfunction>
 ```
 
-* `<filenameandpath>` is the WAV transmitted into the channel, at gain `<volume>` (`0.0–1.0`)
+* `<filenameandpath>` is the WAV transmitted into the channel, at `<volume>` percent (`0–100`)
 * `blocking` is an **attribute** on `<panicfunction>`, not an element
 * `<sendident>` includes the account's `<ident>` in the message — use it when you want your name or an
   alternate id sent
 * `<panicmessage>` is the text sent to the channel, and to sub-channels as well when
   `<recursivesendmessage>` is true
-* `<sendgpslocation>` appends the current fix, so needs [`<gps>`](#the-gps-section)
-* `<panicemail>` also sends the alert by email, so needs [`<smtp>`](#the-smtp-section) enabled
-* `<eavesdrop>` opens the microphone so the channel can hear the scene
+* `<sendgpslocation>` sends the current fix in a separate message once the GPS has one, so needs [`<gps>`](#the-gps-section)
+* `<panicemail>` also sends the alert by email, so needs [`<smtp>`](#the-smtp-section) enabled. It is
+  sent even when not connected to Mumble
+* `<eavesdrop>` is accepted but not implemented; `<txlockenabled>` lets the channel hear the scene
 * `<txlockenabled>` / `<txlocktimeoutsecs>` hold talKKonnect in transmit for that many seconds after
-  the button is pressed, so the requester can talk without holding PTT. Honoured only when
-  `<txlockout>` is true in `<settings>`
+  the alert sound, so the requester can talk without holding PTT. Pressing and releasing PTT ends it
 * `<lowprofile>` is a silent panic: local sound, LEDs and the screen are suppressed so a bystander
   cannot tell it fired
 

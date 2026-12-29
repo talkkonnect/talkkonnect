@@ -63,11 +63,10 @@ Notes:
   "vt set" and "vt clear" always work; the equivalent voicetargetset command needs
   a matching <command action="voicetargetset"> under <http> in the XML config.`
 
-// voiceTargetConfigAccountIndex returns the index into Config.Accounts.Account of
-// the account whose <voicetargets> cmdSendVoiceTargets actually reads: the
-// AccountIndex-th account marked default. Returns -1 when there is no such
-// account, so "vt add" refuses rather than writing somewhere unused.
-func voiceTargetConfigAccountIndex() int {
+// configAccountIndex returns the index into Config.Accounts.Account of the account in
+// use. AccountIndex counts only the accounts marked default, so it cannot be used there
+// directly. Returns -1 when there is no such account.
+func configAccountIndex() int {
 	counter := 0
 	for i, account := range Config.Accounts.Account {
 		if !account.Default {
@@ -208,7 +207,7 @@ func bottomCLITabCompleteVT(line string) (newLine string, bell bool) {
 // clearing is a selection too.
 func voiceTargetConfiguredIDs() []string {
 	out := []string{"0"}
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
 		return out
 	}
@@ -315,7 +314,7 @@ func (b *Talkkonnect) voiceTargetCLISet(w io.Writer, args []string) {
 // voiceTargetConfigured reports whether the account cmdSendVoiceTargets reads has
 // an entry for targetID.
 func voiceTargetConfigured(targetID uint32) bool {
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
 		return false
 	}
@@ -333,7 +332,7 @@ func (b *Talkkonnect) voiceTargetCLIStep(w io.Writer, sub string) {
 		fmt.Fprintln(w, "Not connected to Mumble; cannot change the voice target.")
 		return
 	}
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 || len(Config.Accounts.Account[accountIndex].Voicetargets.ID) == 0 {
 		fmt.Fprintln(w, "No voice targets are configured for the account in use, see \"vt list\".")
 		return
@@ -384,7 +383,7 @@ func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
 		return
 	}
 
-	activeIdx := voiceTargetConfigAccountIndex()
+	activeIdx := configAccountIndex()
 	connected := IsConnected && b.Client != nil
 
 	for i, account := range Config.Accounts.Account {
@@ -451,7 +450,7 @@ func (b *Talkkonnect) voiceTargetCLIAdd(w io.Writer, args []string) {
 		fmt.Fprintf(w, "vt add: warning, id %d is the slot ad-hoc whisper requests reuse, so a run time whisper will overwrite it\n", targetID)
 	}
 
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
 		fmt.Fprintf(w, "vt add: no account number %d is marked default=\"true\", so a voice target added here would never be used\n", AccountIndex)
 		return

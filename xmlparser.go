@@ -962,10 +962,14 @@ func readxmlconfig(file string, reloadxml bool) error {
 	byteValue, _ := io.ReadAll(xmlFile)
 
 	if !reloadxml {
-		err = xml.Unmarshal(byteValue, &Config)
+		// Not into Config itself: after autoprovisioning this is the second time, and the
+		// accounts and other lists would be added to those of the first file.
+		var loaded ConfigStruct
+		err = xml.Unmarshal(byteValue, &loaded)
 		if err != nil {
 			return errors.New(filepath.Base(file) + " " + err.Error())
 		}
+		Config = loaded
 	} else {
 		err = xml.Unmarshal(byteValue, &ReConfig)
 		if err != nil {
@@ -976,6 +980,8 @@ func readxmlconfig(file string, reloadxml bool) error {
 	if !reloadxml {
 		CheckConfigSanity(reloadxml)
 		buildKeyMaps()
+		Name, Server, Username, Password, Certificate, Channel, Ident = nil, nil, nil, nil, nil, nil, nil
+		Insecure, Register, Tokens, VT, AccountCount = nil, nil, nil, nil, 0
 		for _, account := range Config.Accounts.Account {
 			if account.Default {
 				Name = append(Name, account.Name)
@@ -1781,7 +1787,7 @@ func modifyXMLTagServerHopping(inputXMLFile string, newserverindex int) {
 		return
 	}
 
-	PreparedSEDCommand := fmt.Sprintf("s#<nextserverindex>%d</nextserverindex>#<nextserverindex>%d</nextserverindex>#", Config.Global.Software.Settings.NextServerIndex, newserverindex)
+	PreparedSEDCommand := fmt.Sprintf("s#<nextserverindex>[^<]*</nextserverindex>#<nextserverindex>%d</nextserverindex>#", newserverindex)
 	cmd := exec.Command("sed", "-i", PreparedSEDCommand, inputXMLFile)
 
 	err := cmd.Run()
@@ -1854,7 +1860,7 @@ func CheckConfigSanity(reloadxml bool) {
 		Alerts++
 	}
 
-	if Config.Global.Software.Settings.NextServerIndex > Counter {
+	if index := Config.Global.Software.Settings.NextServerIndex; index > 0 && index >= Counter {
 		if Counter > 0 {
 			log.Print("warn: Config Error [Section Settings] Next Server Index Invalid Defaulting back to 0")
 			Config.Global.Software.Settings.NextServerIndex = 0

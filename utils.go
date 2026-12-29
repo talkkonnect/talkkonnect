@@ -615,7 +615,7 @@ func joinedLeftScreen(user string, info string) {
 // markFirstVoiceTargetCurrent makes the first configured voice target the starting
 // point for VTMove. An account without any voice targets is valid and left alone.
 func markFirstVoiceTargetCurrent() {
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
 		return
 	}
@@ -627,7 +627,7 @@ func markFirstVoiceTargetCurrent() {
 // VTMove steps to the next ("up") or previous ("down") voice target of the account in
 // use, wrapping around at the ends.
 func (b *Talkkonnect) VTMove(command string) {
-	accountIndex := voiceTargetConfigAccountIndex()
+	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
 		return
 	}

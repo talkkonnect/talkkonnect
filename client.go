@@ -175,15 +175,13 @@ func Init(file string, ServerIndex string) int {
 		} else {
 			log.Println("info: Loading XML Config")
 			ConfigXMLFile = file
-			readxmlconfig(ConfigXMLFile, false)
+			if err := readxmlconfig(ConfigXMLFile, false); err != nil {
+				log.Println("error: Cannot Load the Provisioned Config, Keeping the Previous One: ", err)
+			}
 		}
 	}
 
-	if Config.Global.Software.Settings.NextServerIndex > 0 {
-		AccountIndex = Config.Global.Software.Settings.NextServerIndex
-	} else {
-		AccountIndex, _ = strconv.Atoi(ServerIndex)
-	}
+	AccountIndex = startAccountIndex(ServerIndex)
 
 	b := Talkkonnect{
 		Config:      gumble.NewConfig(),
@@ -235,7 +233,7 @@ func Init(file string, ServerIndex string) int {
 		b.Config.Username = Username[AccountIndex]
 	}
 
-	log.Printf("info: Connecting to Server %v Identified As %v With Username %v\n", Config.Accounts.Account[AccountIndex].ServerAndPort, Config.Accounts.Account[AccountIndex].Name, b.Config.Username)
+	log.Printf("info: Connecting to Server %v Identified As %v With Username %v\n", b.Address, b.Name, b.Config.Username)
 	b.Config.Password = Password[AccountIndex]
 
 	if Insecure[AccountIndex] {
@@ -258,6 +256,20 @@ func Init(file string, ServerIndex string) int {
 
 	performCleanup(false)
 	return int(atomic.LoadInt32(&shutdownExitCode))
+}
+
+// startAccountIndex picks the account to connect to, counting only those marked default:
+// <nextserverindex> when it is set, otherwise the -serverindex flag.
+func startAccountIndex(serverIndexFlag string) int {
+	index := Config.Global.Software.Settings.NextServerIndex
+	if index <= 0 {
+		index, _ = strconv.Atoi(serverIndexFlag)
+	}
+	if index < 0 || index >= AccountCount {
+		log.Printf("warn: There Is No Account With Server Index %v, Using the First One\n", index)
+		return 0
+	}
+	return index
 }
 
 // setupCologOutputAndStartBottomCLI opens the log file, wires prefix-level logging (screen+file + optional bottom CLI), and starts the bottom CLI goroutine.

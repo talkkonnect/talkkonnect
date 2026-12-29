@@ -617,9 +617,15 @@ func (b *Talkkonnect) listeningToChannels(command string) {
 	ListeningChannelNames := []string{}
 	ListeningChannelIDs := []uint32{}
 
-	for _, ChannelNames := range Config.Accounts.Account[AccountIndex].Listentochannels.ChannelNames {
+	accountIndex := configAccountIndex()
+	if accountIndex < 0 {
+		return
+	}
+	for _, ChannelNames := range Config.Accounts.Account[accountIndex].Listentochannels.ChannelNames {
 		channel := findMumbleChannel(b.Client, ChannelNames)
-		if channel != nil {
+		if channel == nil {
+			log.Printf("warn: Channel %v to Listen to Not Found on This Server\n", ChannelNames)
+		} else {
 			ListeningChannelNames = append(ListeningChannelNames, channel.Name)
 			ListeningChannelIDs = append(ListeningChannelIDs, channel.ID)
 		}

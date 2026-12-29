@@ -367,6 +367,24 @@ func setVOX(on bool) {
 	sshRemoteReplyF("VOX is %v.\n", state)
 }
 
+// voxInput handles a change of the vox input, which is low when closed. A toggle switch has
+// VOX on while it is closed, a push button changes over with every press.
+func voxInput(state uint, pushbutton bool) {
+	on := state == 0
+	if pushbutton {
+		if state != 0 {
+			return // released
+		}
+		on = !Config.Global.Software.Settings.TXAudio.VOX.Enabled
+	}
+	setVOX(on)
+	if on {
+		playIOMedia("iovoxon")
+	} else {
+		playIOMedia("iovoxoff")
+	}
+}
+
 const voxCLIUsage = "Usage: vox status | on | off | toggle"
 
 // bottomCLIHandleVOXLine runs one "vox ..." line.

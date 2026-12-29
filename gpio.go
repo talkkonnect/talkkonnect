@@ -346,6 +346,12 @@ var (
 	TrackingButtonState uint
 	TrackingPushbutton  bool
 
+	VOXUsed        bool
+	VOXButton      *tkInputLine
+	VOXButtonPin   uint
+	VOXButtonState uint
+	VOXPushbutton  bool
+
 	MQTT0ButtonUsed  bool
 	MQTT0Button      *tkInputLine
 	MQTT0ButtonPin   uint
@@ -536,6 +542,12 @@ func (b *Talkkonnect) initGPIO() {
 				TrackingUsed = true
 				TrackingButtonPin = io.PinNo
 				TrackingPushbutton = io.Device == "pushbutton"
+			}
+			if io.Name == "vox" && io.PinNo > 0 {
+				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
+				VOXUsed = true
+				VOXButtonPin = io.PinNo
+				VOXPushbutton = io.Device == "pushbutton"
 			}
 			if io.Name == "mqtt0" && io.PinNo > 0 {
 				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
@@ -1175,6 +1187,34 @@ func (b *Talkkonnect) initGPIO() {
 						TrackingButtonState = currentState
 						log.Printf("debug: Tracking Button State %v\n", currentState)
 						trackingInput(currentState, TrackingPushbutton)
+					}
+				} else {
+					time.Sleep(1 * time.Second)
+				}
+			}
+		}()
+	}
+
+	if VOXUsed {
+		VOXButton = openBtnPullup(&VOXUsed, VOXButtonPin, "talkkonnect:vox")
+	}
+	if VOXUsed {
+		// The position of a switch at start decides, whatever the config says.
+		if state, err := VOXButton.Read(); err == nil {
+			VOXButtonState = state
+			if !VOXPushbutton {
+				setVOX(state == 0)
+			}
+		}
+		go func() {
+			for {
+				if IsConnected && VOXUsed {
+					currentState, err := VOXButton.Read()
+					time.Sleep(150 * time.Millisecond)
+					if currentState != VOXButtonState && err == nil {
+						VOXButtonState = currentState
+						log.Printf("debug: VOX Button State %v\n", currentState)
+						voxInput(currentState, VOXPushbutton)
 					}
 				} else {
 					time.Sleep(1 * time.Second)
@@ -2149,6 +2189,17 @@ func GPIOInputPinControl(name string, command string) {
 					TrackingUsed = !TrackingUsed
 				}
 				log.Printf("%v Enabled is Now Set To %v\n", io.Name, TrackingUsed)
+			}
+			if io.Name == "vox" && io.Name == name {
+				switch command {
+				case "off":
+					VOXUsed = false
+				case "on":
+					VOXUsed = true
+				case "toggle":
+					VOXUsed = !VOXUsed
+				}
+				log.Printf("%v Enabled is Now Set To %v\n", io.Name, VOXUsed)
 			}
 			if io.Name == "mqtt0" && io.Name == name {
 				switch command {

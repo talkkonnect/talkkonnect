@@ -210,6 +210,15 @@ func (b *Talkkonnect) executeKeyboardCommand(kb KBStruct) {
 		b.cmdInternetRadioNext()
 	case "radioprev":
 		b.cmdInternetRadioPrev()
+	case "voxon":
+		playIOMedia("usbvoxon")
+		b.cmdVOXOn()
+	case "voxoff":
+		playIOMedia("usbvoxoff")
+		b.cmdVOXOff()
+	case "voxtoggle":
+		playIOMedia("usbvoxtoggle")
+		b.cmdVOXToggle()
 	default:
 		log.Println("error: Command Not Defined ", strings.ToLower(kb.Command))
 	}

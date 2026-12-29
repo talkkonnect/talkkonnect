@@ -358,7 +358,8 @@ A value of 0 or a missing attribute means the default. The microphone is open al
 VOX is on. Local prompts and TTS played on the speaker can start VOX when it is near the microphone.
 VOX respects `<txlockout>` and never interferes with a panic alert. Switch it at run time with
 `vox on|off|toggle|status` in the terminal, or `voxon`, `voxoff` and `voxtoggle` over HTTP and MQTT
-once they are listed as `<command>` entries.
+once they are listed as `<command>` entries. A USB keyboard uses the same three names as
+[`<keyboard>`](#69-usbkeyboard-and-keyboard) actions, and a button or switch is a GPIO input named `vox`.
 
 ### 5.2 `<channelscan>`
 
@@ -554,13 +555,13 @@ what the code requests; the GPIO events are prefixed `io`, the USB-keyboard even
 *GPIO:* `iotxpttstart`, `iotxpttstop`, `txtogglestart`, `iotxtogglestop`,
 `iochannelup`, `iochanneldown`, `iovolup`, `iovoldown`, `iopanic`, `iostreamtoggle`,
 `iocommenton`, `iocommentoff`, `iorotarycw`, `iorotaryccw`, `iorotarybutton`,
-`iotrackingon`, `iotrackingoff`, `iolisteningstart`, `iolisteningstop`,
+`iotrackingon`, `iotrackingoff`, `iovoxon`, `iovoxoff`, `iolisteningstart`, `iolisteningstop`,
 `iorepeatertone`, `iocnextserver`, `memorychannel`, `changechannel`, `shutdown`
 
 *USB keyboard:* `usbchannelup`, `usbchanneldown`, `usbvolup`, `usbvoldown`,
 `usbcurrentrxvol`, `usbcurrenttxvol`, `usbmute`, `usbunmute`, `usbmutetoggle`,
 `usbstarttx`, `usbstoptx`, `usbstartlisten`, `usbstopliosten`, `usbstreamtoggle`,
-`usbrecord`, `usbsetcomment`, `usbserverup`, `usbpreviousserver`, `usbvoicetarget`,
+`usbrecord`, `usbvoxon`, `usbvoxoff`, `usbvoxtoggle`, `usbsetcomment`, `usbserverup`, `usbpreviousserver`, `usbvoicetarget`,
 `usbmqttpubpayloadset`
 
 There is no volume attribute here — these play through `aplay` at the device volume.
@@ -1019,12 +1020,16 @@ The heart of a hardware build. One `<pin>` per physical connection.
 
 > **More button names:** `listening`, `mqtt0`, `mqtt1`, `internetradiotoggle`,
 > `internetradiochannelup`, `internetradiochanneldown`, `internetradiovolup`,
-> `internetradiovoldown` and `tracking`. `mqtt0` and `mqtt1` publish the
+> `internetradiovoldown`, `tracking` and `vox`. `mqtt0` and `mqtt1` publish the
 > `<pubpayload>` items `0` and `1`.
 >
 > **`tracking`** pauses and resumes sending the position every `<trackintervalsecs>`, which has to
 > be set. A `toggleswitch` tracks while it is closed (connected to ground), a `pushbutton` changes
 > over with every press. The panic function and other requests for a position still send it.
+>
+> **`vox`** switches [VOX](#51-settings) on and off. With a `toggleswitch` VOX is
+> on while the switch is closed (connected to ground), and the position of the switch at start
+> overrides `<vox enabled>`. A `pushbutton` changes over with every press.
 >
 > `radiomodule` is not a valid `device` value.
 
@@ -1323,7 +1328,7 @@ Maps key scan codes to actions. Each `<command>` is one action; the nested
 `transmitstart`, `transmitstop`, `pttkey`, `soundinterfacepttkey`, `record`,
 `voicetargetset`, `mqttpubpayloadset`, `changechannel`, `listentochannelon`,
 `listentochanneloff`, `gpioinput`, `gpiooutput`, `radiotoggle`, `radionext`,
-`radioprev`, `radiovolup`, `radiovoldown`.
+`radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`.
 
 `<ttykeyboard>` elements appear in shipped configs but are **not parsed** — only
 `<usbkeyboard>` bindings take effect. Find scan codes with `evtest` or

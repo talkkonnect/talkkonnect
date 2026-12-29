@@ -363,3 +363,64 @@ func TestVOXPrerollIsSentFirst(t *testing.T) {
 		t.Errorf("%d frames behind, want about 5", n)
 	}
 }
+
+func TestVOXInput(t *testing.T) {
+	restoreConfig(t)
+	enabled := &Config.Global.Software.Settings.TXAudio.VOX.Enabled
+	*enabled = false
+	for i, test := range []struct {
+		state            uint
+		pushbutton, want bool
+	}{
+		{0, false, true}, {0, false, true}, {1, false, false}, // the switch decides
+		{0, true, true}, {1, true, true}, {0, true, false}, {1, true, false}, // every press changes over
+	} {
+		voxInput(test.state, test.pushbutton)
+		if *enabled != test.want {
+			t.Errorf("step %d: VOX = %v, want %v", i, *enabled, test.want)
+		}
+	}
+}
+
+func TestVOXKeyboard(t *testing.T) {
+	restoreConfig(t)
+	enabled := &Config.Global.Software.Settings.TXAudio.VOX.Enabled
+	*enabled = false
+	for i, test := range []struct {
+		command string
+		want    bool
+	}{{"voxon", true}, {"voxon", true}, {"voxoff", false}, {"voxtoggle", true}, {"voxtoggle", false}} {
+		(&Talkkonnect{}).executeKeyboardCommand(KBStruct{Command: test.command})
+		if *enabled != test.want {
+			t.Errorf("step %d, %s: VOX = %v, want %v", i, test.command, *enabled, test.want)
+		}
+	}
+}
+
+// The config check must not disable the keys and the pin.
+func TestVOXControlsPassConfigCheck(t *testing.T) {
+	restoreConfig(t)
+	err := xml.Unmarshal([]byte(`<document><accounts><account name="a" default="true"><serverandport>127.0.0.1:64738</serverandport><username>u</username></account></accounts>
+		<global><hardware targetboard="rpi">
+		<io><pins><pin direction="input" device="toggleswitch" name="vox" pinno="13" type="gpio" enabled="true"/></pins></io>
+		<keyboard><command action="voxon" enabled="true"><usbkeyboard scanid="47" enabled="true"/></command>
+		<command action="voxoff" enabled="true"><usbkeyboard scanid="48" enabled="true"/></command>
+		<command action="voxtoggle" enabled="true"><usbkeyboard scanid="49" enabled="true"/></command></keyboard>
+		</hardware></global></document>`), &Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	CheckConfigSanity(false)
+	pins, commands := Config.Global.Hardware.IO.Pins.Pin, Config.Global.Hardware.Keyboard.Command
+	if len(pins) == 0 || !pins[len(pins)-1].Enabled {
+		t.Error("the vox pin is disabled")
+	}
+	if len(commands) < 3 {
+		t.Fatal("no keyboard commands")
+	}
+	for _, command := range commands[len(commands)-3:] {
+		if !command.Enabled || !command.Usbkeyboard.Enabled {
+			t.Errorf("%s is disabled", command.Action)
+		}
+	}
+}

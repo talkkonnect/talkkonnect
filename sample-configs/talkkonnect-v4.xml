@@ -453,6 +453,7 @@
                     <pin direction="input"  device="pushbutton" name="volup" pinno="19" type="gpio" chipid="0" enabled="false"/>
                     <pin direction="input"  device="pushbutton" name="voldown" pinno="13" type="gpio" chipid="0" enabled="false"/>
                     <pin direction="input"  device="toggleswitch" name="tracking" pinno="13" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input"  device="toggleswitch" name="vox" pinno="13" type="gpio" chipid="0" enabled="false"/>
                     <pin direction="input"  device="pushbutton" name="mqtt0" pinno="13" type="gpio" chipid="0" enabled="false"/>
                     <pin direction="input"  device="pushbutton" name="mqtt1" pinno="13" type="gpio" chipid="0" enabled="false"/>
                     <pin direction="input"  device="pushbutton" name="nextserver" pinno="13" type="gpio" chipid="0" enabled="false"/>
@@ -627,6 +628,9 @@
               <command action="listentochanneloff" paramname="listentochanneloff" paramvalue="9" enabled="false">
                 <ttykeyboard scanid="57" keylabel="8" enabled="true"/>
                 <usbkeyboard scanid="73" keylabel="9" enabled="false"/>
+              </command>
+              <command action="voxtoggle" paramname="" paramvalue="" enabled="false">
+                <usbkeyboard scanid="47" keylabel="0" enabled="false"/>
               </command>
             </keyboard>
             <audiorecordfunction enabled="false">

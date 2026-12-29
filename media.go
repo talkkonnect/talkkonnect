@@ -166,7 +166,7 @@ func (b *Talkkonnect) PlayTone(toneFreq int, toneDuration float32, destination s
 		}
 
 		log.Printf("info: Played Tone at Frequency %v Hz With Duration of %v Seconds Locally\n", toneFreq, toneDuration)
-	} else {
+	} else if !txLockedAgainst("the Tone") {
 		GPIOOutPin("transmit", "on")
 		//MyLedStripTransmitLEDOn()
 		log.Println("debug: Repeater Tone Playing")
@@ -435,6 +435,9 @@ func (b *Talkkonnect) playFileIntoMumbleStreamWithOptions(filepath string, vol f
 	}
 
 	b.BackLightTimer()
+	if txLockedAgainst(filepath) {
+		return
+	}
 	if b.IsTransmitting {
 		log.Println("alert: talkkonnect was already transmitting; stopping TX before announcement stream playback")
 		b.TransmitStop(false)

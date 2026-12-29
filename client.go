@@ -511,8 +511,7 @@ func (b *Talkkonnect) ClientStart() {
 					}
 					RXLEDStatus = true
 					ReceivingVoice = true
-					txlockout := &TXLockOut
-					*txlockout = true
+					TXLockOut.Store(true)
 					GPIOOutPin("voiceactivity", "on")
 					//					MyLedStripVoiceActivityLEDOn()
 					go rxScreen(LastSpeaker)
@@ -523,8 +522,7 @@ func (b *Talkkonnect) ClientStart() {
 				if RXLEDStatus {
 					RXLEDStatus = false
 					ReceivingVoice = false
-					txlockout := &TXLockOut
-					*txlockout = false
+					TXLockOut.Store(false)
 					GPIOOutPin("voiceactivity", "off")
 					//MyLedStripVoiceActivityLEDOff()
 					//TalkedTicker.Stop()

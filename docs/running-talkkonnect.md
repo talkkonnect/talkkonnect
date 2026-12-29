@@ -650,7 +650,7 @@ Core behaviour. All children are elements, not attributes. Audio device tags are
 | `<simplexwithmute>` | Mute the speaker while transmitting — half-duplex radio behaviour, and what stops acoustic feedback on a single speaker-plus-mic build |
 | `<txcounter>` | Count and display PTT presses since startup, for debugging |
 | `<nextserverindex>` | Account index to connect to at startup, overriding `-serverindex`. Counting starts at 0 from the first `default="true"` account. Not less than the number of default accounts resets to `0` with a warning |
-| `<txlockout>` | Refuse to transmit while someone else is speaking on the channel and play the `txlockout` event sound when TX is refused |
+| `<txlockout>` | Refuse to transmit while someone else is speaking, however it was asked for (PTT, keyboard, web, MQTT, Quansheng radio; not a panic alert), and play the `txlockout` event sound when TX is refused |
 | `<listentochannelsonstart>` | Activate the account's `<listentochannels>` list at boot |
 
 Full detail: [CONFIGURATION.md §5.1](./CONFIGURATION.md#51-settings).
@@ -1575,7 +1575,6 @@ An emergency "I need help" alert, triggered by the `panic` input pin or the `pan
     <sendident>true</sendident>
     <panicmessage>I Need Help! Now!</panicmessage>
     <panicemail>false</panicemail>
-    <eavesdrop>false</eavesdrop>
     <recursivesendmessage>false</recursivesendmessage>
     <sendgpslocation>true</sendgpslocation>
     <txlockenabled>true</txlockenabled>
@@ -1593,9 +1592,9 @@ An emergency "I need help" alert, triggered by the `panic` input pin or the `pan
 * `<sendgpslocation>` sends the current fix in a separate message once the GPS has one, so needs [`<gps>`](#the-gps-section)
 * `<panicemail>` also sends the alert by email, so needs [`<smtp>`](#the-smtp-section) enabled. It is
   sent even when not connected to Mumble
-* `<eavesdrop>` is accepted but not implemented; `<txlockenabled>` lets the channel hear the scene
 * `<txlockenabled>` / `<txlocktimeoutsecs>` hold talKKonnect in transmit for that many seconds after
-  the alert sound, so the requester can talk without holding PTT. Pressing and releasing PTT ends it
+  the alert sound, so the requester can talk without holding PTT and the
+  channel hears the scene. Releasing PTT, a stop command or another sound does not end it, a lost connection does
 * `<lowprofile>` is a silent panic: local sound, LEDs and the screen are suppressed so a bystander
   cannot tell it fired
 

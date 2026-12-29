@@ -19,6 +19,7 @@ var (
 	panicRunning    atomic.Bool
 	panicBackground sync.WaitGroup // what an alert leaves running, for the tests
 
+	txLocked    atomic.Bool // a panic alert is transmitting, nothing else may end that or cut in
 	txLockMu    sync.Mutex
 	txLockTimer *time.Timer
 )
@@ -117,8 +118,17 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 // playPanicAlarm sends the alarm sound to the channel in place of anything else that is
 // being transmitted.
 func (b *Talkkonnect) playPanicAlarm(file string, volume float32) {
+	txLockMu.Lock()
+	if txLockTimer != nil {
+		txLockTimer.Stop() // of an earlier alert, it would end this one too soon
+		txLockTimer = nil
+	}
+	txLocked.Store(true)
+	txLockMu.Unlock()
+	defer txLocked.Store(false)
+
 	if b.IsTransmitting {
-		b.TransmitStop(false)
+		b.stopTransmitting()
 	}
 	IsPlayStream, NowStreaming = false, false
 	if pstream != nil && pstream.State() == gumbleffmpeg.StatePlaying {
@@ -135,11 +145,14 @@ func (b *Talkkonnect) playPanicAlarm(file string, volume float32) {
 	b.IsTransmitting = false
 }
 
-// TxLockTimer opens the microphone to the channel for the configured time.
+// TxLockTimer opens the microphone to the channel for the configured time. Only the end of
+// that time or a lost connection closes it.
 func (b *Talkkonnect) TxLockTimer() {
 	seconds := Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs
-	b.TransmitStart()
+	txLocked.Store(true)
+	b.startTransmitting()
 	if !b.IsTransmitting {
+		txLocked.Store(false)
 		return // no microphone, already logged
 	}
 	log.Println("info: TX Locked for ", seconds, " seconds")
@@ -147,16 +160,35 @@ func (b *Talkkonnect) TxLockTimer() {
 	txLockMu.Lock()
 	defer txLockMu.Unlock()
 	if txLockTimer != nil {
-		txLockTimer.Stop() // of an earlier alert, it would end this one too soon
+		txLockTimer.Stop()
 	}
-	txLockTimer = time.AfterFunc(time.Duration(seconds)*time.Second, func() {
+	var timer *time.Timer
+	timer = time.AfterFunc(time.Duration(seconds)*time.Second, func() {
 		txLockMu.Lock()
 		defer txLockMu.Unlock()
+		if txLockTimer != timer {
+			return // a newer alert has taken over
+		}
+		txLockTimer = nil
+		if !txLocked.CompareAndSwap(true, false) {
+			return // the connection was lost, what is transmitted now is not the alert
+		}
 		if b.IsTransmitting {
-			b.TransmitStop(true)
+			b.stopTransmitting()
 		}
 		log.Println("info: TX UnLocked After ", seconds, " seconds")
 	})
+	txLockTimer = timer
+}
+
+// txLockedAgainst reports if a panic alert is transmitting, which a sound played into the
+// channel would disturb.
+func txLockedAgainst(what string) bool {
+	if !txLocked.Load() {
+		return false
+	}
+	log.Printf("warn: Not Playing %v Into the Channel, TX is Locked by the Panic Alert\n", what)
+	return true
 }
 
 // readGPSPosition tries to get a position into GNSSData and reports if it did.

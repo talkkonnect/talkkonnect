@@ -44,6 +44,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	goled "github.com/talkkonnect/go-oled-i2c"
@@ -527,7 +528,6 @@ type ConfigStruct struct {
 				SendIdent            bool    `xml:"sendident"`
 				Message              string  `xml:"panicmessage"`
 				PMailEnabled         bool    `xml:"panicemail"`
-				PEavesdropEnabled    bool    `xml:"eavesdrop"`
 				RecursiveSendMessage bool    `xml:"recursivesendmessage"`
 				SendGpsLocation      bool    `xml:"sendgpslocation"`
 				TxLockEnabled        bool    `xml:"txlockenabled"`
@@ -853,7 +853,7 @@ var (
 	InStreamTalking         bool
 	InStreamSource          bool
 	LCDIsDark               bool
-	TXLockOut               bool
+	TXLockOut               atomic.Bool // somebody is speaking
 	IsPlaying               bool
 )
 

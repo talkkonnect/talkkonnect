@@ -859,7 +859,6 @@ var (
 	ConnectAttempts int
 	AccountIndex    int
 	GenericCounter  int
-	CurrentIndex    int
 	ChannelAction   string
 )
 

@@ -316,7 +316,7 @@ func (b *Talkkonnect) ClientStart() {
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if Config.Global.Hardware.GPIOOffset > 0 {
 			for item, pins := range Config.Global.Hardware.IO.Pins.Pin {
-				if pins.Enabled {
+				if pins.Enabled && pins.Type != "mcp23017" { // those are numbered on their own chip
 					newPinNo := Config.Global.Hardware.GPIOOffset + pins.PinNo
 					log.Printf("info: Offsetting GPIO PinNo=%v -> %v Name=%v\n", pins.PinNo, newPinNo, pins.Name)
 					Config.Global.Hardware.IO.Pins.Pin[item].PinNo = newPinNo

@@ -416,8 +416,6 @@ var (
 	VoiceTargetButton5State uint
 )
 
-var D [8]*mcp23017.Device
-
 func (b *Talkkonnect) initGPIO() {
 
 	if Config.Global.Hardware.TargetBoard != "rpi" {
@@ -437,36 +435,7 @@ func (b *Talkkonnect) initGPIO() {
 	}
 	b.GPIOEnabled = true
 
-	// Handle GPIO Expander Pins As Outputs if Enabled
-	if Config.Global.Hardware.IO.GPIOExpander.Enabled {
-		for _, gpioExpander := range Config.Global.Hardware.IO.GPIOExpander.Chip {
-			if Config.Global.Hardware.IO.GPIOExpander.Chip[gpioExpander.ID].Enabled {
-				log.Printf("debug: Setting up MCP23017 GPIO Expander on IC2 Bus %v Device No %v\n", gpioExpander.I2Cbus, gpioExpander.MCP23017Device)
-				var err error
-				D[gpioExpander.MCP23017Device], err = mcp23017.Open(gpioExpander.I2Cbus, gpioExpander.MCP23017Device)
-				if err != nil {
-					// log.Println("error: Unable To Setup Expander GPIO Chip On I2C Bus " + strconv.Itoa(int(gpioExpander.I2Cbus)) + " Device " + strconv.Itoa(int(gpioExpander.MCP23017Device)) + " With " + err.Error())
-					return
-				}
-				for y := 0; y < 16; y++ {
-					if Config.Global.Hardware.IO.Pins.Pin[y].Enabled && Config.Global.Hardware.IO.Pins.Pin[y].Direction == "output" && Config.Global.Hardware.IO.Pins.Pin[y].Type == "mcp23017" {
-						log.Printf("debug: Pin %v Enabled as Output\n", y)
-						err := D[gpioExpander.MCP23017Device].PinMode(uint8(y), mcp23017.OUTPUT)
-						if err != nil {
-							log.Printf("error: Cannot Set Pin %v as Output With Error %v\n", y, err)
-						}
-					}
-					if Config.Global.Hardware.IO.Pins.Pin[y].Enabled && Config.Global.Hardware.IO.Pins.Pin[y].Direction == "input" && Config.Global.Hardware.IO.Pins.Pin[y].Type == "mcp23017" {
-						log.Printf("debug: Pin %v Enabled as Input\n", y)
-						err := D[gpioExpander.MCP23017Device].PinMode(uint8(y), mcp23017.INPUT)
-						if err != nil {
-							log.Printf("error: Cannot Set Pin %v as Input With Error %v\n", y, err)
-						}
-					}
-				}
-			}
-		}
-	}
+	setupGPIOExpanders()
 
 	//handle inputs on RPI GPIO
 	for _, io := range Config.Global.Hardware.IO.Pins.Pin {

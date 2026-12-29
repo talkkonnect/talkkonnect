@@ -322,7 +322,7 @@
       <voiceactivitytimermsecs>200</voiceactivitytimermsecs>
       <io>
         <gpioexpander enabled="false">
-          <chip id="0" i2cbus="1" mcpdevice="0" enabled="false"/>
+          <chip id="0" i2cbus="1" mcp23017device="32" enabled="false"/>
         </gpioexpander>
         <max7219 max7219cascaded="1" spibus="0" spidevice="0" brightness="7" enabled="false"/>
         <pins>

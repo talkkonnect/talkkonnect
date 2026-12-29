@@ -893,7 +893,7 @@ play it. See [multicast.md](./multicast.md).
 | --- | --- |
 | `targetboard` (attr) | **`rpi`** enables all GPIO, LCD and OLED hardware paths. Any other value (conventionally `pc`) runs software-only: GPIO calls become no-ops and the LCD backlight timer is forced off. Set this to `pc` on a VM or desktop. |
 | `<ledstripenabled>` | Enable the addressable LED strip. When on, pins 7–11 clash with SPI and warn. |
-| `<gpiooffset>` | Added to every `<pin pinno>` at startup when greater than 0. For boards whose gpiochip base is not 0 (many Orange Pi / mainline-kernel systems). |
+| `<gpiooffset>` | Added to every `<pin pinno>` of `type="gpio"` at startup when greater than 0. For boards whose gpiochip base is not 0 (many Orange Pi / mainline-kernel systems). |
 | `<voiceactivitytimermsecs>` | How long the voice-activity LED stays lit after audio. Minimum **200**; `0` or anything smaller is raised to 200. |
 
 ### 6.2 `<io>`
@@ -908,11 +908,12 @@ play it. See [multicast.md](./multicast.md).
 
 | Attribute | Notes |
 | --- | --- |
-| `id` | Chip identifier referenced by a pin's `chipid`. Must be ≤ 8. |
+| `id` | Chip identifier referenced by a pin's `chipid`. 0 to 7, each used once. |
 | `i2cbus` | I²C bus number (usually `1` on a Pi). |
-| `mcp23017device` | I²C address in **decimal** (`32` = 0x20). |
+| `mcp23017device` | I²C address in **decimal**, `32` (0x20) to `39` (0x27). The number set with the address pins A0–A2, `0` to `7`, works too. |
 
-When any expander is enabled, GPIO pins 2 and 3 warn about clashing with the I²C bus.
+When any expander is enabled, GPIO pins 2 and 3 warn about clashing with the I²C bus. A chip that does
+not answer at startup is reported in the log, and the pins on it are disabled.
 
 #### `<max7219>` — 7-segment / matrix display
 
@@ -949,9 +950,9 @@ The heart of a hardware build. One `<pin>` per physical connection.
 | `direction` | `input`, `output` | Anything else disables the pin. |
 | `device` | inputs: `pushbutton`, `toggleswitch`, `rotaryencoder`<br>outputs: `led/relay`, `lcd` | Mismatched direction/device disables the pin with a warning. |
 | `name` | see tables below | Must be a recognised name or the pin is disabled. |
-| `pinno` | **1–27** or **513–539** | Anything else disables the pin. BCM numbering. `<gpiooffset>` is added if set. |
+| `pinno` | **1–27** or **513–539**, on an `mcp23017` **0–15** | Anything else disables the pin. BCM numbering, `<gpiooffset>` is added if set. On an `mcp23017`, 0–7 are A0–A7 and 8–15 are B0–B7. |
 | `type` | `gpio`, `mcp23017` | `gpio` = SoC pin. `mcp23017` routes through the expander named by `chipid`. |
-| `chipid` | 0–8 | Which `<gpioexpander><chip id>` this pin belongs to. |
+| `chipid` | 0–7 | Which `<gpioexpander><chip id>` this pin belongs to. |
 | `inverted` | bool | Outputs only: `true` drives the pin low for "on" (active-low relay boards and sinking LED wiring). On an `mcp23017` it is the other way round: `false` drives the pin low for "on". |
 | `enabled` | bool | Per-pin switch. Disabled pins are not validated. |
 

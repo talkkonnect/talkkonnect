@@ -67,10 +67,14 @@ type Stream struct {
 	client *gumble.Client
 	link   gumble.Detacher
 
-	deviceSource    *openal.CaptureDevice
+	deviceSource    micDevice // nil without a microphone
 	sourceFrameSize int
 	sourceStop      chan bool
 	sourceWG        sync.WaitGroup
+
+	mic        micAudio
+	micPending [][]int16 // processed, to be sent
+	micBehind  int       // frames that VOX had recorded before it started to transmit
 
 	deviceSink  *openal.Device
 	contextSink *openal.Context
@@ -151,11 +155,11 @@ func (b *Talkkonnect) New(client *gumble.Client) (*Stream, error) {
 
 	// A missing microphone is not fatal: talkkonnect stays up receive-only and
 	// retries opening the capture device on the next transmit request.
-	var err error
-	s.deviceSource, err = openCaptureDevice(openalInputDeviceName(), s.sourceFrameSize)
+	microphone, err := openCaptureDevice(openalInputDeviceName(), s.sourceFrameSize)
 	if err != nil {
 		log.Printf("warn: No audio capture device, continuing in receive-only mode (transmit disabled until a microphone is available): %v", err)
-		s.deviceSource = nil
+	} else {
+		s.deviceSource = microphone
 	}
 
 	s.deviceSink, s.contextSink, err = openPlaybackDevice(openalOutputDeviceName())
@@ -176,6 +180,8 @@ func (b *Talkkonnect) Destroy() {
 	if b.Stream == nil {
 		return
 	}
+	micMu.Lock()
+	defer micMu.Unlock()
 	b.Stream.link.Detach()
 	if b.Stream.deviceSource != nil {
 		b.Stream.deviceSource.CaptureStop()
@@ -209,7 +215,14 @@ func (s *Stream) ensureCaptureDevice() error {
 func (b *Talkkonnect) StartSource() error {
 	// Check the microphone before the beep so a receive-only unit does not
 	// transmit a beep it cannot follow with voice.
-	if err := b.Stream.ensureCaptureDevice(); err != nil {
+	micMu.Lock() // the VOX monitor lets go of the microphone now that IsTransmitting is set
+	err := b.Stream.ensureCaptureDevice()
+	if !vox.keyed.Load() {
+		b.Stream.micPending, b.Stream.micBehind = nil, 0
+		b.Stream.mic.noise.restart()
+	}
+	micMu.Unlock()
+	if err != nil {
 		log.Printf("error: No audio capture device, cannot transmit: %v", err)
 		return errNoCaptureDevice
 	}
@@ -433,6 +446,10 @@ func (b *Talkkonnect) sourceRoutine(stop <-chan bool) {
 			return
 		case <-ticker.C:
 			//this is for encoding (transmitting)
+			if b.Stream.txAudioActive() {
+				b.Stream.sendProcessed(outgoing, frameSize)
+				continue
+			}
 			buff := b.Stream.deviceSource.CaptureSamples(uint32(frameSize))
 			if len(buff) != frameSize*2 {
 				continue

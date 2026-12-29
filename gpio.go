@@ -33,6 +33,7 @@ package talkkonnect
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -186,12 +187,6 @@ func gpioSoCOutputSet(pin uint, levelHigh bool) error {
 		return nil
 	}
 	return l.SetValue(v)
-}
-
-func gpioSoCOutputSetLog(pin uint, high bool) {
-	if err := gpioSoCOutputSet(pin, high); err != nil {
-		log.Printf("error: GPIO output offset %d: %v", pin, err)
-	}
 }
 
 // startHardwareEventLoop starts exactly one goroutine that owns SoC GPIO output lines,
@@ -1685,102 +1680,48 @@ func GPIOOutPin(name string, command string) {
 	submitHW(hwCommand{Kind: hwCmdOutPin, Name: name, PinCmd: command})
 }
 
+// writeOutput switches one output on or off. Only hardwareEventLoop may use it. It is a
+// variable for the tests.
+var writeOutput = func(pinType string, chip int, pin uint, inverted, on bool) error {
+	switch pinType {
+	case "gpio":
+		return gpioSoCOutputSet(pin, on != inverted)
+	case "mcp23017":
+		if chip < 0 || chip >= len(D) || D[chip] == nil {
+			return fmt.Errorf("mcp23017 chip %d is not set up", chip)
+		}
+		return D[chip].DigitalWrite(uint8(pin), mcp23017.PinLevel(on != inverted))
+	default:
+		return errors.New("GPIO Types Currently Supported are gpio or mcp23017 only!")
+	}
+}
+
+// execGPIOOutPin runs "on", "off" or "pulse" for the outputs with this name. A pulse
+// ends with the output off, whichever way round it is wired.
 func execGPIOOutPin(name string, command string) {
 	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
-
-		if io.Enabled && io.Direction == "output" && io.Name == name {
-			if command == "on" {
-				switch io.Type {
-				case "gpio":
-					if !io.Inverted {
-						log.Printf("debug: Turning On %v at pin %v Output GPIO (Non-Inverting)\n", io.Name, io.PinNo)
-						gpioSoCOutputSetLog(io.PinNo, true)
-					} else {
-						log.Printf("debug: Turning On %v at pin %v Output GPIO (Inverting)\n", io.Name, io.PinNo)
-						gpioSoCOutputSetLog(io.PinNo, false)
-					}
-				case "mcp23017":
-					if !io.Inverted {
-						log.Printf("debug: Turning On %v at pin %v Output mcp23017 (Inverted)\n", io.Name, io.PinNo)
-						err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.HIGH)
-						if err != nil {
-							log.Printf("error: Error Turning On %v at pin %v Output mcp23017 with error %v\n", io.Name, io.PinNo, err)
-						}
-					} else {
-						log.Printf("debug: Turning On %v at pin %v Output mcp23017 (Non-Inverted)\n", io.Name, io.PinNo)
-						err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.LOW)
-						if err != nil {
-							log.Printf("error: Error Turning On %v at pin %v Output mcp23017 with error %v\n", io.Name, io.PinNo, err)
-						}
-					}
-				default:
-					log.Println("error: GPIO Types Currently Supported are gpio or mcp23017 only!")
-				}
-				break
+		if !io.Enabled || io.Direction != "output" || io.Name != name {
+			continue
+		}
+		set := func(on bool) {
+			if err := writeOutput(io.Type, int(io.ID), io.PinNo, io.Inverted, on); err != nil {
+				log.Printf("error: Cannot Switch %v at pin %v Output %v: %v\n", io.Name, io.PinNo, io.Type, err)
 			}
-
-			if command == "off" {
-				switch io.Type {
-				case "gpio":
-					if !io.Inverted {
-						log.Printf("debug: Turning Off %v at pin %v Output GPIO (Non-Inverting)\n", io.Name, io.PinNo)
-						gpioSoCOutputSetLog(io.PinNo, false)
-					} else {
-						log.Printf("debug: Turning Off %v at pin %v Output GPIO (Inverting)\n", io.Name, io.PinNo)
-						gpioSoCOutputSetLog(io.PinNo, true)
-					}
-				case "mcp23017":
-					if !io.Inverted {
-						log.Printf("debug: Turning Off %v at pin %v Output mcp23017 (Inverted)\n", io.Name, io.PinNo)
-						err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.LOW)
-						if err != nil {
-							log.Printf("error: Error Turning On %v at pin %v Output mcp23017 with error %v\n", io.Name, io.PinNo, err)
-						}
-					} else {
-						log.Printf("debug: Turning Off %v at pin %v Output mcp23017 (Non-Inverted)\n", io.Name, io.PinNo)
-						err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.HIGH)
-						if err != nil {
-							log.Printf("error: Error Turning On %v at pin %v Output mcp23017 with error %v\n", io.Name, io.PinNo, err)
-						}
-					}
-				default:
-					log.Println("error: GPIO Types Currently Supported are gpio or mcp23017 only!")
-				}
-				break
-			}
-
-			if command == "pulse" {
-				switch io.Type {
-				case "gpio":
-					log.Printf("debug: Pulsing %v at pin %v Output GPIO\n", io.Name, io.PinNo)
-					gpioSoCOutputSetLog(io.PinNo, false)
-					time.Sleep(Config.Global.Hardware.IO.Pulse.Leading * time.Millisecond)
-					gpioSoCOutputSetLog(io.PinNo, true)
-					time.Sleep(Config.Global.Hardware.IO.Pulse.Pulse * time.Millisecond)
-					gpioSoCOutputSetLog(io.PinNo, false)
-					time.Sleep(Config.Global.Hardware.IO.Pulse.Trailing * time.Millisecond)
-				case "mcp23017":
-					log.Printf("debug: Pulsing %v at pin %v Output mcp23017\n", io.Name, io.PinNo)
-					err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.HIGH)
-					if err != nil {
-						log.Printf("error: Error Turning Off %v at pin %v Output mcp23017\n", io.Name, io.PinNo)
-					}
-					time.Sleep(Config.Global.Hardware.IO.Pulse.Leading * time.Millisecond)
-					err = D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.LOW)
-					if err != nil {
-						log.Printf("error: Error Turning On %v at pin %v Output mcp23017\n", io.Name, io.PinNo)
-					}
-					time.Sleep(Config.Global.Hardware.IO.Pulse.Pulse * time.Millisecond)
-					err = D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.HIGH)
-					if err != nil {
-						log.Printf("error: Error Turning Off %v at pin %v Output mcp23017\n", io.Name, io.PinNo)
-					}
-					time.Sleep(Config.Global.Hardware.IO.Pulse.Trailing * time.Millisecond)
-				default:
-					log.Println("error: GPIO Types Currently Supported are gpio or mcp23017 only!")
-				}
-				break
-			}
+		}
+		log.Printf("debug: Output %v at pin %v %v (Inverted %v) %v\n", io.Name, io.PinNo, io.Type, io.Inverted, command)
+		switch command {
+		case "on":
+			set(true)
+		case "off":
+			set(false)
+		case "pulse":
+			pulse := Config.Global.Hardware.IO.Pulse
+			set(false)
+			time.Sleep(pulse.Leading * time.Millisecond)
+			set(true)
+			time.Sleep(pulse.Pulse * time.Millisecond)
+			set(false)
+			time.Sleep(pulse.Trailing * time.Millisecond)
 		}
 	}
 }
@@ -1797,65 +1738,14 @@ func GPIOOutAll(name string, command string) {
 }
 
 func execGPIOOutAll(name string, command string) {
+	if command != "on" && command != "off" {
+		return
+	}
 	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
 		if io.Enabled && io.Direction == "output" && io.Device == name {
-			switch io.Type {
-			case "gpio":
-				if command == "on" {
-					if io.Inverted {
-						log.Printf("debug: Turning On %v Output GPIO (Inverted)\n", io.Name)
-						gpioSoCOutputSetLog(io.PinNo, false)
-					} else {
-						log.Printf("debug: Turning On %v Output GPIO (Not-Inverted)\n", io.Name)
-						gpioSoCOutputSetLog(io.PinNo, true)
-					}
-				}
-				if command == "off" {
-					if io.Inverted {
-						log.Printf("debug: Turning Off %v Output GPIO (Inverted)\n", io.Name)
-						gpioSoCOutputSetLog(io.PinNo, true)
-					} else {
-						log.Printf("debug: Turning Off %v Output GPIO (Not-Inverted)\n", io.Name)
-						gpioSoCOutputSetLog(io.PinNo, false)
-					}
-				}
-			case "mcp23017":
-				if command == "on" {
-					if D[io.ID] != nil {
-						if io.Inverted {
-							log.Printf("debug: Turning On %v Output mcp23017 (Inverted)\n", io.Name)
-							err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.HIGH)
-							if err != nil {
-								log.Printf("error: Error Turning On %v at pin %v Output mcp23017 (Inverted)\n", io.Name, io.PinNo)
-							}
-						} else {
-							log.Printf("debug: Turning On %v Output mcp23017 (Not Inverted)\n", io.Name)
-							err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.LOW)
-							if err != nil {
-								log.Printf("error: Error Turning On %v at pin %v Output mcp23017 (Inverted)\n", io.Name, io.PinNo)
-							}
-						}
-					}
-				}
-				if command == "off" {
-					if D[io.ID] != nil {
-						if io.Inverted {
-							log.Printf("debug: Turning Off %v Output mcp23017 (Inverted)\n", io.Name)
-							err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.LOW)
-							if err != nil {
-								log.Printf("error: Error Turning Off %v at pin %v Output mcp23017 (Inverted)\n", io.Name, io.PinNo)
-							}
-						} else {
-							log.Printf("debug: Turning Off %v Output mcp23017 (Not Inverted)\n", io.Name)
-							err := D[io.ID].DigitalWrite(uint8(io.PinNo), mcp23017.HIGH)
-							if err != nil {
-								log.Printf("error: Error Turning Off %v at pin %v Output mcp23017 (Inverted)\n", io.Name, io.PinNo)
-							}
-						}
-					}
-				}
-			default:
-				log.Println("error: GPIO Types Currently Supported are gpio or mcp23017 only!")
+			log.Printf("debug: Output %v at pin %v %v (Inverted %v) %v\n", io.Name, io.PinNo, io.Type, io.Inverted, command)
+			if err := writeOutput(io.Type, int(io.ID), io.PinNo, io.Inverted, command == "on"); err != nil {
+				log.Printf("error: Cannot Switch %v at pin %v Output %v: %v\n", io.Name, io.PinNo, io.Type, err)
 			}
 		}
 	}

@@ -651,6 +651,7 @@ Core behaviour. All children are elements, not attributes. Audio device tags are
 | `<txcounter>` | Count and display PTT presses since startup, for debugging |
 | `<nextserverindex>` | Account index to connect to at startup, overriding `-serverindex`. Counting starts at 0 from the first `default="true"` account. Not less than the number of default accounts resets to `0` with a warning |
 | `<txlockout>` | Refuse to transmit while someone else is speaking, however it was asked for (PTT, keyboard, web, MQTT, Quansheng radio; not a panic alert), and play the `txlockout` event sound when TX is refused |
+| `<txtimeoutsecs>` | Longest time that one transmission from the microphone may last, whatever started it (PTT, keyboard, web, MQTT, VOX, a radio or `<txonstart>`), so that a stuck PTT button cannot block the channel. Plays the `txtimeout` event sound. A button or key has to be released before it transmits again. `0` or missing is no limit. Panic alerts use `<txlocktimeoutsecs>` instead, and files, streams and announcements are not limited. |
 | `<listentochannelsonstart>` | Activate the account's `<listentochannels>` list at boot |
 
 Full detail: [CONFIGURATION.md §5.1](./CONFIGURATION.md#51-settings).
@@ -844,6 +845,7 @@ tone.
 | `incommingbeep` | An incoming transmission starts |
 | `rogerbeep` | Your transmission ends — pre-loaded into PCM at startup for low latency |
 | `txlockout` | TX was refused because of lock-out |
+| `txtimeout` | A transmission was ended because it reached `<txtimeoutsecs>` |
 | `stream` | The stream played into the channel by the `b` key |
 
 `file` is an absolute path or an `http`/`rtsp` URL; a missing local file disables that entry with a

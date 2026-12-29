@@ -40,6 +40,9 @@ func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel strin
 
 			if ke.State == evdev.KeyDown {
 				keyPrevStateDown = true
+				if mapped && strings.EqualFold(kb.Command, "pttkey") {
+					pttKeyTimedOut.Store(false)
+				}
 				if mapped && strings.EqualFold(kb.Command, "soundinterfacepttkey") {
 					b.TransmitStart()
 				}
@@ -56,8 +59,8 @@ func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel strin
 			}
 
 			if ke.State == evdev.KeyUp {
-				if mapped && strings.EqualFold(kb.Command, "pttkey") && b.IsTransmitting {
-					b.TransmitStop(false)
+				if mapped && strings.EqualFold(kb.Command, "pttkey") {
+					b.pttKeyReleased()
 				}
 			}
 
@@ -70,6 +73,13 @@ func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel strin
 				}
 			}
 		}
+	}
+}
+
+func (b *Talkkonnect) pttKeyReleased() {
+	pttKeyTimedOut.Store(false)
+	if b.IsTransmitting {
+		b.TransmitStop(false)
 	}
 }
 
@@ -98,7 +108,7 @@ func (b *Talkkonnect) executeKeyboardRepeatCommand(kb KBStruct) {
 	case "radiovoldown":
 		b.cmdInternetRadioVolDown()
 	case "pttkey":
-		if !b.IsTransmitting {
+		if !b.IsTransmitting && !pttKeyTimedOut.Load() {
 			b.TransmitStart()
 		}
 	}

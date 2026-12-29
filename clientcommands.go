@@ -210,12 +210,15 @@ func (b *Talkkonnect) startTransmitting() {
 				log.Println("error: Unable to Unmute ", err)
 			}
 		}
+		return
 	}
+	b.startTXTimeout()
 }
 
 // abandonTransmit clears the transmit state when the connection is gone. The audio has
 // ended with it, so there is no stream left to stop the way TransmitStop does.
 func (b *Talkkonnect) abandonTransmit() {
+	stopTXTimeout()
 	txLocked.Store(false)
 	if !b.IsTransmitting {
 		return
@@ -243,6 +246,7 @@ func (b *Talkkonnect) TransmitStop(withBeep bool) {
 }
 
 func (b *Talkkonnect) stopTransmitting() {
+	stopTXTimeout()
 	if !(IsConnected) {
 		b.abandonTransmit()
 		return

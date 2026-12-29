@@ -70,6 +70,7 @@ type Stream struct {
 	deviceSource    micDevice // nil without a microphone
 	sourceFrameSize int
 	sourceStop      chan bool
+	sourceStopMu    sync.Mutex // PTT and the TX timeout may both stop
 	sourceWG        sync.WaitGroup
 
 	mic        micAudio
@@ -239,18 +240,23 @@ func (b *Talkkonnect) StartSource() error {
 	// Handed over here: TransmitStop may clear the field before the goroutine runs, which
 	// would then never see the stop while StopSource waits for it to end.
 	stop := make(chan bool)
+	b.Stream.sourceStopMu.Lock()
 	b.Stream.sourceStop = stop
+	b.Stream.sourceStopMu.Unlock()
 	b.Stream.sourceWG.Add(1)
 	SafeGo(func() { b.sourceRoutine(stop) })
 	return nil
 }
 
 func (b *Talkkonnect) StopSource() error {
-	if b.Stream.sourceStop == nil {
+	b.Stream.sourceStopMu.Lock()
+	stop := b.Stream.sourceStop
+	b.Stream.sourceStop = nil
+	b.Stream.sourceStopMu.Unlock()
+	if stop == nil {
 		return errState
 	}
-	close(b.Stream.sourceStop)
-	b.Stream.sourceStop = nil
+	close(stop)
 	if b.Stream.deviceSource != nil {
 		b.Stream.deviceSource.CaptureStop()
 	}

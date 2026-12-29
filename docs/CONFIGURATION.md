@@ -319,6 +319,7 @@ Core behaviour. All children are elements, not attributes.
 | `<txcounter>` | bool | Count and display PTT presses. |
 | `<nextserverindex>` | int | Account index to connect to on startup, overriding `-serverindex`. Counting starts at 0, so it must be less than the number of default accounts, otherwise it is reset to `0` with a warning. |
 | `<txlockout>` | bool | Refuse to transmit while somebody else is speaking, however it was asked for: PTT, keyboard, web, MQTT or a Quansheng radio. Plays the `txlockout` event sound when TX is refused. A panic alert transmits anyway. |
+| `<txtimeoutsecs>` | int (seconds) | Longest time that one transmission from the microphone may last, whatever started it (PTT, keyboard, web, MQTT, VOX, a radio or `<txonstart>`), so that a stuck PTT button cannot block the channel. Plays the `txtimeout` event sound. A button or key has to be released before it transmits again. `0` or missing is no limit. Panic alerts use `<txlocktimeoutsecs>` instead, and files, streams and announcements are not limited. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
 
 **Microphone: `<txaudio>`**
@@ -530,6 +531,7 @@ repeater tone.
 | `incommingbeep` | Incoming transmission starts |
 | `rogerbeep` | Your transmission ends (pre-loaded into PCM at startup for low latency) |
 | `txlockout` | TX was refused because of lock-out |
+| `txtimeout` | A transmission was ended because it reached `<txtimeoutsecs>` |
 | `stream` | The stream playback sound |
 
 | Attribute | Notes |

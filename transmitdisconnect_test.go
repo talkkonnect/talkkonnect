@@ -1,0 +1,73 @@
+package talkkonnect
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/talkkonnect/gumble/gumble"
+)
+
+// fakeAmixer puts a stand-in amixer first on PATH and returns a func with its calls.
+func fakeAmixer(t *testing.T) func() string {
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	if err := os.WriteFile(filepath.Join(dir, "amixer"), []byte("#!/bin/sh\necho \"$@\" >> "+calls+"\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() string {
+		data, _ := os.ReadFile(calls)
+		return string(data)
+	}
+}
+
+// Losing the connection while transmitting used to leave the transmit state on, so the
+// next PTT press was ignored, and the speaker muted with simplexwithmute.
+func TestDisconnectEndsTransmit(t *testing.T) {
+	amixer := fakeAmixer(t)
+	savedConfig, savedConnected, savedRunning := Config, IsConnected, mainLoopRunning.Load()
+	savedExit := atomic.LoadInt32(&shutdownExitCode)
+	defer func() {
+		Config, IsConnected = savedConfig, savedConnected
+		mainLoopRunning.Store(savedRunning)
+		atomic.StoreInt32(&shutdownExitCode, savedExit)
+	}()
+	Config = ConfigStruct{}
+	Config.Global.Software.Settings.SimplexWithMute = true
+	Config.Global.Software.Settings.OutputDevice = "Speaker"
+	mainLoopRunning.Store(true) // a failed reconnect must not exit the test
+	atomic.StoreInt32(&shutdownExitCode, 0)
+
+	// With a cancelled daemon context the scheduled reconnect gives up at once.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	b := &Talkkonnect{MasterCtx: ctx, IsTransmitting: true}
+	IsConnected = true
+	b.OnDisconnect(&gumble.DisconnectEvent{Type: gumble.DisconnectError})
+
+	if b.IsTransmitting {
+		t.Error("still transmitting after the connection was lost")
+	}
+	if got := amixer(); !strings.Contains(got, "Speaker unmute") {
+		t.Errorf("amixer calls = %q, want the speaker unmuted", got)
+	}
+	for i := 0; i < 100 && atomic.LoadInt32(&shutdownExitCode) == 0; i++ {
+		time.Sleep(10 * time.Millisecond) // the reconnect goroutine is done after this
+	}
+}
+
+func TestTransmitStopWhileDisconnected(t *testing.T) {
+	savedConnected := IsConnected
+	defer func() { IsConnected = savedConnected }()
+	IsConnected = false
+	b := &Talkkonnect{IsTransmitting: true}
+	b.TransmitStop(false)
+	if b.IsTransmitting {
+		t.Error("still transmitting after releasing PTT while disconnected")
+	}
+}

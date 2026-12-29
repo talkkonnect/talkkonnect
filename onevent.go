@@ -130,6 +130,7 @@ func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {
 	//MyLedStripOnlineLEDOff()
 
 	b.cancelConnectionContext()
+	b.abandonTransmit()
 
 	// Do not auto-reconnect if kicked or banned — operator intervention required.
 	if e.Type.Has(2) || e.Type.Has(3) {

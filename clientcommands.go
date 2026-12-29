@@ -180,8 +180,27 @@ func (b *Talkkonnect) TransmitStart() {
 	}
 }
 
+// abandonTransmit clears the transmit state when the connection is gone. The audio has
+// ended with it, so there is no stream left to stop the way TransmitStop does.
+func (b *Talkkonnect) abandonTransmit() {
+	if !b.IsTransmitting {
+		return
+	}
+	log.Println("info: Transmission Ended by Disconnect")
+	b.IsTransmitting = false
+	if Config.Global.Hardware.TargetBoard == "rpi" {
+		GPIOOutPin("transmit", "off")
+	}
+	if Config.Global.Software.Settings.SimplexWithMute {
+		if err := volume.Unmute(Config.Global.Software.Settings.OutputDevice); err != nil {
+			log.Println("error: Unable to Unmute ", err)
+		}
+	}
+}
+
 func (b *Talkkonnect) TransmitStop(withBeep bool) {
 	if !(IsConnected) {
+		b.abandonTransmit()
 		return
 	}
 

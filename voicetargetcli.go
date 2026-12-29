@@ -42,8 +42,9 @@ import (
 	"strings"
 )
 
-// voiceTargetMaxID is Mumble's highest usable voice target slot.
-const voiceTargetMaxID uint32 = 31
+// voiceTargetMaxID is Mumble's highest usable voice target slot. The server answers
+// audio for 31 by echoing it to the sender.
+const voiceTargetMaxID uint32 = 30
 
 const voiceTargetCLIUsage = `Usage:
   vt list                                              show the voice targets in the XML config
@@ -55,7 +56,7 @@ const voiceTargetCLIUsage = `Usage:
   vt add <id> channel <name> [recursive=true] [links=true] [group=<name>]
                                                        shout target: a channel
 Notes:
-  <id> is 1 to 31. Target 0 means normal channel speech and cannot be configured.
+  <id> is 1 to 30. Target 0 means normal channel speech and cannot be configured.
   Channel and user names with spaces go in double quotes.
   Adding appends to the account talkkonnect is using, writes the XML config
   (previous contents kept as <config>.bak) and takes effect immediately.
@@ -409,7 +410,7 @@ func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
 			}
 			for _, channel := range target.Channels.Channel {
 				note := ""
-				if connected && findMumbleChannel(b.Client, channel.Name) == nil {
+				if connected && findVoiceTargetChannel(b.Client, channel.Name) == nil {
 					note = "   (no such channel on the server)"
 				}
 				fmt.Fprintf(w, "    channel %s recursive=%v links=%v group=%q%s\n",
@@ -517,13 +518,13 @@ func (b *Talkkonnect) voiceTargetCLIAdd(w io.Writer, args []string) {
 	for _, user := range users {
 		fmt.Fprintf(w, "Added user %q to voice target %d of account %q.\n", user, targetID, Config.Accounts.Account[accountIndex].Name)
 		if IsConnected && b.Client != nil && findMumbleUser(b.Client, user) == nil {
-			fmt.Fprintf(w, "Note: %q is not on the server right now, so the target cannot be sent until they connect.\n", user)
+			fmt.Fprintf(w, "Note: %q is not on the server right now, they are added when they connect.\n", user)
 		}
 	}
 	for _, channel := range channels {
 		fmt.Fprintf(w, "Added channel %q (recursive=%v links=%v group=%q) to voice target %d of account %q.\n",
 			channel.Name, channel.Recursive, channel.Links, channel.Group, targetID, Config.Accounts.Account[accountIndex].Name)
-		if IsConnected && b.Client != nil && findMumbleChannel(b.Client, channel.Name) == nil {
+		if IsConnected && b.Client != nil && findVoiceTargetChannel(b.Client, channel.Name) == nil {
 			fmt.Fprintf(w, "Note: there is no channel %q on the server, so selecting this target will fall back to plain channel speech.\n", channel.Name)
 		}
 	}

@@ -720,7 +720,7 @@ const bottomCLIMenuBanner = `
 ------------------------------------------------------------------------------------
  Voice Target (whisper/shout) Commands:
   vt list                   List the voice targets in the XML config + active one
-  vt set <id>               Activate configured target <id> (1-31)
+  vt set <id>               Activate configured target <id> (1-30)
   vt clear                  Back to normal channel speech (same as vt set 0)
   vt next / vt prev         Step through the configured targets
   vt whisper <name>         Whisper to one online user, no config entry needed

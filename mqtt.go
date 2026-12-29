@@ -265,10 +265,10 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 						if err != nil {
 							return
 						}
-						if id < 32 {
+						if id >= 0 && id <= int(voiceTargetMaxID) {
 							_, Err = b.Call(funcs, mqttcommand.Action, uint32(id))
 						} else {
-							log.Println("error: Value of Target ID Not In Range (0-31) ", id)
+							log.Println("error: Value of Target ID Not In Range (0-30) ", id)
 						}
 					} else {
 						log.Println("error: Malformed MQTT Command")

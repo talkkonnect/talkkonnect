@@ -162,7 +162,7 @@ Type `?`, `help` or `menu` at the prompt for this banner:
 ------------------------------------------------------------------------------------
  Voice Target (whisper/shout) Commands:
   vt list                   List the voice targets in the XML config + active one
-  vt set <id>               Activate configured target <id> (1-31)
+  vt set <id>               Activate configured target <id> (1-30)
   vt clear                  Back to normal channel speech (same as vt set 0)
   vt next / vt prev         Step through the configured targets
   vt whisper <name>         Whisper to one online user, no config entry needed
@@ -540,7 +540,7 @@ Full detail: [CONFIGURATION.md §4](./CONFIGURATION.md#4-accounts).
 #### Voice Targets and the vt Command
 
 A voice target is a Mumble whisper or shout destination — a set of users, or a channel — that your
-audio goes to instead of the channel you are joined to. Targets are numbered **1 to 31** (0 means
+audio goes to instead of the channel you are joined to. Targets are numbered **1 to 30** (0 means
 normal channel speech) and live under `<voicetargets>` inside an account. Only the account
 talKKonnect is actually using is consulted, so a target added to a `default="false"` account is never
 sent.
@@ -568,8 +568,10 @@ sent.
 
 * a target may list several `<user>` entries, several `<channel>` entries, or both
 * multiple `<id>` blocks with the same `value` are merged
-* members that are not on the server when the target is selected are left out, so select it again after
-  they connect; if none are there, audio goes to the joined channel
+* members that are not on the server when the target is selected are added when they connect; if
+  none are there at that moment, audio goes to the joined channel
+* a channel is named by its plain name when it is directly below the root, otherwise by its path, such as
+  `Root/Ops/North`
 * `<iscurrent>` marks the slot to select at startup
 * `recursive` includes the sub-channels of the named channel, `links` includes channels linked to it,
   and `group` restricts the shout to one ACL group — leave it empty for everyone
@@ -947,7 +949,7 @@ names are what the server actually reads:
 
 | Parameter | Used by | Type |
 | --- | --- | --- |
-| `id` | `voicetargetset` | integer 0–31 |
+| `id` | `voicetargetset` | integer 0–30 |
 | `channel` | `joinchannel` | channel name or path |
 | `user` | `whisperuser` | username |
 | `volume` | `setrxvolume` | integer |
@@ -1053,7 +1055,7 @@ to `event/cameraman1` makes that unit's microphone louder.
 | --- | --- |
 | `muteunmute mute` / `unmute` / `toggle` | Speaker mute control |
 | `attention on` / `off` / `blink` | Drive the `attention` output pin — for example to get a user's attention |
-| `voicetargetset <0-31>` | Select a voice target slot |
+| `voicetargetset <0-30>` | Select a voice target slot |
 | `announcement <profileid>` | Play a `<multimedia>` profile |
 | `relay <1\|2> on\|off\|pulse` | Intended to pulse a relay, e.g. to open an access-control door. **Currently broken** — see [Known quirks](#known-quirks-and-traps) |
 | any other action, no arguments | Runs the command |
@@ -1167,7 +1169,7 @@ Both bind a GPIO button to a fixed setting: press it and jump straight there.
 `gpioname` **must** be one of `memorychannel1` … `memorychannel4` or `presetvoicetarget1` …
 `presetvoicetarget5`; any other value disables the **whole section** with a warning. A matching input
 pin with the same `name` must also exist under [`<pins>`](#pins). For preset voice targets, `id` is a
-slot (1–31) defined under the account's `<voicetargets>`.
+slot (1–30) defined under the account's `<voicetargets>`.
 
 ### The Multicast Section (RTP to IP Speakers and SIP Phones)
 
@@ -1783,7 +1785,7 @@ The `announcement` action must also be enabled under `<http>` and `<mqtt>` befor
 * `predelay` and `postdelay` are in **seconds** and add a pause before and after the announcement
 * `voicetarget` decides where an into-stream announcement is sent. Left as false the announcement goes
   to the channel you are joined to, temporarily bypassing any voice target that happens to be
-  selected. Set to true with an `id` of 1–31 it shouts the announcement at that `<voicetargets>` slot
+  selected. Set to true with an `id` of 1–30 it shouts the announcement at that `<voicetargets>` slot
   of the active account (zone paging), and set to true with `id="0"` it follows whichever voice target
   is already active. The previous routing is restored when the announcement finishes. An out-of-range
   `id` is reset to `0` with a warning, and this tag has no effect on `localplay`

@@ -1885,8 +1885,8 @@ func CheckConfigSanity(reloadxml bool) {
 			Config.Global.Multimedia.ID[index].Schedule.Enabled = false
 			Warnings++
 		}
-		if multimediaVoicetargetEnabled(profile.Params.Voicetarget.Value) && profile.Params.Voicetarget.ID > 31 {
-			log.Printf("warn: Config Error [Section Multimedia] Profile %q voicetarget id %v out of range (1-31), announcement will go to the current channel", profile.Value, profile.Params.Voicetarget.ID)
+		if multimediaVoicetargetEnabled(profile.Params.Voicetarget.Value) && profile.Params.Voicetarget.ID > voiceTargetMaxID {
+			log.Printf("warn: Config Error [Section Multimedia] Profile %q voicetarget id %v out of range (1-30), announcement will go to the current channel", profile.Value, profile.Params.Voicetarget.ID)
 			Config.Global.Multimedia.ID[index].Params.Voicetarget.ID = 0
 			Warnings++
 		}

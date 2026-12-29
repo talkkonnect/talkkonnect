@@ -345,13 +345,12 @@ func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 	}
 
 	previous := b.Client.VoiceTarget
-	previousUI := uiVoiceTargetSnapshot()
-	restore := func() { b.Client.VoiceTarget = previous }
+	restore := b.borrowVoiceTarget()
 
 	if !multimediaVoicetargetEnabled(profile.Params.Voicetarget.Value) {
 		if previous != nil {
 			log.Printf("debug: multimedia profile %q has voicetarget disabled, announcing to the current channel", profile.Value)
-			b.Client.VoiceTarget = nil
+			b.useJoinedChannel()
 		}
 		return restore
 	}
@@ -376,20 +375,12 @@ func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 	// whatever target happened to be selected before.
 	if b.Client.VoiceTarget == nil || b.Client.VoiceTarget.ID != targetID {
 		log.Printf("warn: voicetarget id %v could not be applied, announcing to the current channel. Check that the id exists under <voicetargets> for the active account and that its user or channel is present on the server", targetID)
-		b.Client.VoiceTarget = nil
+		b.useJoinedChannel()
 	}
 
 	// cmdSendVoiceTargets also drives the voicetarget LED and the /uistatus
 	// telemetry, so both are handed back with the target itself.
-	return func() {
-		b.Client.VoiceTarget = previous
-		restoreUIVoiceTarget(previousUI)
-		if previous == nil {
-			GPIOOutPin("voicetarget", "off")
-		} else {
-			GPIOOutPin("voicetarget", "on")
-		}
-	}
+	return restore
 }
 
 func (b *Talkkonnect) multimediaApplyDelay(idx int, pre bool) {

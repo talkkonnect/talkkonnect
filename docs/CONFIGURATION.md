@@ -220,10 +220,11 @@ Accounts with `default="false"` are parsed but never used.
 
 ### `<voicetargets>`
 
-Each `<id value="N">` defines Mumble voice target slot *N* (valid range **1–31**;
+Each `<id value="N">` defines Mumble voice target slot *N* (valid range **1–30**;
 0 means "normal channel speech"). Multiple `<id>` blocks may share the same `value` —
 their members are merged. Members that are not on the server when the slot is activated are
-left out; if none are, audio goes to the joined channel. Activate a slot with the `voicetargetset` command from the
+added when they appear; if none are there at that moment, audio goes to the joined channel. Slot 31
+cannot be used, the server echoes it back to you. Activate a slot with the `voicetargetset` command from the
 keyboard, HTTP API or MQTT.
 
 ```xml
@@ -247,10 +248,10 @@ keyboard, HTTP API or MQTT.
 
 | Tag | Meaning |
 | --- | --- |
-| `value` (attr) | Target slot number, 1–31 |
+| `value` (attr) | Target slot number, 1–30 |
 | `<iscurrent>` | Mark this slot as the one to select at startup |
 | `<users><user>` | Whisper to these usernames |
-| `<channels><channel><name>` | Shout into this channel (full path, e.g. `Root/Ops`) |
+| `<channels><channel><name>` | Shout into this channel (plain name directly below the root, otherwise the path, e.g. `Root/Ops/North`) |
 | `<recursive>` | Include sub-channels |
 | `<links>` | Include linked channels |
 | `<group>` | Restrict to an ACL group name |
@@ -586,7 +587,7 @@ documentation only — the parameter names below are what the server reads):
 
 | Parameter | Used by | Type |
 | --- | --- | --- |
-| `id` | `voicetargetset` | integer 0–31 |
+| `id` | `voicetargetset` | integer 0–30 |
 | `channel` | `joinchannel` | channel name |
 | `user` | `whisperuser` | username |
 | `volume` | `setrxvolume` | integer |
@@ -691,7 +692,7 @@ arguments:
 | `muteunmute mute` / `muteunmute unmute` / `muteunmute toggle` | Speaker mute control |
 | `attention on` / `attention off` / `attention blink` | Drive the `attention` output pin |
 | `relay <1\|2> on\|off\|pulse` | Intended to drive the `relay1` / `relay2` output pin. **Currently broken** — see [§11](#11-known-quirks-and-traps) |
-| `voicetargetset <0-31>` | Select a voice target slot |
+| `voicetargetset <0-30>` | Select a voice target slot |
 | `announcement <profileid>` | Play a `<multimedia>` profile |
 | any other action, no arguments | Runs the command |
 
@@ -810,7 +811,7 @@ Same idea for voice targets.
 ```
 
 `gpioname` must be one of `presetvoicetarget1` … `presetvoicetarget5`, otherwise the
-section is disabled with a warning. `id` is the voice target slot (1–31) defined under
+section is disabled with a warning. `id` is the voice target slot (1–30) defined under
 the account's `<voicetargets>`.
 
 ### 5.15 `<multicast>`
@@ -1431,7 +1432,7 @@ Named announcement profiles, playable by id from the HTTP API
 | `<localplay>` | Play on the local speaker. |
 | `<playintostream>` / `<streamvolume>` | Transmit into the Mumble channel at `0–100`. |
 | `<multicast>` | Also send to the RTP multicast group. Warns if [`<multicast>`](#515-multicast) is not enabled, and needs `ffmpeg` on `PATH`. |
-| `<voicetarget id="N">true</voicetarget>` | Route the into-stream announcement at voice target `N` (**1–31**) instead of the plain channel. Omit `id` to follow whichever target is currently active. An out-of-range `id` is reset to `0` with a warning. The legacy empty form `<voicetarget/>` still parses. |
+| `<voicetarget id="N">true</voicetarget>` | Route the into-stream announcement at voice target `N` (**1–30**) instead of the plain channel. Omit `id` to follow whichever target is currently active. An out-of-range `id` is reset to `0` with a warning. The legacy empty form `<voicetarget/>` still parses. |
 | `<gpio name= enabled=>` | Drive an output pin while the profile plays. |
 | `<predelay value= enabled=>` / `<postdelay …>` | Delay in **seconds** before/after playback. |
 | `<schedule intervalsecs= enabled=>` | Repeat the profile every *n* seconds. Enabled with `intervalsecs <= 0` is disabled with a warning. |

@@ -847,7 +847,6 @@ var (
 	LCDIsDark               bool
 	GPSDataChannelReceivers int
 	TXLockOut               bool
-	RootChannel             *gumble.Channel
 	IsPlaying               bool
 )
 

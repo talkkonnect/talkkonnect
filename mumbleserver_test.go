@@ -18,7 +18,7 @@ import (
 )
 
 // dialTestMumble connects a gumble client to an in-process server that has one user,
-// session 1 "tk", in the root channel. It returns the client and the server's side of
+// session 1 "tk", in the root channel, and a channel 50 "Lobby" below it. It returns the client and the server's side of
 // the connection; onPacket gets everything the client sends after connecting.
 func dialTestMumble(t *testing.T, config *gumble.Config, onPacket func(conn *gumble.Conn, packetType uint16, data []byte)) (*gumble.Client, *gumble.Conn) {
 	t.Helper()
@@ -53,6 +53,7 @@ func dialTestMumble(t *testing.T, config *gumble.Config, onPacket func(conn *gum
 			}
 			if packetType == 2 { // Authenticate
 				conn.WriteProto(&MumbleProto.ChannelState{ChannelId: proto.Uint32(0), Name: proto.String("Root")})
+				conn.WriteProto(&MumbleProto.ChannelState{ChannelId: proto.Uint32(50), Parent: proto.Uint32(0), Name: proto.String("Lobby")})
 				conn.WriteProto(&MumbleProto.UserState{Session: proto.Uint32(1), Name: proto.String("tk"), ChannelId: proto.Uint32(0)})
 				conn.WriteProto(&MumbleProto.ServerSync{Session: proto.Uint32(1)})
 				server <- conn

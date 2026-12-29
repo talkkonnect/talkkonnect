@@ -30,6 +30,25 @@ func findMumbleUser(client *gumble.Client, name string) (user *gumble.User) {
 // accessableChannelMu guards AccessableChannelMap, which gumble's goroutine fills.
 var accessableChannelMu sync.RWMutex
 
+// requestAllPermissions starts AccessableChannelMap afresh for a new connection. gumble
+// raises no channel change event for the channels it receives while connecting, so ask
+// for the permissions of all of them here. The answers arrive in OnChannelChange.
+func requestAllPermissions(client *gumble.Client) {
+	accessableChannelMu.Lock()
+	AccessableChannelMap = make(map[int]string)
+	accessableChannelMu.Unlock()
+
+	var channels []*gumble.Channel
+	client.Do(func() {
+		for _, channel := range client.Channels {
+			channels = append(channels, channel)
+		}
+	})
+	for _, channel := range channels {
+		channel.RequestPermission()
+	}
+}
+
 func setAccessableChannel(id uint32, name string) {
 	accessableChannelMu.Lock()
 	defer accessableChannelMu.Unlock()

@@ -15,8 +15,8 @@ import (
 // The server answers every permission query. OnChannelChange used to send a new
 // query for each answer, which flooded the server for as long as it was connected.
 func TestPermissionQueriesDoNotLoop(t *testing.T) {
-	savedMap, savedRoot := AccessableChannelMap, RootChannel
-	t.Cleanup(func() { AccessableChannelMap, RootChannel = savedMap, savedRoot })
+	savedMap := AccessableChannelMap
+	t.Cleanup(func() { AccessableChannelMap = savedMap })
 	AccessableChannelMap = make(map[int]string)
 
 	var queries atomic.Int64

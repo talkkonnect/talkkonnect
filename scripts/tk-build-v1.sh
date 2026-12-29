@@ -1,209 +1,243 @@
 #!/bin/bash
 
-(
-
 ## talKKonnect Raspberry Pi or PC installation script By Zoran D
+##
+## Installs everything talkkonnect needs, downloads its source and builds it.
+## Run it as root. It stops at the first step that fails and says which one.
+##
+## Usage: bash tk-build-v1.sh [options for go build]
 
-## Update
-SECONDS=0
-apt-get update
-#apt-get -y dist-upgrade
+set -Eeuo pipefail
 
-## Install the dependencies required for talkkonnect
-apt-get -y install curl screen pkg-config git gccgo libopenal-dev libopus-dev \
-opus-tools pulseaudio pulseaudio-utils libasound2-dev ffmpeg screen pkg-config \
-psmisc
-SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-"${SCRIPT_DIR}/deps/opus.sh"
+TK_HOME=/home/talkkonnect
+TK_REPO=https://github.com/talkkonnect/talkkonnect
+TK_SRC=$TK_HOME/gocode/src/github.com/talkkonnect/talkkonnect
+TK_BIN=$TK_HOME/bin/talkkonnect
+LOG=/var/log/tk-install.log
 
-## Add talkkonnect user to the system
+MIN_MEMORY_MB=950     # RAM and swap together
+MIN_DISK_MB=3000      # packages, Go, the source and the build
+STEP="starting"
+WORK=""
 
-if id -u "talkkonnect" >/dev/null 2>&1; then
-   echo "=> talkkonnect user already exist"
-else
-   echo "=> talkkonnect user will now be created"
+say() { echo "=> $*"; }
 
-adduser --disabled-password --disabled-login --gecos "" talkkonnect
+die() {
+   say "ERROR: $*"
+   exit 1
+}
 
-usermod -a -G cdrom,audio,video,plugdev,users,dialout,dip,input,pulse,pulse-access talkkonnect
+step() {
+   STEP="$*"
+   say "$*"
+}
 
-#gpio group is for Raspberry Pi OS only. Other systems use dialout group for gpio.
-usermod -a -G gpio talkkonnect
+finished() {
+   local status=$?
+   if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
+   if [ "$status" -ne 0 ]; then
+      say "Failure report from $(date '+%d.%m.%Y at %H:%M:%S')"
+      say "talkkonnect was NOT installed. It stopped at this step: $STEP"
+      say "The messages above say why. They are also in $LOG"
+      say "After fixing it you can run this script again, there is no need to reinstall the system."
+      say "Check old or current issues at: https://github.com/talkkonnect/talkkonnect/issues"
+   fi
+}
 
+mem_mb() { awk -v want="$1" '$1 ~ want {sum += $2} END {print int(sum / 1024)}' /proc/meminfo; }
+
+check_system() {
+   step "Checking memory and disk space"
+   local total free dir
+   total=$(mem_mb '^(MemTotal|SwapTotal):$')
+   if [ "$total" -lt "$MIN_MEMORY_MB" ]; then
+      say "This system has $total MB of memory and swap, building needs at least $MIN_MEMORY_MB MB."
+      say "Add swap space, for example 2 GB until the next restart, and run this script again:"
+      say "   fallocate -l 2G /var/tkswap && chmod 600 /var/tkswap && mkswap /var/tkswap && swapon /var/tkswap"
+      die "not enough memory"
+   fi
+   # The packages are already there when this ran before.
+   if [ -x "$TK_BIN" ]; then MIN_DISK_MB=1000; fi
+   for dir in /home /usr /var/tmp; do
+      free=$(df -Pm "$dir" | awk 'NR == 2 {print $4}')
+      if [ "$free" -lt "$MIN_DISK_MB" ]; then
+         die "not enough disk space: $dir has $free MB free, $MIN_DISK_MB MB are needed"
+      fi
+   done
+   # Compiling several packages at once is what runs a small board out of memory.
+   if [ "$total" -lt 2000 ]; then
+      say "Only $total MB of memory and swap, building one package at a time. This takes longer."
+      export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=1"
+   fi
+}
+
+install_packages() {
+   step "Installing the packages talkkonnect needs"
+   export DEBIAN_FRONTEND=noninteractive
+   apt-get update
+   apt-get -y install adduser ca-certificates curl screen pkg-config git gccgo libopenal-dev \
+      libopus-dev opus-tools pulseaudio pulseaudio-utils libasound2-dev ffmpeg psmisc
+}
+
+create_user() {
+   step "Setting up the talkkonnect user"
+   if id -u talkkonnect >/dev/null 2>&1; then
+      say "talkkonnect user already exists"
+   else
+      adduser --disabled-password --gecos "" talkkonnect
+      # Not every system has all of these, gpio is for Raspberry Pi OS only. usermod adds
+      # none at all when one is missing.
+      local group
+      for group in cdrom audio video plugdev users dialout dip input pulse pulse-access gpio; do
+         if getent group "$group" >/dev/null; then usermod -a -G "$group" talkkonnect; fi
+      done
+   fi
+   # Needed for pulseaudio when talkkonnect runs as root.
+   if getent group pulse-access >/dev/null; then usermod -a -G pulse-access root; fi
+
+   mkdir -p "$TK_HOME/gocode" "$TK_HOME/bin"
+   touch /var/log/talkkonnect.log
+}
+
+# The new source is complete before the old one is moved away, and nothing is deleted.
+download_source() {
+   step "Downloading the talkkonnect source"
+   local parent new old file
+   parent=$(dirname "$TK_SRC")
+   new=$parent/.talkkonnect-new
+   mkdir -p "$parent"
+   rm -rf "$new"
+   if ! git clone --depth 1 "$TK_REPO" "$new"; then
+      rm -rf "$new"
+      die "git could not download $TK_REPO"
+   fi
+   if [ -n "$(ls -A "$TK_SRC" 2>/dev/null)" ]; then
+      old=$TK_SRC.old-$(date '+%Y%m%d-%H%M%S')
+      mv "$TK_SRC" "$old"
+      say "The previous source, with everything in that folder, is now in $old"
+      for file in talkkonnect.xml mumble.pem; do
+         if [ -f "$old/$file" ]; then
+            cp -p "$old/$file" "$new/$file"
+            say "Kept your $file"
+         fi
+      done
+   elif [ -d "$TK_SRC" ]; then
+      rmdir "$TK_SRC"
+   fi
+   mv "$new" "$TK_SRC"
+}
+
+install_opus() {
+   step "Installing the Opus codec"
+   bash "$TK_SRC/scripts/deps/opus.sh"
+}
+
+install_go() {
+   step "Installing Go"
+   export PATH=/usr/local/go/bin:$PATH
+   local needed installed arch goarch latest
+   needed=$(awk '$1 == "go" {print $2; exit}' "$TK_SRC/go.mod")
+   if command -v go >/dev/null; then
+      installed=$(cd / && go env GOVERSION | sed 's/^go//')
+      if [ "$(printf '%s\n' "$needed" "$installed" | sort -V | head -n 1)" = "$needed" ]; then
+         say "Go $installed is already installed"
+         return
+      fi
+      say "Go $installed is too old, talkkonnect needs $needed"
+   fi
+
+   arch=$(dpkg --print-architecture)
+   case "$arch" in
+      arm64) goarch=arm64 ;;
+      armhf | armel) goarch=armv6l ;;
+      amd64) goarch=amd64 ;;
+      i386) goarch=386 ;;
+      *) die "don't know how to install Go on $arch, install it yourself and run this script again" ;;
+   esac
+   latest=$(curl -fsSL --retry 3 'https://go.dev/VERSION?m=text' | grep -m 1 '^go') || die "could not find out the latest Go version"
+   say "Downloading $latest for $goarch"
+   curl -fsSL --retry 3 -o "$WORK/go.tar.gz" "https://go.dev/dl/$latest.linux-$goarch.tar.gz"
+   mkdir "$WORK/unpack"
+   tar -xzf "$WORK/go.tar.gz" -C "$WORK/unpack"
+   if [ -e /usr/local/go ]; then
+      mv /usr/local/go "/usr/local/go.old-$(date '+%Y%m%d-%H%M%S')"
+   fi
+   mv "$WORK/unpack/go" /usr/local/go
+   rm -rf "$WORK/go.tar.gz" "$WORK/unpack"
+   hash -r
+   go version
+}
+
+add_to_bashrc() { # what to look for, the line to add
+   if grep -qF "$1" ~/.bashrc 2>/dev/null; then
+      say "$1 is already in .bashrc"
+   else
+      echo "$2" >> ~/.bashrc
+   fi
+}
+
+setup_environment() {
+   step "Setting up the environment"
+   # shellcheck disable=SC2016 # $PATH is for .bashrc to expand
+   add_to_bashrc '/usr/local/go/bin' 'export PATH=$PATH:/usr/local/go/bin'
+   add_to_bashrc "GOPATH=$TK_HOME/gocode" "export GOPATH=$TK_HOME/gocode"
+   add_to_bashrc "GOBIN=$TK_HOME/bin" "export GOBIN=$TK_HOME/bin"
+   add_to_bashrc 'GO111MODULE=auto' 'export GO111MODULE=auto'
+   add_to_bashrc "alias tk=" "alias tk='cd $TK_SRC/'"
+   export GOPATH=$TK_HOME/gocode GOBIN=$TK_HOME/bin GO111MODULE=auto
+}
+
+build() {
+   step "Building talkkonnect, this can take a long time on a small board"
+   cd "$TK_SRC"
+   CC=gccgo go build "$@" -o "$TK_BIN.new" ./cmd/talkkonnect
+   mv -f "$TK_BIN.new" "$TK_BIN" # also works while the old one is running
+}
+
+report() {
+   step "Build report from $(date '+%d.%m.%Y at %H:%M:%S')"
+   say "Finished building talkkonnect. It's a success!"
+   say "Time to build talkkonnect: $((SECONDS / 3600))hrs $(((SECONDS / 60) % 60))min $((SECONDS % 60))sec"
+   say "Your talkkonnect version: $(sed -n 's/.*talkkonnectVersion.*"\(.*\)".*/\1/p' "$TK_SRC/version.go")"
+   say "Your Opus codec version: $(pkg-config --modversion opus)"
+   say "Your Golang version: $(go env GOVERSION)"
+   say "talkkonnect binary size: $(du -h "$TK_BIN" | cut -f 1)"
+   say "talkkonnect binary path: $TK_BIN"
+   say "*** What's left to do before running talkkonnect? ***"
+   if [ -f "$TK_SRC/talkkonnect.xml" ]; then
+      say "1. Compare your talkkonnect.xml with the current sample-configs"
+   else
+      say "1. Copy a sample xml config from sample-configs to $TK_SRC/talkkonnect.xml"
+      say "   and adjust it for the desired Mumble server settings and program features."
+   fi
+   say "2. Check your sound system and adjust talkkonnect xml config sound input/output device names"
+   say "You can then start talkkonnect."
+   say "Happy t-a-l-K-K-o-n-n-e-c-t-i-n-g!"
+   say "Keep checking $TK_REPO for the news."
+}
+
+main() {
+   trap finished EXIT
+   SECONDS=0
+   check_system
+   # Not /tmp: it is often in memory and too small for the build.
+   WORK=$(mktemp -d /var/tmp/tk-build.XXXXXX)
+   export TMPDIR=$WORK
+   install_packages
+   create_user
+   download_source
+   install_opus
+   install_go
+   setup_environment
+   build "$@"
+   report
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+   echo "=> ERROR: run this script as root, for example: sudo bash $0" >&2
+   exit 1
 fi
 
-#if running talkkonnect as a root, add root to pulse-access group for pulseaudio to work.
-usermod -a -G pulse-access root
-
-# Create the necessary directory structure under /home/talkkonnect/
-cd /home/talkkonnect/
-mkdir -p /home/talkkonnect/gocode
-mkdir -p /home/talkkonnect/bin
-
-## Make the log file and install log
-[ ! -f /var/log/talkkonnect.log ] && touch /var/log/talkkonnect.log
-[ ! -f /var/log/tk-install.log ] && touch /var/log/talkkonnect.log
-truncate -s 0 /var/log/talkkonnect.log
-truncate -s 0 /var/log/tk-install.log
-
-# Check the latest Golang version
-GOLANG_LATEST_STABLE_VERSION=$(curl -s https://go.dev/VERSION?m=text | grep go)
-
-# Check architecture
-arch=`dpkg --print-architecture`
-
-#Check if Golang is installed
-if ! [ -x "$(command -v go)" ]; then
-   echo "=> Golang is not installed. Downloading and installing the latest Golang now." >&2
-
-cd /usr/local
-
-if [[ "$arch" == arm64 ]]; then
-   echo "=> 64-bit ARM platform"
-wget -nc https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-arm64.tar.gz $GOLANG_LATEST_STABLE_VERSION.linux-arm64.tar.gz
-tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-arm64.tar.gz
-
-elif [[ "$arch" == armhf ]] || [[ "$arch" == armel ]]; then
-   echo "=> 32-bit ARM platform"
-wget -nc https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-arm6l.tar.gz $GOLANG_LATEST_STABLE_VERSION.linux-arm6l.tar.gz
-tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-arm6l.tar.gz
-
-elif [[ "$arch" == amd64 ]]; then
-   echo "=> 64-bit PC platform"
-wget -nc https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-amd64.tar.gz $GOLANG_LATEST_STABLE_VERSION.linux-amd64.tar.gz
-tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-amd64.tar.gz
-
-elif [[ "$arch" == i*86 ]]; then
-   echo "=> 32-bit PC platform"
-wget -nc https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-i386.tar.gz $GOLANG_LATEST_STABLE_VERSION.linux-i386.tar.gz
-tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-i386.tar.gz
-
-else
-   echo "=> Unknown platform. Don't know how to install Golang."
-   echo "=> Fix your Golang first, then try building talkkonnect again."
-   echo "=> Exiting talkkonnect installation!";
-exit 1
-
-fi
-
-fi
-
-if grep -R "/usr/local/go/bin" ~/.bashrc > /dev/null
-then
-   echo "=> path to go/bin already defined"
-else
-   echo export PATH=$PATH:/usr/local/go/bin >> ~/.bashrc
-fi
-
-if grep -R "GOPATH=/home/talkkonnect/gocode" ~/.bashrc > /dev/null
-then
-   echo "=> path to tk go code folder already defined"
-else
-   echo export GOPATH=/home/talkkonnect/gocode >> ~/.bashrc
-fi
-
-if grep -R "GOBIN=/home/talkkonnect/bin" ~/.bashrc > /dev/null
-then
-   echo "=> path to tk go bin folder already defined"
-else
-echo export GOBIN=/home/talkkonnect/bin >> ~/.bashrc
-fi
-
-if grep -R GO111MODULE="auto" ~/.bashrc > /dev/null
-then
-   echo "=> GO111MODULE statement defined"
-else
-   echo export GO111MODULE="auto" >> ~/.bashrc
-fi
-
-if grep -R "alias tk='cd /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/'" ~/.bashrc > /dev/null
-then
-    echo "=> alias to talkkonnect program folder already defined"
-else
-   echo "alias tk='cd /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/'" >> ~/.bashrc
-fi
-
-## Set up GOENVIRONMENT
-export PATH=$PATH:/usr/local/go/bin
-export GOPATH=/home/talkkonnect/gocode
-export GOBIN=/home/talkkonnect/bin
-export GO111MODULE="auto"
-
-#Check if talkkonect program code dir exist
-if ! [ -z "$(ls -A /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect 2>/dev/null)" ] ; then
-   echo "=> Previous version of talkkonnect code exist in the system. It will be overwritten."
-else
-   echo "=> talkkonnect will be installed now."
-fi
-
-## Get the latest source code of talkkonnect from github.com
-echo "=> Installing talkkonnect with traditional method avoiding go get. It changed in Golang 1.22."
-cd $GOPATH
-mkdir -p /home/talkkonnect/gocode/src/github.com/talkkonnect
-cd /home/talkkonnect/gocode/src/github.com/talkkonnect
-git clone https://github.com/talkkonnect/talkkonnect 2>/dev/null
-cd /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect
-go mod init
-go mod tidy
-
-#Check if talkkonnect binary file exist
-if [ -f /home/talkkonnect/bin/talkkonnect 2>/dev/null ] ; then
-   echo "=> Previous version of talkkonnect bin exist. It will be overwritten."
-else
-   echo "=> talkkonnect bin will build now."
-fi
-
-## Build talkkonnect as binary
-
-cd $GOPATH/src/github.com/talkkonnect/talkkonnect
-go clean --cache
-CC=gccgo go build $1 -o /home/talkkonnect/bin/talkkonnect cmd/talkkonnect/main.go
-
-## Check if talkkonnect building worked and notify user
-
-if [ $? -eq 0 ] && [ -f /home/talkkonnect/bin/talkkonnect 2>/dev/null ]; then
-
-tksize=`du -sh /home/talkkonnect/bin/talkkonnect | cut -c -3`
-
-timestamp=$(date '+%d.%m.%Y at %H:%M:%S')
-
-seconds=$SECONDS
-
-elapsed="$(($seconds / 3600))hrs $((($seconds / 60) % 60))min $(($seconds % 60))sec"
-
-echo "=> Build report from" $timestamp
-echo "=> Finished building talkkonnect. It's a success!"
-echo "=> Time to build talkkonnect:" $elapsed
-echo "=> Your talkkonnect version:" `sed -n 34p /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/version.go \
-| cut -c32-38` from `sed -n 35p /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/version.go | cut -c32-42`
-echo "=> Your Opus codec version:" `pkg-config --modversion opus 2>/dev/null || opusenc -V 2>/dev/null | grep -Po 'libopus\s\K.*' || echo unknown`
-echo "=> Your Golang version:" `go version | cut -c14-20`
-echo "=> talkkonnect binary size:" $tksize
-echo "=> talkkonnect binary path: /home/talkkonect/bin/talkkonnect"
-echo "=> *** What's left to do before running talkkonnect? ***"
-echo "=> 1. Copy a sample xml config from sample-configs to /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect"
-echo "=> 2. Rename sample xml config file to talkkonnect.xml"
-echo "=> and adjust it for the desired Mumble server settings and program features."
-echo "=> or restore your talkkonnect.xml config file from a previous backup."
-echo "=> 3. Check your sound system and adjust talkkonnect xml config sound input/output device names"
-echo "=> You can then start talkkonnect."
-echo "=> Happy t-a-l-K-K-o-n-n-e-c-t-i-n-g!"
-echo "=> Keep checking https://github.com/talkkonnect/talkkonnect for the news."
-echo "=> ... "
-
-else
-
-timestamp=$(date '+%d.%m.%Y at %H:%M:%S')
-
-echo "=> Failure report from" $timestamp
-echo "=> Something went wrong! talkkonnect didn't build. You need to investigate."
-echo "=> Check old or current issues at: https://github.com/talkkonnect/talkkonnect/issues"
-echo "=> Or report a new issue."
-echo "=> ... "
-
-fi
-
-exit 0
-
-) 2>&1 | tee -a /var/log/tk-install.log
-
+set +e # main keeps its own, its status is needed after tee
+( set -e; main "$@" ) 2>&1 | tee "$LOG"
+exit "${PIPESTATUS[0]}"

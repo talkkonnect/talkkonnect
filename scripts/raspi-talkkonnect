@@ -1249,8 +1249,8 @@ if [ "$cputype" = "armv7l" ] || [ "$cputype" = "aarch64" ] ; then
         if [ "$bitsize" = "32" ]; then
                 echo "getting "$bitsize" version of golang for cpu type"$cputype
 		cd /usr/local/
-                wget https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-arm6l.tar.gz
-		tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-arm6l.tar.gz
+                wget https://go.dev/dl/$GOLANG_LATEST_STABLE_VERSION.linux-armv6l.tar.gz
+		tar -zxvf /usr/local/$GOLANG_LATEST_STABLE_VERSION.linux-armv6l.tar.gz
         fi
         if [ "$bitsize" = "64" ]; then
 		cd /usr/local/

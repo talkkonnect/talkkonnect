@@ -32,7 +32,7 @@ package talkkonnect
 
 const (
 	talkkonnectVersion  string = "4.21.01"
-	talkkonnectReleased string = "19 OCT 2026"
+	talkkonnectReleased string = "29 DEC  2026"
 )
 
 /* Release Notes

@@ -30,14 +30,17 @@ type irStation struct {
 }
 
 type streamingFFmpeg struct {
-	mu              sync.Mutex
-	cmd             *exec.Cmd
-	ytdlpCmd        *exec.Cmd
-	pipeW           io.WriteCloser
-	in              io.WriteCloser
-	isPlaying       bool
-	lastStopPlanned bool
+	mu        sync.Mutex
+	cmd       *exec.Cmd
+	ytdlpCmd  *exec.Cmd
+	pipeW     io.WriteCloser
+	in        io.WriteCloser
+	isPlaying bool
 }
+
+// irQuitTimeout is how long ffmpeg gets to act on "q" before it is killed. It does not
+// read its keyboard input while it is stuck connecting to a station.
+var irQuitTimeout = 2 * time.Second
 
 func (f *streamingFFmpeg) playing() bool {
 	f.mu.Lock()
@@ -45,12 +48,22 @@ func (f *streamingFFmpeg) playing() bool {
 	return f.isPlaying
 }
 
-func (f *streamingFFmpeg) takeWasPlannedStop() bool {
+// finished records that the ffmpeg process proc has exited and reports whether that was
+// planned. close and forceKill drop f.cmd first, so a process that is no longer the
+// current one was stopped on purpose, and the state may already belong to the player
+// that replaced it: leave that alone.
+func (f *streamingFFmpeg) finished(proc *exec.Cmd) (wasPlanned bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	v := f.lastStopPlanned
-	f.lastStopPlanned = false
-	return v
+	if f.cmd != proc {
+		return true
+	}
+	f.isPlaying = false
+	f.cmd = nil
+	f.ytdlpCmd = nil
+	f.pipeW = nil
+	f.in = nil
+	return false
 }
 
 func (f *streamingFFmpeg) close() {
@@ -59,7 +72,6 @@ func (f *streamingFFmpeg) close() {
 	if !f.isPlaying && f.cmd == nil && f.ytdlpCmd == nil {
 		return
 	}
-	f.lastStopPlanned = true
 	f.isPlaying = false
 
 	if f.ytdlpCmd != nil && f.ytdlpCmd.Process != nil {
@@ -74,6 +86,8 @@ func (f *streamingFFmpeg) close() {
 			_, _ = f.in.Write([]byte("q"))
 			_ = f.in.Close()
 			f.in = nil
+			proc := f.cmd.Process
+			time.AfterFunc(irQuitTimeout, func() { _ = proc.Kill() }) // no-op once it has exited
 		} else {
 			_ = f.cmd.Process.Kill()
 		}
@@ -89,7 +103,6 @@ func (f *streamingFFmpeg) close() {
 func (f *streamingFFmpeg) forceKill() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.lastStopPlanned = true
 	if f.ytdlpCmd != nil && f.ytdlpCmd.Process != nil {
 		_ = f.ytdlpCmd.Process.Kill()
 	}
@@ -123,7 +136,6 @@ func (f *streamingFFmpeg) startDirectHTTP(streamURL string, gain float64, alsaDe
 		f.close()
 		f.mu.Lock()
 	}
-	f.lastStopPlanned = false
 	volStr := fmt.Sprintf("%.6f", gain)
 	args := []string{
 		"-hide_banner", "-loglevel", "error",
@@ -152,12 +164,7 @@ func (f *streamingFFmpeg) startDirectHTTP(streamURL string, gain float64, alsaDe
 
 	go func() {
 		err := proc.Wait()
-		wasPlanned := f.takeWasPlannedStop()
-		f.mu.Lock()
-		f.isPlaying = false
-		f.cmd = nil
-		f.in = nil
-		f.mu.Unlock()
+		wasPlanned := f.finished(proc)
 		if err != nil && !wasPlanned {
 			log.Printf("warn: internet radio ffmpeg exited: %v\n", err)
 		}
@@ -176,7 +183,6 @@ func (f *streamingFFmpeg) startYoutubePipe(pageURL string, gain float64, alsaDev
 		f.close()
 		f.mu.Lock()
 	}
-	f.lastStopPlanned = false
 	volStr := fmt.Sprintf("%.6f", gain)
 
 	pr, pw := io.Pipe()
@@ -230,13 +236,7 @@ func (f *streamingFFmpeg) startYoutubePipe(pageURL string, gain float64, alsaDev
 		_ = ytProc.Wait()
 		_ = pipeWriter.Close()
 		err := ffProc.Wait()
-		wasPlanned := f.takeWasPlannedStop()
-		f.mu.Lock()
-		f.isPlaying = false
-		f.cmd = nil
-		f.ytdlpCmd = nil
-		f.pipeW = nil
-		f.mu.Unlock()
+		wasPlanned := f.finished(ffProc)
 		if err != nil && !wasPlanned {
 			log.Printf("warn: internet radio ffmpeg (youtube pipe) exited: %v\n", err)
 		}
@@ -504,7 +504,8 @@ func (ir *internetRadioMgr) scheduleReconnectLocked() {
 		if !ir.intentOn || ir.manualPaused || !Config.Global.StreamingRadio.Enabled {
 			return
 		}
-		if ir.interrupted {
+		// The user may have restarted playback while this retry was pending.
+		if ir.interrupted || ir.ff.playing() {
 			return
 		}
 		log.Println("info: internet radio reconnecting after stream error…")

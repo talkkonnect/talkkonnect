@@ -424,6 +424,10 @@ func (b *Talkkonnect) httpAPI(w http.ResponseWriter, r *http.Request) {
 
 func (b *Talkkonnect) Call(m map[string]interface{}, name string, params ...interface{}) (result []reflect.Value, err error) {
 	f := reflect.ValueOf(m[name])
+	if f.Kind() != reflect.Func {
+		err = fmt.Errorf("command %q has no handler", name)
+		return
+	}
 	if len(params) != f.Type().NumIn() {
 		err = errors.New("the number of params is not adapted")
 		return

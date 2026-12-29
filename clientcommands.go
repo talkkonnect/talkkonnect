@@ -160,7 +160,7 @@ func (b *Talkkonnect) TransmitStart() {
 
 	b.IsTransmitting = true
 
-	if pstream.State() == gumbleffmpeg.StatePlaying {
+	if pstream != nil && pstream.State() == gumbleffmpeg.StatePlaying {
 		pstream.Stop()
 	}
 
@@ -500,6 +500,12 @@ func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) {
 	// live, which is the opposite of what voicetargetset 0 asks for.
 	if targetID == 0 {
 		b.clearVoiceTarget("Voice Target Cleared, Broadcasting To Channel")
+		return
+	}
+
+	if !IsConnected || b.Client == nil {
+		log.Println("warn: Not Connected, Cannot Set Voice Target")
+		sshRemoteReplyF("Not connected to Mumble; cannot set a voice target.\n")
 		return
 	}
 

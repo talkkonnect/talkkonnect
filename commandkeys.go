@@ -463,8 +463,8 @@ func (b *Talkkonnect) cmdListOnlineUsers() {
 
 	TTSEvent("listonlineusers")
 
-	log.Printf("info: Channel %#v Has %d Online User(s)", b.Client.Self.Channel.Name, len(b.Client.Self.Channel.Users))
 	if IsConnected {
+		log.Printf("info: Channel %#v Has %d Online User(s)", b.Client.Self.Channel.Name, len(b.Client.Self.Channel.Users))
 		sshRemoteReplyF("Channel %q has %d online user(s)\n", b.Client.Self.Channel.Name, len(b.Client.Self.Channel.Users))
 	}
 	b.ListUsers()

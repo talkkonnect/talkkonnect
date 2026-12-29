@@ -24,63 +24,33 @@
 ## The source code is hosted at github.com/talkkonnect
 
 
-## Installation BASH Script for talkkonnect version 2 on fresh install of raspbian bullseye for orangepi boards
+## Installation BASH Script for talkkonnect on a fresh install of Debian or Armbian for Orange Pi boards
 ## Please RUN this Script as root user
+##
+## This is an older name of tk-build-v1.sh, which does all the work, on 32 and 64 bit boards.
+##
+## Usage: bash tkbuild-orangepi-32bit.sh [options for go build]
 
-## If this script is run after a fresh install of raspbian you man want to update the 2 lines below
+set -euo pipefail
 
-apt-get update
-apt-get -y dist-upgrade
+INSTALLER_URL=https://raw.githubusercontent.com/talkkonnect/talkkonnect/main/scripts/tk-build-v1.sh
 
-## Add talkkonnect user to the system
-adduser --disabled-password --disabled-login --gecos "" talkkonnect
-usermod -a -G cdrom,audio,video,plugdev,users,dialout,dip,input,gpio talkkonnect
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+if [ -f "$SCRIPT_DIR/tk-build-v1.sh" ]; then
+   exec bash "$SCRIPT_DIR/tk-build-v1.sh" "$@"
+fi
 
-## Install the dependencies required for talkkonnect
-apt-get -y install libopenal-dev libopus-dev libasound2-dev git ffmpeg mplayer screen pkg-config
-SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-"${SCRIPT_DIR}/deps/opus.sh"
-
-## Create the necessary directory structure under /home/talkkonnect/
-cd /home/talkkonnect/
-mkdir -p /home/talkkonnect/gocode
-mkdir -p /home/talkkonnect/bin
-
-## Create the log file
-touch /var/log/talkkonnect.log
-
-cd /usr/local
-wget https://go.dev/dl/go1.20.2.linux-armv6l.tar.gz
-tar -zxvf go1.20.2.linux-armv6l.tar.gz
-
-echo export PATH=$PATH:/usr/local/go/bin >>  /etc/bash.bashrc
-echo export GOPATH=/home/talkkonnect/gocode >> /etc/bash.bashrc
-echo export GOBIN=/home/talkkonnect/bin >>  /etc/bash.bashrc
-echo export GO111MODULE="auto" >>  /etc/bash.bashrc
-echo "alias tk='cd /home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/'" >>  /etc/bash.bashrc
-
-
-## Set up GOENVIRONMENT
-export PATH=$PATH:/usr/local/go/bin
-export GOPATH=/home/talkkonnect/gocode
-export GOBIN=/home/talkkonnect/bin
-export GO111MODULE="auto"
-
-## Get the latest source code of talkkonnect from githu.com
-go get -v github.com/talkkonnect/talkkonnect
-
-## Build talkkonnect as binary
-cd $GOPATH/src/github.com/talkkonnect/talkkonnect
-mv $GOPATH/src/github.com/talkkonnect/talkkonnect $GOPATH/src/github.com/talkkonnect/talkkonnect
-/usr/local/go/bin/go build -o /home/talkkonnect/bin/talkkonnect cmd/talkkonnect/main.go
-
-## Notify User
-echo "=> Finished building TalKKonnect for orange pi"
-echo "=> talkkonnect binary is in /home/talkkonect/bin"
-echo "=> Now enter Mumble server connectivity details"
-echo "talkkonnect.xml from $GOPATH/src/github.com/talkkonnect/talkkonnect"
-echo "and configure talkkonnect features. Happy talkkonnecting!!"
-
-exit
-
-
+# This script was downloaded on its own. A fresh system may have only one of curl and wget.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+echo "=> Downloading $INSTALLER_URL"
+if command -v curl >/dev/null; then
+   download=(curl -fsSL --retry 3 -o "$work/tk-build-v1.sh" "$INSTALLER_URL")
+else
+   download=(wget -nv -O "$work/tk-build-v1.sh" "$INSTALLER_URL")
+fi
+if ! "${download[@]}"; then
+   echo "=> ERROR: could not download it. Nothing was installed." >&2
+   exit 1
+fi
+bash "$work/tk-build-v1.sh" "$@"

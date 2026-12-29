@@ -1073,7 +1073,7 @@ to `event/cameraman1` makes that unit's microphone louder.
 | `attention on` / `off` / `blink` | Drive the `attention` output pin — for example to get a user's attention |
 | `voicetargetset <0-30>` | Select a voice target slot |
 | `announcement <profileid>` | Play a `<multimedia>` profile |
-| `relay <1\|2> on\|off\|pulse` | Intended to pulse a relay, e.g. to open an access-control door. **Currently broken** — see [Known quirks](#known-quirks-and-traps) |
+| `relay <0\|1\|2> on\|off\|pulse` | Switch the `relay0` / `relay1` / `relay2` output pin, e.g. `relay 1 pulse` to open an access-control door |
 | any other action, no arguments | Runs the command |
 
 **MQTT actions are a different, smaller set than the HTTP ones** — note `muteunmute` in place of
@@ -1089,6 +1089,7 @@ to `event/cameraman1` makes that unit's microphone louder.
 `radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`, `attention`, `relay`.
 
 `attention` and `relay` need the matching output pin defined under [`<pins>`](#pins).
+Relays are switched off when the Mumble connection is lost and when talkkonnect starts or stops.
 
 #### The PrintVariables Section
 
@@ -1350,7 +1351,7 @@ The heart of a hardware build: one `<pin>` per physical connection.
 channel), `transmit` (lit while transmitting), `online` (lit while connected), `attention` (driven by
 the MQTT `attention` command), `voicetarget` (lit while a voice target is active), `heartbeat` (blinks
 per [`<heartbeat>`](#the-heartbeat-section-output)), `backlight` (LCD backlight — use `device="lcd"`),
-`relay0`, `analogrelay1`, `analogrelay2`.
+`relay0`, `relay1`, `relay2` (driven by the MQTT `relay` command), `analogrelay1`, `analogrelay2`.
 
 **Input names:** `txptt` (momentary PTT), `txtoggle` (latching transmit), `channelup`, `channeldown`,
 `volup`, `voldown`, `panic`, `streamtoggle`, `comment` (use `device="toggleswitch"`), `rotarya`,
@@ -2028,11 +2029,8 @@ These are real behaviours of the current code. Knowing them saves hours.
 13. **`<hardware><radio>` and `<global><Radio>` are different features.** The first is the SA818 RF
     module; the second is internet streaming radio with capitalised tag names.
 
-14. **The MQTT `relay` command does not work as written.** It accepts a relay number of `1` or `2` and
-    drives a pin named `relay1` / `relay2` — but the pin validator only allows `relay0`, so such a pin
-    is disabled at startup. Separately, the handler reads the fourth word of a three-word payload, so
-    the argument lookup is out of range. Use `<analogrelays>` or a GPIO output driven by another action
-    instead.
+14. **A `relay <n> pulse` holds up the other outputs.** LEDs and relays are switched one after the
+    other, so they wait until the whole `<pulse>` sequence is over.
 
 15. **The menu banner has two wrong labels.** `<1>` does nothing (use `?`), and `<x>` is *previous*
     server, not next.

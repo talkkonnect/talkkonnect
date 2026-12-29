@@ -708,7 +708,7 @@ arguments:
 | --- | --- |
 | `muteunmute mute` / `muteunmute unmute` / `muteunmute toggle` | Speaker mute control |
 | `attention on` / `attention off` / `attention blink` | Drive the `attention` output pin |
-| `relay <1\|2> on\|off\|pulse` | Intended to drive the `relay1` / `relay2` output pin. **Currently broken** — see [§11](#11-known-quirks-and-traps) |
+| `relay <0\|1\|2> on\|off\|pulse` | Drive the `relay0` / `relay1` / `relay2` output pin. `pulse` switches it on for the time in [`<pulse>`](#pulse), then off |
 | `voicetargetset <0-30>` | Select a voice target slot |
 | `announcement <profileid>` | Play a `<multimedia>` profile |
 | any other action, no arguments | Runs the command |
@@ -952,7 +952,7 @@ The heart of a hardware build. One `<pin>` per physical connection.
 | `pinno` | **1–27** or **513–539** | Anything else disables the pin. BCM numbering. `<gpiooffset>` is added if set. |
 | `type` | `gpio`, `mcp23017` | `gpio` = SoC pin. `mcp23017` routes through the expander named by `chipid`. |
 | `chipid` | 0–8 | Which `<gpioexpander><chip id>` this pin belongs to. |
-| `inverted` | bool | Outputs only: `true` drives the pin low for "on" (active-low relay boards and sinking LED wiring). |
+| `inverted` | bool | Outputs only: `true` drives the pin low for "on" (active-low relay boards and sinking LED wiring). On an `mcp23017` it is the other way round: `false` drives the pin low for "on". |
 | `enabled` | bool | Per-pin switch. Disabled pins are not validated. |
 
 **Output pin names** (`direction="output"`):
@@ -967,7 +967,7 @@ The heart of a hardware build. One `<pin>` per physical connection.
 | `voicetarget` | Lit while a voice target is active |
 | `heartbeat` | Blinks per [`<heartbeat>`](#63-heartbeat-comment-listening) |
 | `backlight` | LCD backlight — use `device="lcd"` |
-| `relay0` | Generic relay. Accepted by the validator, but no code path currently drives it — see the MQTT `relay` note in [§11](#11-known-quirks-and-traps) |
+| `relay0`, `relay1`, `relay2` | Driven by the MQTT `relay` command. Relays are switched off when the Mumble connection is lost and when talkkonnect starts or stops. |
 
 **Input pin names** (`direction="input"`):
 
@@ -1022,7 +1022,7 @@ next function, and turning the knob acts on the current one. Requires `rotarya`,
 ```
 
 Attributes (not elements). Timing for pulsed relay output: delay before the pulse, pulse
-width, and delay after.
+width, and delay after. Without this element all three are 0, too short for a relay.
 
 #### `<volumebuttonstep>`
 
@@ -1672,10 +1672,8 @@ These are real behaviours of the current code. Knowing them saves hours.
     the SA818 RF module; the second is internet streaming radio with capitalised tag
     names.
 
-14. **The MQTT `relay` command does not work as written.** It accepts a relay number of
-    `1` or `2` and drives a pin named `relay1` / `relay2` — but the pin validator only
-    allows `relay0`, so such a pin is disabled at startup.
-    Use `<analogrelays>` or a GPIO output driven by another action instead.
+14. **A `relay <n> pulse` holds up the other outputs.** LEDs and relays are switched one
+    after the other, so they wait until the whole [`<pulse>`](#pulse) sequence is over.
 
 ---
 

@@ -48,6 +48,8 @@ package talkkonnect
 import (
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -189,8 +191,7 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 		"quanshengkeys":      b.cmdQuanshengKeys,
 		"quanshengptton":     b.cmdQuanshengPTTOn,
 		"quanshengpttoff":    b.cmdQuanshengPTTOff,
-		"attention":          attention,
-		"relay":              relay}
+		"attention":          attention}
 
 	PayLoad = strings.ToLower(string(message.Payload()))
 	log.Printf("info: Received MQTT message on topic: %s Payload: %s\n", message.Topic(), PayLoad)
@@ -247,17 +248,9 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 					}
 				case "relay":
 					if len(Command) == 3 {
-						if Command[2] == "pulse" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "pulse", Command[1])
-						}
-						if Command[2] == "on" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "on", Command[1])
-						}
-						if Command[2] == "off" {
-							_, Err = b.Call(funcs, mqttcommand.Action, "off", Command[1])
-						}
+						Err = relay(Command[1], Command[2])
 					} else {
-						log.Println("error: Malformed MQTT Command")
+						Err = errors.New("want a relay number and on, off or pulse, e.g. relay 1 on")
 					}
 				case "voicetargetset":
 					if len(Command) == 2 {
@@ -317,18 +310,23 @@ func attention(command string) {
 	}
 }
 
-func relay(command string, no string) {
-	number := no
-	checkno, err := strconv.Atoi(no)
-	if err != nil || checkno == 0 || checkno > 2 {
-		return
+// relay switches the output pin named relay0, relay1 or relay2.
+func relay(number string, command string) error {
+	if number != "0" && number != "1" && number != "2" {
+		return fmt.Errorf("there is no relay %q, only 0, 1 and 2", number)
 	}
-	switch command {
-	case "pulse":
-		GPIOOutPin("relay"+number, "pulse")
-	case "on":
-		GPIOOutPin("relay"+number, "on")
-	case "off":
-		GPIOOutPin("relay"+number, "off")
+	if command != "on" && command != "off" && command != "pulse" {
+		return fmt.Errorf("a relay cannot do %q, only on, off and pulse", command)
 	}
+	if Config.Global.Hardware.TargetBoard != "rpi" {
+		return errors.New("relays need targetboard=\"rpi\"")
+	}
+	name := "relay" + number
+	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
+		if io.Enabled && io.Direction == "output" && io.Name == name {
+			GPIOOutPin(name, command)
+			return nil
+		}
+	}
+	return fmt.Errorf("no enabled output pin is named %q", name)
 }

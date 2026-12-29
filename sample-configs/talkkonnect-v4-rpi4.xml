@@ -660,8 +660,8 @@
         <zones>
           <zone enabled="true" name="Zone1" listenchannel="Root/Alerts">
             <pins>
-              <name>relay_pin_1</name>
-              <name>relay_pin_2</name>
+              <name>analogrelay1</name>
+              <name>analogrelay2</name>
             </pins>
           </zone>
         </zones>

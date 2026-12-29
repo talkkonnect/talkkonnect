@@ -13,10 +13,10 @@ import (
 // Reading gumble's maps while the server adds and removes channels and users used to
 // end the process with "concurrent map iteration and map write".
 func TestReadingMumbleStateWhileItChanges(t *testing.T) {
-	savedMap, savedRoot, savedList := AccessableChannelMap, RootChannel, ChannelsList
+	savedMap, savedList := AccessableChannelMap, ChannelsList
 	savedApp, savedConnected := appTalkkonnect, IsConnected
 	t.Cleanup(func() {
-		AccessableChannelMap, RootChannel, ChannelsList = savedMap, savedRoot, savedList
+		AccessableChannelMap, ChannelsList = savedMap, savedList
 		appTalkkonnect, IsConnected = savedApp, savedConnected
 	})
 	AccessableChannelMap = map[int]string{0: "Root"}
@@ -31,7 +31,6 @@ func TestReadingMumbleStateWhileItChanges(t *testing.T) {
 	}})
 	client, conn := dialTestMumble(t, config, nil)
 	b := &Talkkonnect{Client: client}
-	client.Do(func() { RootChannel = client.Channels[0] })
 	appTalkkonnect, IsConnected = b, true
 
 	stop, stopped := make(chan struct{}), make(chan struct{})

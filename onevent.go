@@ -48,6 +48,7 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 		//MyLedStripOnlineLEDOn()
 	}
 
+	requestAllPermissions(e.Client)
 	b.Client = e.Client // before IsConnected, which tells other goroutines they may use it
 	IsConnected = true
 	//MyLedStripOnlineLEDOn()
@@ -464,9 +465,6 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 		forgetAccessableChannel(e.Channel.ID)
 		return
 	}
-	if e.Channel.IsRoot() {
-		RootChannel = e.Channel
-	}
 	permission := e.Channel.Permission()
 	// The server answers every query and gumble reports each answer as a permission
 	// change, so querying again on an answer loops forever at network speed. A
@@ -478,6 +476,8 @@ func (b *Talkkonnect) OnChannelChange(e *gumble.ChannelChangeEvent) {
 	if permission != nil {
 		if *permission&gumble.PermissionEnter != 0 {
 			setAccessableChannel(e.Channel.ID, e.Channel.Name)
+		} else {
+			forgetAccessableChannel(e.Channel.ID)
 		}
 	}
 }

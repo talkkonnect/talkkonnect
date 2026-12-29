@@ -329,12 +329,13 @@ func (b *Talkkonnect) channelTreeSnapshot() (tree []UIChannelNode) {
 
 // channelTreeLocked must run inside Client.Do.
 func (b *Talkkonnect) channelTreeLocked() []UIChannelNode {
+	root := b.Client.Channels[0]
 	active := b.Client.Self.Channel
 	var activeID uint32
 	if active != nil {
 		activeID = active.ID
 	}
-	if active != nil && RootChannel == nil {
+	if active != nil && root == nil {
 		return []UIChannelNode{{
 			Name:       active.Name,
 			Depth:      0,
@@ -343,11 +344,11 @@ func (b *Talkkonnect) channelTreeLocked() []UIChannelNode {
 			Accessible: channelAccessibleForUI(active),
 		}}
 	}
-	if RootChannel == nil {
+	if root == nil {
 		return nil
 	}
 	var out []UIChannelNode
-	b.appendChannelTree(&out, RootChannel, 0, activeID)
+	b.appendChannelTree(&out, root, 0, activeID)
 	return out
 }
 

@@ -31,11 +31,20 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.09"
+	talkkonnectVersion  string = "4.24.10"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.10
+passwords and mumble access tokens are no longer written to the log, also not those inside the addresses of the mqtt
+broker, the provisioning server, radio stations and quansheng. Logs written by older versions still contain them
+after a lost connection to the mqtt broker talkkonnect tries again at most 30 seconds apart, it was up to 10 minutes
+connecting to a mumble server no longer needs an answer to a udp ping, which a firewall may block
+the web server closes the connections of clients that stall
+turning the rotary encoder while pressing its button no longer uses the wrong function
+the button of the rotary encoder also works when the first function in the config is disabled
 
 version 4.24.09
 /uistatus asks the mixer for volume and mute at most once a second for all dashboards together, instead of starting

@@ -110,6 +110,7 @@ func performCleanup(withShutdown bool) {
 			oledDisplay(false, 4, OLEDStartColumn, "https://github.com/")
 			oledDisplay(false, 5, OLEDStartColumn, "talkkonnect")
 			oledDisplay(false, 7, OLEDStartColumn, "www.talkkonnect.com")
+			drawOLED() // before the process ends
 		}
 		hwSyncGPIOOutAll("led/relay", "off")
 	}

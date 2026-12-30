@@ -31,6 +31,8 @@ package talkkonnect
 
 import (
 	"log"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,8 +40,38 @@ import (
 	hd44780 "github.com/talkkonnect/go-hd44780"
 )
 
-var mutex = &sync.Mutex{}
+// What is to be drawn on the OLED. That takes about 35 ms for a row, too long for the
+// goroutine that receives the voice, which calls oledDisplay for many events.
+var (
+	oledMu      sync.Mutex // guards the three below
+	oledClear   bool
+	oledWaiting = make(map[int]string)
+	oledStarted bool
 
+	oledDrawMu sync.Mutex // one goroutine at a time draws
+)
+
+// oledScreen is a variable for the tests.
+var oledScreen = func() oledPanel { return Oled }
+
+// drawOLED draws what is waiting and returns when that is done.
+func drawOLED() {
+	oledDrawMu.Lock()
+	defer oledDrawMu.Unlock()
+	oledMu.Lock()
+	clear, rows := oledClear, oledWaiting
+	oledClear, oledWaiting, oledStarted = false, make(map[int]string), false
+	oledMu.Unlock()
+	if clear {
+		oledShown.draw(oledScreen(), true, 0, "", time.Now())
+	}
+	for _, row := range slices.Sorted(maps.Keys(rows)) {
+		oledShown.draw(oledScreen(), false, row, rows[row], time.Now())
+	}
+}
+
+// oledDisplay changes a row of the OLED in the background. When a row changes again before
+// it was drawn, only its last text is.
 func oledDisplay(OledClear bool, OledRow int, OledColumn int, OledOriginalText string) {
 	if !OLEDEnabled {
 		log.Println("error: OLED Function Called in Error!")
@@ -51,7 +83,7 @@ func oledDisplay(OledClear bool, OledRow int, OledColumn int, OledOriginalText s
 		return
 	}
 
-	OledText := stripRegex(OledOriginalText)
+	OledText := screenText(OledOriginalText)
 
 	if !OledClear && len(OledText) > 0 && LCDIsDark.Load() {
 		Oled.DisplayOn()
@@ -60,9 +92,19 @@ func oledDisplay(OledClear bool, OledRow int, OledColumn int, OledOriginalText s
 	if OledClear {
 		log.Println("debug: OLED Clearing Screen")
 	}
-	mutex.Lock()
-	defer mutex.Unlock()
-	oledShown.draw(Oled, OledClear, OledRow, OledText, time.Now())
+	oledMu.Lock()
+	defer oledMu.Unlock()
+	if OledClear {
+		oledClear = true
+		clear(oledWaiting)
+	}
+	if !OledClear || OledText != "" {
+		oledWaiting[OledRow] = OledText
+	}
+	if !oledStarted {
+		oledStarted = true
+		go drawOLED()
+	}
 }
 
 // An unchanged row is not written again within this time. After it, writing the row again
@@ -88,7 +130,7 @@ type oledRow struct {
 	written time.Time
 }
 
-var oledShown oledRows // guarded by mutex
+var oledShown oledRows // guarded by oledDrawMu
 
 func (o *oledRows) draw(panel oledPanel, clear bool, row int, text string, now time.Time) {
 	if o.panel != panel {
@@ -133,7 +175,7 @@ func showLCD(rows ...string) {
 	lcdMu.Lock()
 	for i, row := range rows {
 		if row != "nil" {
-			lcdRows[i] = row
+			lcdRows[i] = screenText(row)
 		}
 	}
 	lcdMu.Unlock()

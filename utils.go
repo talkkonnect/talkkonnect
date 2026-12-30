@@ -36,6 +36,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"math"
@@ -616,10 +617,16 @@ func (b *Talkkonnect) VTMove(command string) {
 	}
 }
 
-var notForDisplay = regexp.MustCompile("[^a-zA-Z0-9-.:/_ ()]+")
+// displayText is a name or message from Mumble as people read and speak it, in one line.
+func displayText(s string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(esc(s))), " ")
+}
 
-func stripRegex(in string) string {
-	return notForDisplay.ReplaceAllString(in, "")
+var notOnScreens = regexp.MustCompile("[^ -~]+")
+
+// screenText replaces what the LCD and OLED have no characters for, such as Thai.
+func screenText(in string) string {
+	return notOnScreens.ReplaceAllString(in, "?")
 }
 
 func UniqueSliceElements[T comparable](inputSlice []T) []T {

@@ -35,13 +35,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/talkkonnect/gumble/gumble"
 )
-
-var prevParticipantCount = 1
-var participantsLED bool = false
 
 func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 	if Config().Global.Hardware.TargetBoard == "rpi" {
@@ -90,6 +86,11 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 		}
 	}
 
+	roster.update(e.Client, nil, false)
+	if len(e.Client.Self.Channel.Users) > 1 {
+		GPIOOutPin("participants", "on")
+	}
+
 	if b.ChannelName != "" {
 		b.ChangeChannel(b.ChannelName)
 	}
@@ -122,6 +123,10 @@ func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {
 	//8 DisconnectUser
 	if e.Type.Has(4) {
 		reason = "[user]"
+	}
+
+	if e.String != "" {
+		reason += " " + e.String
 	}
 
 	IsConnected.Store(false)
@@ -200,19 +205,13 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 		}
 	}
 
-	var tmessage string
-	if len(cleanstring(e.Message)) > 105 {
-		log.Println("warn: Message Too Long to Be Displayed on Screen")
-		tmessage = strings.TrimSpace(cleanstring(e.Message)[:105])
-	} else {
-		tmessage = strings.TrimSpace(cleanstring(e.Message))
-	}
+	tmessage := screenText(displayText(e.Message))
 
 	var sender string
 	var uiSender string
 
 	if e.Sender != nil {
-		sender = strings.TrimSpace(cleanstring(e.Sender.Name))
+		sender = displayText(e.Sender.Name)
 		uiSender = uiMessageSender(e.Sender.Name)
 		log.Println("info: Sender Name is ", sender)
 	}
@@ -242,242 +241,49 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 2, OLEDStartColumn, "Msg From "+sender)
-			if len(tmessage) <= 21 {
-				oledDisplay(false, 3, OLEDStartColumn, tmessage)
-				oledDisplay(false, 4, OLEDStartColumn, "")
-				oledDisplay(false, 5, OLEDStartColumn, "")
-				oledDisplay(false, 6, OLEDStartColumn, "")
-				oledDisplay(false, 7, OLEDStartColumn, "")
-				return
+			rows, complete := splitRows(tmessage, int(OLEDDisplayColumns), oledMessageRows)
+			if !complete {
+				log.Println("warn: Message Too Long to Be Displayed on Screen")
 			}
-			if len(tmessage) <= 42 {
-				oledDisplay(false, 3, OLEDStartColumn, tmessage[0:21])
-				oledDisplay(false, 4, OLEDStartColumn, tmessage[21:])
-				oledDisplay(false, 5, OLEDStartColumn, "")
-				oledDisplay(false, 6, OLEDStartColumn, "")
-				oledDisplay(false, 7, OLEDStartColumn, "")
-				return
-			}
-			if len(tmessage) <= 63 {
-				oledDisplay(false, 3, OLEDStartColumn, tmessage[0:21])
-				oledDisplay(false, 4, OLEDStartColumn, tmessage[21:42])
-				oledDisplay(false, 5, OLEDStartColumn, tmessage[42:])
-				oledDisplay(false, 6, OLEDStartColumn, "")
-				oledDisplay(false, 7, OLEDStartColumn, "")
-				return
-			}
-			if len(tmessage) <= 84 {
-				oledDisplay(false, 3, OLEDStartColumn, tmessage[0:21])
-				oledDisplay(false, 4, OLEDStartColumn, tmessage[21:42])
-				oledDisplay(false, 5, OLEDStartColumn, tmessage[42:63])
-				oledDisplay(false, 6, OLEDStartColumn, tmessage[63:])
-				oledDisplay(false, 7, OLEDStartColumn, "")
-				return
-			}
-			if len(tmessage) <= 105 {
-				oledDisplay(false, 3, OLEDStartColumn, tmessage[0:20])
-				oledDisplay(false, 4, OLEDStartColumn, tmessage[21:44])
-				oledDisplay(false, 5, OLEDStartColumn, tmessage[42:63])
-				oledDisplay(false, 6, OLEDStartColumn, tmessage[63:84])
-				oledDisplay(false, 7, OLEDStartColumn, tmessage[84:])
-				return
+			for i, row := range rows {
+				oledDisplay(false, 3+i, OLEDStartColumn, row)
 			}
 		}
 	}
+}
 
+// oledMessageRows is the number of rows below "Msg From".
+const oledMessageRows = 5
+
+// splitRows fills the rows with text, and tells if all of it fits. The text is ASCII.
+func splitRows(text string, columns, rows int) (split []string, complete bool) {
+	for i := 0; i < rows; i++ {
+		n := min(columns, len(text))
+		split = append(split, text[:n])
+		text = text[n:]
+	}
+	return split, text == ""
 }
 
 func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 	b.BackLightTimer()
 	b.voiceTargetUserChanged(e)
-
-	var info string = ""
-	var shortInfo string = ""
+	logRemoval(e)
 
 	// Do not cancel per-user audio goroutines on UserChangeDisconnected. Gumble has closed the
 	// user's audio channel by now, which ends them once the last words have been heard.
 
-	//1 UserChangeConnected
-	if e.Type.Has(1) {
-		info = info + "[connected]"
-		shortInfo = "Conn " + time.Now().Format("15:04:05")
-	}
-
-	//2 UserChangeDisconnected
-	if e.Type.Has(2) {
-		info = info + "[disconnected]"
-		shortInfo = "Disconn " + time.Now().Format("15:04:05")
-	}
-
-	//4 UserChangeKicked
-	if e.Type.Has(4) {
-		info = info + "[kicked]"
-		shortInfo = "Kick " + time.Now().Format("15:04:05")
-	}
-
-	//8 UserChangeBanned
-	if e.Type.Has(8) {
-		info = info + "[banned]"
-		shortInfo = "Ban " + time.Now().Format("15:04:05")
-	}
-
-	//16 UserChangeRegistered
-	if e.Type.Has(16) {
-		info = info + "[registered]"
-	}
-
-	//32 UserChangeUnregistered
-	if e.Type.Has(32) {
-		info = info + "[unregistered]"
-	}
-
-	//64 UserChangeName
-	if e.Type.Has(64) {
-		info = info + "[changed name]"
-	}
-
-	//128 UserChangeChannel
-	if e.Type.Has(128) {
-		if OLEDEnabled {
-			oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(len(b.Client.Load().Self.Channel.Users))+")"+b.Client.Load().Self.Channel.Name)
-		}
-		info = info + "[changed channel]"
-		if !e.Type.Has(1) {
-			shortInfo = "Chg Chan " + time.Now().Format("15:04:05")
-		}
-	}
-
-	//256 UserChangeComment
-	if e.Type.Has(256) {
-		info = info + "[changed comment]"
-	}
-
-	//512 UserChangeAudio
-	if e.Type.Has(512) {
-		info = info + "[changed audio]"
-	}
-
-	//1024 UserChangeTexture
-	if e.Type.Has(1024) {
-		info = info + "[changed texture]"
-	}
-
-	//2048 UserChangePrioritySpeaker
-	if e.Type.Has(2048) {
-		info = info + "[changed priority speaker]"
-	}
-
-	//4096 UserChangeRecording
-	if e.Type.Has(4096) {
-		info = info + "[change recording]"
-	}
-
-	//8192 UserChangeStats
-	if e.Type.Has(8192) {
-		info = info + "[change stats]"
-	}
-
-	if e.Type.Has(1) || e.Type.Has(2) || e.Type.Has(128) {
-		prevSnap := prevParticipantCount
-		currSnap := len(b.Client.Load().Self.Channel.Users)
-		if currSnap > 1 && currSnap != prevSnap {
-			GPIOOutPin("participants", "on")
-			participantsLED = true
-			b.BackLightTimer()
-		}
-		if currSnap == 1 && participantsLED {
-			GPIOOutPin("participants", "off")
-			participantsLED = false
-			b.BackLightTimer()
-		}
-		if currSnap != prevSnap {
-			b.BackLightTimer()
-			if Config().Global.Hardware.TargetBoard == "rpi" {
-				if LCDEnabled {
-					showLCD("Online/RX", "("+strconv.Itoa(currSnap)+")"+b.Client.Load().Self.Channel.Name, "nil", "nil")
-				}
-				if OLEDEnabled {
-					oledDisplay(false, 0, OLEDStartColumn, "Online/RX") //b.Name
-					oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(currSnap)+")"+b.Client.Load().Self.Channel.Name)
-					oledDisplay(false, 6, OLEDStartColumn, "Please Visit")
-					oledDisplay(false, 7, OLEDStartColumn, "www.talkkonnect.com")
-				}
-			}
-
-			// gumble runs OnUserChange on the TCP read goroutine; voice may arrive as UDPTunnel
-			// on the same loop. Blocking localMediaPlayer / Speak here stops all RX until they return.
-			prevParticipantCount = currSnap
-			userName := ""
-			if e.User != nil {
-				userName = cleanstring(e.User.Name)
-			}
-			hasDisconnect := e.Type.Has(2)
-			hasChannel := e.Type.Has(128)
-			ttsVol := Config().Global.Software.TTS.Volumelevel
-			ttsLang := Config().Global.Software.TTSMessages.TTSLanguage
-			go func(name string, hasDisconnect, hasChannel bool, prevCount, currCount int, vol int, lang string) {
-				var toSpeakEvent string
-				var eventSound EventSoundStruct
-				if hasDisconnect {
-					eventSound = findEventSound("leftchannel")
-					if eventSound.Enabled {
-						if v, err := strconv.Atoi(eventSound.Volume); err == nil {
-							localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
-						}
-					}
-					toSpeakEvent = name + " Has Disconnected "
-				}
-				if hasChannel {
-					if currCount < prevCount {
-						eventSound = findEventSound("leftchannel")
-						if eventSound.Enabled {
-							if v, err := strconv.Atoi(eventSound.Volume); err == nil {
-								localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
-							}
-						}
-						toSpeakEvent = name + " Has Left Channel "
-					} else {
-						eventSound = findEventSound("joinedchannel")
-						if eventSound.Enabled {
-							if v, err := strconv.Atoi(eventSound.Volume); err == nil {
-								localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
-							}
-						}
-						toSpeakEvent = name + " Has Joined Channel "
-					}
-				}
-				for _, tts := range Config().Global.Software.TTS.Sound {
-					if tts.Action == "leftjoinedchannel" {
-						if tts.Enabled {
-							if v, err := strconv.Atoi(eventSound.Volume); err == nil {
-								localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
-							}
-						}
-					}
-					if tts.Action == "participants" {
-						if tts.Enabled {
-							b.Speak(toSpeakEvent, "local", vol, 0, 1, lang)
-						}
-					}
-				}
-			}(userName, hasDisconnect, hasChannel, prevSnap, currSnap, ttsVol, ttsLang)
-		}
-
-		if e.User != nil && b.Client.Load().Self.Channel.Name == e.User.Channel.Name {
-			b.BackLightTimer()
-			if e.User.Name != b.Client.Load().Self.Name {
-				log.Printf("info: This Channel %v User %v, type bin=%v, type char info=%v\n", e.User.Channel.Name, e.User.Name, e.Type, info)
-				go joinedLeftScreen(e.User.Name, shortInfo)
-				return
-			}
-		}
-	}
+	b.channelUserChanged(e)
 }
 
 func (b *Talkkonnect) OnPermissionDenied(e *gumble.PermissionDeniedEvent) {
 
 	switch e.Type {
 	case gumble.PermissionDeniedPermission:
+		if e.Channel == nil { // the server does not have to name it
+			log.Println("warn: Permission Denied ", e.String)
+			return
+		}
 		log.Printf("warn: Permission Denied For Channel ID %v Channel Name %v\n", e.Channel.ID, e.Channel.Name)
 	case gumble.PermissionDeniedSuperUser:
 		log.Println("cannot modify SuperUser")

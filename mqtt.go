@@ -72,10 +72,10 @@ func (b *Talkkonnect) mqttsubscribe() {
 	}
 
 	log.Printf("info: MQTT Subscription Information")
-	log.Printf("info: MQTT Broker      : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
+	log.Printf("info: MQTT Broker      : %s\n", hideURLPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
 	log.Printf("debug: MQTT clientid    : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId)
 	log.Printf("debug: MQTT user        : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTUser)
-	log.Printf("debug: MQTT password    : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword)
+	log.Printf("debug: MQTT password    : %s\n", maskPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword))
 	log.Printf("info: Subscribed topic : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic)
 
 	tlsConfig := &tls.Config{InsecureSkipVerify: true, ClientAuth: tls.NoClientCert}
@@ -84,7 +84,8 @@ func (b *Talkkonnect) mqttsubscribe() {
 		connOpts := MQTT.NewClientOptions().
 			AddBroker(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker).
 			SetClientID(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId).
-			SetCleanSession(true)
+			SetCleanSession(true).
+			SetMaxReconnectInterval(maxBackoff) // after a connection was lost, it is 10 minutes otherwise
 		if Config().Global.Software.RemoteControl.MQTT.Settings.MQTTUser != "" {
 			connOpts.SetUsername(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTUser)
 			if Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword != "" {
@@ -107,7 +108,7 @@ func (b *Talkkonnect) mqttsubscribe() {
 		if token.Error() != nil {
 			return token.Error()
 		}
-		log.Printf("info: Connected to     : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
+		log.Printf("info: Connected to     : %s\n", hideURLPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
 		return nil
 	}, nil) // talkkonnect works without the broker, so never give up on it
 }

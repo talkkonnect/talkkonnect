@@ -125,6 +125,10 @@ func TestMQTTBrokerComesLater(t *testing.T) {
 	if !client.IsConnected() || atomic.LoadInt32(&shutdownExitCode) != 0 {
 		t.Error("not connected, or talkkonnect was told to stop")
 	}
+	options := client.OptionsReader()
+	if wait := options.MaxReconnectInterval(); wait > maxBackoff {
+		t.Errorf("waits up to %v after a lost connection", wait)
+	}
 	client.Disconnect(0)
 }
 

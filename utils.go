@@ -48,6 +48,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -499,14 +500,27 @@ func findMQTTButton(findMQTTButton string) mqttPubButtonStruct {
 	return mqttPubButtonStruct{"", "", false}
 }
 
-func txScreen() {
+// messageOnLCD is true while a text message is on the first two rows of the LCD.
+var messageOnLCD atomic.Bool
+
+// clearLCDMessage puts what the message has overwritten back.
+func (b *Talkkonnect) clearLCDMessage(status string) {
+	if messageOnLCD.Swap(false) {
+		now := b.currentChannel()
+		showLCD(status, "("+strconv.Itoa(now.users)+")"+now.name, "nil", "nil")
+	}
+}
+
+func (b *Talkkonnect) txScreen() {
 	if LCDEnabled {
+		b.clearLCDMessage("Online/TX")
 		showLCD("Online/TX", "nil", "nil", "TX at "+time.Now().Format("15:04:05"))
 	}
 	if OLEDEnabled {
 		Oled.DisplayOn()
 		LCDIsDark.Store(false)
 		oledDisplay(false, 0, OLEDStartColumn, "Online/TX")
+		oledDisplay(false, 2, OLEDStartColumn, "") // "Msg From"
 		oledDisplay(false, 3, OLEDStartColumn, "TX at "+time.Now().Format("15:04:05"))
 		oledDisplay(false, 4, OLEDStartColumn, "")
 		oledDisplay(false, 5, OLEDStartColumn, "")
@@ -515,15 +529,17 @@ func txScreen() {
 	}
 }
 
-func rxScreen(LastSpeaker string) {
+func (b *Talkkonnect) rxScreen(LastSpeaker string) {
 	if LCDEnabled && Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("backlight", "on")
+		b.clearLCDMessage("Online/RX")
 		showLCD() // lights it if it is dark
 		resetBackLightTime()
 	}
 	if OLEDEnabled && Config().Global.Hardware.TargetBoard == "rpi" {
 		Oled.DisplayOn()
 		oledDisplay(false, 0, OLEDStartColumn, "Online/RX")
+		oledDisplay(false, 2, OLEDStartColumn, "") // "Msg From"
 		oledDisplay(false, 3, OLEDStartColumn, LastSpeaker+" "+time.Now().Format("15:04:05"))
 		oledDisplay(false, 4, OLEDStartColumn, "")
 		oledDisplay(false, 5, OLEDStartColumn, "")

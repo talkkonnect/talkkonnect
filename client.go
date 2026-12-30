@@ -518,7 +518,7 @@ func (b *Talkkonnect) ClientStart() {
 					TXLockOut.Store(true)
 					GPIOOutPin("voiceactivity", "on")
 					//					MyLedStripVoiceActivityLEDOn()
-					go rxScreen(v.WhoTalking)
+					go b.rxScreen(v.WhoTalking)
 					QuanshengOnMumbleTalking()
 				}
 				AnalogRelayZonesOnTalking(v)

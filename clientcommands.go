@@ -219,7 +219,7 @@ func (b *Talkkonnect) startTransmitting() {
 	if Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("transmit", "on")
 		//go MyLedStripTransmitLEDOn()
-		go txScreen()
+		go b.txScreen()
 	}
 
 	b.IsTransmitting.Store(true)

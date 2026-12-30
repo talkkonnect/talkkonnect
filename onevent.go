@@ -238,6 +238,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("Msg From "+sender, tmessage, "nil", "nil")
+			messageOnLCD.Store(true)
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 2, OLEDStartColumn, "Msg From "+sender)

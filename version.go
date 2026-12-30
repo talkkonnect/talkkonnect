@@ -31,11 +31,20 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.03"
+	talkkonnectVersion  string = "4.24.04"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.04
+fixed the race conditions on the state that several parts of talkkonnect use at the same time: connected,
+transmitting, streaming, receiving, the last speaker, the channel list, the voice target and mqtt
+fixed a possible crash when the connection was lost while transmitting
+fixed LCD updates that came at the same moment overwriting each other
+a GPS position is only used when it has been read completely
+several users who start to speak at once can no longer restart a stream they have just cancelled
+next and previous server leave the account in use as it is until talkkonnect restarts
 
 version 4.24.03
 fixed a memory leak for every user who spoke and then left, which could end in no received audio on a busy server

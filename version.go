@@ -31,11 +31,19 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.04"
+	talkkonnectVersion  string = "4.24.05"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.05
+fixed the race condition of the live config reload. The settings were overwritten while the rest of talkkonnect
+was reading them, now the new ones are checked first and put in use in one step. The same goes for the other
+changes while talkkonnect is running: cfg set, vox, multicast, voice targets and gpio pins
+two reloads at the same time now wait for each other
+fixed a crash when a reload removed the multimedia profile of an announcement that was waiting to be played
+fixed the GPIO of the beacon staying on when it was switched off by a reload while the beacon was playing
 
 version 4.24.04
 fixed the race conditions on the state that several parts of talkkonnect use at the same time: connected,

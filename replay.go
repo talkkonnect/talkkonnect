@@ -465,8 +465,7 @@ func watchReplayButton(used *bool, pin uint, name string, pressed func()) {
 				time.Sleep(time.Second)
 				continue
 			}
-			current, err := button.Read()
-			time.Sleep(150 * time.Millisecond)
+			current, err := button.Next()
 			if err != nil || current == state {
 				continue
 			}

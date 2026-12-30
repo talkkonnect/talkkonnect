@@ -1063,7 +1063,7 @@ The heart of a hardware build. One `<pin>` per physical connection.
 >
 > `radiomodule` is not a valid `device` value.
 
-Only `type="gpio"` inputs are polled as buttons; MCP23017 pins are configured as inputs
+Only `type="gpio"` inputs are read as buttons; MCP23017 pins are configured as inputs
 but the button-press paths run on SoC pins.
 
 #### `<rotaryencoder>`

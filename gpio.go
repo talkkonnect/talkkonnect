@@ -81,22 +81,6 @@ var (
 	hwStarted bool
 )
 
-// tkInputLine wraps a GPIO character device line; Read matches prior sysfs semantics (0/1).
-type tkInputLine struct {
-	*gpiocdev.Line
-}
-
-func (t *tkInputLine) Read() (uint, error) {
-	if t == nil || t.Line == nil {
-		return 0, errors.New("gpio: nil input line")
-	}
-	v, err := t.Value()
-	if err != nil {
-		return 0, err
-	}
-	return uint(v), nil
-}
-
 var (
 	gpiMainChip   string
 	gpiChipLogged bool
@@ -127,29 +111,6 @@ func detectGPIOChip() string {
 		return name
 	}
 	return ""
-}
-
-func newPullupInput(offset uint, consumer string) *tkInputLine {
-	if gpiMainChip == "" {
-		return nil
-	}
-	l, err := gpiocdev.RequestLine(
-		gpiMainChip,
-		int(offset),
-		gpiocdev.AsInput,
-		gpiocdev.WithPullUp,
-		gpiocdev.WithConsumer(consumer),
-	)
-	if err != nil {
-		l2, err2 := gpiocdev.RequestLine(gpiMainChip, int(offset), gpiocdev.AsInput, gpiocdev.WithConsumer(consumer))
-		if err2 != nil {
-			log.Printf("error: GPIO %s line offset %d: %v", consumer, offset, err)
-			return nil
-		}
-		log.Printf("warn: GPIO %s offset %d pull-up not applied (%v); continuing without bias", consumer, offset, err)
-		return &tkInputLine{l2}
-	}
-	return &tkInputLine{l}
 }
 
 func openBtnPullup(used *bool, pin uint, consumer string) *tkInputLine {
@@ -320,8 +281,6 @@ var (
 	ListeningButtonState uint
 
 	RotaryUsed bool
-	RotaryA    *tkInputLine
-	RotaryB    *tkInputLine
 	RotaryAPin uint
 	RotaryBPin uint
 
@@ -643,8 +602,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && TxButtonUsed {
-					time.Sleep(150 * time.Millisecond)
-					currentState, err := TxButton.Read()
+					currentState, err := TxButton.Next()
 					if currentState != TxButtonState && err == nil {
 						TxButtonState = currentState
 						if b.Stream.Load() != nil {
@@ -685,8 +643,7 @@ func (b *Talkkonnect) initGPIO() {
 			var prevState uint = 1
 			for {
 				if IsConnected.Load() && TxToggleUsed {
-					currentState, err := TxToggle.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := TxToggle.Next()
 					if err != nil {
 						log.Println("error: Error Opening TXToggle Pin")
 						break
@@ -699,8 +656,7 @@ func (b *Talkkonnect) initGPIO() {
 							log.Println("debug: Toggle Stopped Transmitting")
 							playIOMedia("iotxtogglestop")
 							for {
-								currentState, err := TxToggle.Read()
-								time.Sleep(150 * time.Millisecond)
+								currentState, err := TxToggle.Next()
 								if currentState == 1 && err == nil {
 									break
 								}
@@ -719,8 +675,7 @@ func (b *Talkkonnect) initGPIO() {
 							b.TransmitStart()
 							log.Println("debug: Toggle Started Transmitting")
 							for {
-								currentState, err := TxToggle.Read()
-								time.Sleep(150 * time.Millisecond)
+								currentState, err := TxToggle.Next()
 								if currentState == 1 && err == nil {
 									break
 								}
@@ -743,8 +698,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && UpButtonUsed {
-					currentState, err := UpButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := UpButton.Next()
 					if currentState != UpButtonState && err == nil {
 						UpButtonState = currentState
 						if UpButtonState == 1 {
@@ -771,8 +725,7 @@ func (b *Talkkonnect) initGPIO() {
 			for {
 				if IsConnected.Load() && DownButtonUsed {
 
-					currentState, err := DownButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := DownButton.Next()
 
 					if currentState != DownButtonState && err == nil {
 						DownButtonState = currentState
@@ -800,8 +753,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if PanicUsed { // also while disconnected, an email can still go out
-					currentState, err := PanicButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := PanicButton.Next()
 					if currentState != PanicButtonState && err == nil {
 						PanicButtonState = currentState
 
@@ -830,8 +782,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && CommentUsed {
-					currentState, err := CommentButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := CommentButton.Next()
 					if currentState != CommentButtonState && err == nil {
 						CommentButtonState = currentState
 						if CommentButtonState == 1 {
@@ -860,8 +811,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && ListeningUsed {
-					currentState, err := ListeningButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := ListeningButton.Next()
 					if currentState != ListeningButtonState && err == nil {
 						ListeningButtonState = currentState
 						if ListeningButtonState == 1 {
@@ -889,8 +839,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && StreamToggleUsed {
-					currentState, err := StreamButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := StreamButton.Next()
 					if currentState != StreamButtonState && err == nil {
 						StreamButtonState = currentState
 						if StreamButtonState == 1 {
@@ -916,8 +865,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && InternetRadioToggleUsed {
-					currentState, err := InternetRadioToggleBtn.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := InternetRadioToggleBtn.Next()
 					if currentState != InternetRadioToggleState && err == nil {
 						InternetRadioToggleState = currentState
 						if InternetRadioToggleState != 1 {
@@ -940,8 +888,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && InternetRadioNextUsed {
-					currentState, err := InternetRadioNextBtn.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := InternetRadioNextBtn.Next()
 					if currentState != InternetRadioNextState && err == nil {
 						InternetRadioNextState = currentState
 						if InternetRadioNextState != 1 {
@@ -963,8 +910,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && InternetRadioPrevUsed {
-					currentState, err := InternetRadioPrevBtn.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := InternetRadioPrevBtn.Next()
 					if currentState != InternetRadioPrevState && err == nil {
 						InternetRadioPrevState = currentState
 						if InternetRadioPrevState != 1 {
@@ -986,8 +932,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && InternetRadioVolUpUsed {
-					currentState, err := InternetRadioVolUpBtn.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := InternetRadioVolUpBtn.Next()
 					if currentState != InternetRadioVolUpState && err == nil {
 						InternetRadioVolUpState = currentState
 						if InternetRadioVolUpState != 1 {
@@ -1009,8 +954,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && InternetRadioVolDownUsed {
-					currentState, err := InternetRadioVolDownBtn.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := InternetRadioVolDownBtn.Next()
 					if currentState != InternetRadioVolDownState && err == nil {
 						InternetRadioVolDownState = currentState
 						if InternetRadioVolDownState != 1 {
@@ -1026,76 +970,19 @@ func (b *Talkkonnect) initGPIO() {
 	}
 
 	if RotaryUsed {
-		RotaryA = newPullupInput(RotaryAPin, "talkkonnect:rotarya")
-		RotaryB = newPullupInput(RotaryBPin, "talkkonnect:rotaryb")
-		if RotaryUsed && (RotaryA == nil || RotaryB == nil) {
-			log.Println("error: rotary encoder GPIO lines could not be opened")
+		steps, err := watchRotary(RotaryAPin, RotaryBPin)
+		if err != nil {
+			log.Println("error: rotary encoder GPIO lines could not be opened: ", err)
 			RotaryUsed = false
-			RotaryA, RotaryB = nil, nil
-		}
-	}
-	if RotaryUsed {
-		go func() {
-			var currentStateA uint
-			var currentStateB uint
-			var lastStateA uint
-			var lastStateB uint
-			for {
-				if IsConnected.Load() && RotaryUsed {
-					currentStateA, _ = RotaryA.Read()
-					currentStateB, _ = RotaryB.Read()
-					time.Sleep(2 * time.Millisecond)
-					lastStateA, _ = RotaryA.Read()
-					lastStateB, _ = RotaryB.Read()
-
-					if lastStateA == 0 && lastStateB == 1 {
-						if currentStateA == 1 && currentStateB == 0 {
-							b.rotaryAction("ccw")
-							continue
-						}
-						if currentStateA == 1 && currentStateB == 1 {
-							b.rotaryAction("cw")
-							continue
-						}
+		} else {
+			SafeGo(func() {
+				for direction := range steps {
+					if IsConnected.Load() {
+						b.rotaryAction(direction)
 					}
-
-					if lastStateA == 1 && lastStateB == 0 {
-						if currentStateA == 0 && currentStateB == 1 {
-							b.rotaryAction("ccw")
-							continue
-						}
-						if currentStateA == 0 && currentStateB == 0 {
-							b.rotaryAction("cw")
-							continue
-						}
-					}
-
-					if lastStateA == 1 && lastStateB == 1 {
-						if currentStateA == 0 && currentStateB == 1 {
-							b.rotaryAction("ccw")
-							continue
-						}
-						if currentStateA == 0 && currentStateB == 0 {
-							b.rotaryAction("cw")
-							continue
-						}
-					}
-
-					if lastStateA == 0 && lastStateB == 0 {
-						if currentStateA == 1 && currentStateB == 0 {
-							b.rotaryAction("ccw")
-							continue
-						}
-						if currentStateA == 1 && currentStateB == 1 {
-							b.rotaryAction("cw")
-							continue
-						}
-					}
-				} else {
-					time.Sleep(1 * time.Second)
 				}
-			}
-		}()
+			})
+		}
 	}
 
 	if RotaryButtonUsed {
@@ -1105,8 +992,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && RotaryButtonUsed {
-					currentState, err := RotaryButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := RotaryButton.Next()
 
 					if currentState != RotaryButtonState && err == nil {
 						RotaryButtonState = currentState
@@ -1133,8 +1019,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VolUpButtonUsed {
-					currentState, err := VolUpButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VolUpButton.Next()
 
 					if currentState != VolUpButtonState && err == nil {
 						VolUpButtonState = currentState
@@ -1161,8 +1046,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VolDownButtonUsed {
-					currentState, err := VolDownButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VolDownButton.Next()
 					if currentState != VolDownButtonState && err == nil {
 						VolDownButtonState = currentState
 						if VolDownButtonState == 1 {
@@ -1194,8 +1078,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && TrackingUsed {
-					currentState, err := TrackingButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := TrackingButton.Next()
 					if currentState != TrackingButtonState && err == nil {
 						TrackingButtonState = currentState
 						log.Printf("debug: Tracking Button State %v\n", currentState)
@@ -1222,8 +1105,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VOXUsed {
-					currentState, err := VOXButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VOXButton.Next()
 					if currentState != VOXButtonState && err == nil {
 						VOXButtonState = currentState
 						log.Printf("debug: VOX Button State %v\n", currentState)
@@ -1246,8 +1128,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && MQTT0ButtonUsed {
-					currentState, err := MQTT0Button.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := MQTT0Button.Next()
 					if currentState != MQTT0ButtonState && err == nil {
 						MQTT0ButtonState = currentState
 						if MQTT0ButtonState == 1 {
@@ -1276,8 +1157,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && MQTT1ButtonUsed {
-					currentState, err := MQTT1Button.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := MQTT1Button.Next()
 					if currentState != MQTT1ButtonState && err == nil {
 						MQTT1ButtonState = currentState
 						if MQTT1ButtonState == 1 {
@@ -1306,8 +1186,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && NextServerButtonUsed {
-					currentState, err := NextServerButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := NextServerButton.Next()
 					if currentState != NextServerButtonState && err == nil {
 						NextServerButtonState = currentState
 						if NextServerButtonState == 1 {
@@ -1333,8 +1212,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && MemoryChannelButton1Used {
-					currentState, err := MemoryChannelButton1.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := MemoryChannelButton1.Next()
 					if currentState != MemoryChannelButton1State && err == nil {
 						MemoryChannelButton1State = currentState
 						if MemoryChannelButton1State == 1 {
@@ -1366,8 +1244,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && MemoryChannelButton2Used {
-					currentState, err := MemoryChannelButton2.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := MemoryChannelButton2.Next()
 					if currentState != MemoryChannelButton2State && err == nil {
 						MemoryChannelButton2State = currentState
 						if MemoryChannelButton2State == 1 {
@@ -1399,8 +1276,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && MemoryChannelButton3Used {
-					currentState, err := MemoryChannelButton3.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := MemoryChannelButton3.Next()
 					if currentState != MemoryChannelButton3State && err == nil {
 						MemoryChannelButton3State = currentState
 						if MemoryChannelButton3State == 1 {
@@ -1432,8 +1308,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && MemoryChannelButton4Used {
-					currentState, err := MemoryChannelButton4.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := MemoryChannelButton4.Next()
 					if currentState != MemoryChannelButton4State && err == nil {
 						MemoryChannelButton4State = currentState
 						if MemoryChannelButton4State == 1 {
@@ -1465,8 +1340,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VoiceTargetButton1Used {
-					currentState, err := VoiceTargetButton1.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VoiceTargetButton1.Next()
 					if currentState != VoiceTargetButton1State && err == nil {
 						VoiceTargetButton1State = currentState
 						if VoiceTargetButton1State == 1 {
@@ -1498,8 +1372,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VoiceTargetButton2Used {
-					currentState, err := VoiceTargetButton2.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VoiceTargetButton2.Next()
 					if currentState != VoiceTargetButton2State && err == nil {
 						VoiceTargetButton2State = currentState
 						if VoiceTargetButton2State == 1 {
@@ -1531,8 +1404,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VoiceTargetButton3Used {
-					currentState, err := VoiceTargetButton3.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VoiceTargetButton3.Next()
 					if currentState != VoiceTargetButton3State && err == nil {
 						VoiceTargetButton3State = currentState
 						if VoiceTargetButton3State == 1 {
@@ -1564,8 +1436,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VoiceTargetButton4Used {
-					currentState, err := VoiceTargetButton4.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VoiceTargetButton4.Next()
 					if currentState != VoiceTargetButton4State && err == nil {
 						VoiceTargetButton4State = currentState
 						if VoiceTargetButton4State == 1 {
@@ -1597,8 +1468,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && VoiceTargetButton5Used {
-					currentState, err := VoiceTargetButton5.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := VoiceTargetButton5.Next()
 					if currentState != VoiceTargetButton5State && err == nil {
 						VoiceTargetButton5State = currentState
 						if VoiceTargetButton5State == 1 {
@@ -1630,8 +1500,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && RepeaterToneButtonUsed {
-					currentState, err := RepeaterToneButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := RepeaterToneButton.Next()
 					if currentState != RepeaterToneButtonState && err == nil {
 						RepeaterToneButtonState = currentState
 
@@ -1658,8 +1527,7 @@ func (b *Talkkonnect) initGPIO() {
 		go func() {
 			for {
 				if IsConnected.Load() && ShutdownButtonUsed {
-					currentState, err := ShutdownButton.Read()
-					time.Sleep(150 * time.Millisecond)
+					currentState, err := ShutdownButton.Next()
 					if currentState != ShutdownButtonState && err == nil {
 						ShutdownButtonState = currentState
 						if ShutdownButtonState == 1 {

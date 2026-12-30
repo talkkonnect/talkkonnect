@@ -63,6 +63,8 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 
 	log.Printf("info: Connected to %s Address %s on attempt %d index [%d] ", b.Name, b.Client.Load().Conn.RemoteAddr(), b.ConnectAttempts, AccountIndex)
 
+	logVoiceBitrate(e)
+
 	if e.WelcomeMessage != nil {
 		var tmessage string = fmt.Sprintf("%v", esc(*e.WelcomeMessage))
 		for _, line := range strings.Split(strings.TrimSpace(tmessage), "\n") {

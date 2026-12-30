@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ type Conn struct {
 	Timeout            time.Duration
 
 	buffer []byte
+	out    []byte // the packet being written, guarded by Mutex
 }
 
 // NewConn creates a new Conn with the given net.Conn.
@@ -77,62 +79,41 @@ func (c *Conn) WriteAudio(format, target byte, sequence int64, final bool, data 
 	if m == 0 {
 		return errors.New("gumble: varint out of range")
 	}
-	header := buff[:1+n+m]
-
-	var positionalLength int
-	if X != nil {
-		positionalLength = 3 * 4
-	}
 
 	c.Lock()
 	defer c.Unlock()
 
-	if err := c.writeHeader(1, uint32(len(header)+len(data)+positionalLength)); err != nil {
-		return err
-	}
-	if _, err := c.Conn.Write(header); err != nil {
-		return err
-	}
-	if _, err := c.Conn.Write(data); err != nil {
-		return err
-	}
-
-	if positionalLength > 0 {
-		if err := binary.Write(c.Conn, binary.LittleEndian, *X); err != nil {
-			return err
-		}
-		if err := binary.Write(c.Conn, binary.LittleEndian, *Y); err != nil {
-			return err
-		}
-		if err := binary.Write(c.Conn, binary.LittleEndian, *Z); err != nil {
-			return err
+	c.startPacket(1)
+	c.out = append(c.out, buff[:1+n+m]...)
+	c.out = append(c.out, data...)
+	if X != nil {
+		for _, position := range []float32{*X, *Y, *Z} {
+			c.out = binary.LittleEndian.AppendUint32(c.out, math.Float32bits(position))
 		}
 	}
-
-	return nil
+	return c.sendPacket()
 }
 
 // WritePacket writes a data packet of the given type to the connection.
 func (c *Conn) WritePacket(ptype uint16, data []byte) error {
 	c.Lock()
 	defer c.Unlock()
-	if err := c.writeHeader(uint16(ptype), uint32(len(data))); err != nil {
-		return err
-	}
-	if _, err := c.Conn.Write(data); err != nil {
-		return err
-	}
-	return nil
+	c.startPacket(ptype)
+	c.out = append(c.out, data...)
+	return c.sendPacket()
 }
 
-func (c *Conn) writeHeader(pType uint16, pLength uint32) error {
-	var header [6]byte
-	binary.BigEndian.PutUint16(header[:], pType)
-	binary.BigEndian.PutUint32(header[2:], pLength)
-	if _, err := c.Conn.Write(header[:]); err != nil {
-		return err
-	}
-	return nil
+// startPacket and sendPacket build a packet in c.out and send it in one write. Each write
+// is a TLS record of its own, and usually also a TCP segment.
+func (c *Conn) startPacket(pType uint16) {
+	c.out = binary.BigEndian.AppendUint16(c.out[:0], pType)
+	c.out = append(c.out, 0, 0, 0, 0) // the length, see sendPacket
+}
+
+func (c *Conn) sendPacket() error {
+	binary.BigEndian.PutUint32(c.out[2:], uint32(len(c.out)-6))
+	_, err := c.Conn.Write(c.out)
+	return err
 }
 
 // WriteProto writes a protocol buffer message to the connection.

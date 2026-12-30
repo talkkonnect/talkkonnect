@@ -339,6 +339,9 @@ func (b *Talkkonnect) ClientStart() {
 		}
 	}
 
+	b.Config.AudioInterval = voiceInterval
+	b.Config.AudioMaximumBitrate = voiceBitrate(Config().Global.Software.Settings.VoiceBitrateKbps)
+	b.Config.AudioDataBytes = b.Config.AudioMaximumBitrate / 8 / int(time.Second/voiceInterval) // if the server gives no limit
 	b.Config.Attach(gumbleutil.AutoBitrate)
 	b.Config.Attach(b)
 

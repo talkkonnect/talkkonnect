@@ -652,6 +652,7 @@ Core behaviour. All children are elements, not attributes. Audio device tags are
 | `<nextserverindex>` | Account index to connect to at startup, overriding `-serverindex`. Counting starts at 0 from the first `default="true"` account. Not less than the number of default accounts resets to `0` with a warning |
 | `<txlockout>` | Refuse to transmit while someone else is speaking, however it was asked for (PTT, keyboard, web, MQTT, Quansheng radio; not a panic alert), and play the `txlockout` event sound when TX is refused |
 | `<txtimeoutsecs>` | Longest time that one transmission from the microphone may last, whatever started it (PTT, keyboard, web, MQTT, VOX, a radio or `<txonstart>`), so that a stuck PTT button cannot block the channel. Plays the `txtimeout` event sound. A button or key has to be released before it transmits again. `0` or missing is no limit. Panic alerts use `<txlocktimeoutsecs>` instead, and files, streams and announcements are not limited. |
+| `<voicebitratekbps>` | Most that is used to send voice, sounds and streams, `8` to `256` kbit/s. `0` or missing is `64`; `16` to `24` is enough for speech on a slow or metered link. The server's own limit applies if it is lower. Needs a restart |
 | `<listentochannelsonstart>` | Activate the account's `<listentochannels>` list at boot |
 
 Full detail: [CONFIGURATION.md §5.1](./CONFIGURATION.md#51-settings).

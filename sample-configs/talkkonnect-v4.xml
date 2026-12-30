@@ -93,6 +93,7 @@
                 <nextserverindex>0</nextserverindex>
                 <txlockout>true</txlockout>
                 <txtimeoutsecs>180</txtimeoutsecs>
+                <voicebitratekbps>64</voicebitratekbps>
                 <listentochannelsonstart>false</listentochannelsonstart>
                 <!-- microphone: noisesuppression, automatic gain and VOX (transmit by voice, needs no PTT) -->
                 <txaudio>

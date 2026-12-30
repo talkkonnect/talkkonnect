@@ -178,6 +178,7 @@
       </sounds>
       <txtimeout enabled="false">
         <txtimeoutsecs>60</txtimeoutsecs>
+        <voicebitratekbps>64</voicebitratekbps>
       </txtimeout>
       <remotecontrol>
         <!-- Login for the web page /config. Without a password it only works from the device itself. -->

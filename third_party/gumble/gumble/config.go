@@ -22,6 +22,9 @@ type Config struct {
 	AudioInterval time.Duration
 	// AudioDataBytes is the number of bytes that an audio frame can use.
 	AudioDataBytes int
+	// AudioMaximumBitrate is the most, in bits per second, that gumbleutil.AutoBitrate uses
+	// of what the server allows. 0 is all of it.
+	AudioMaximumBitrate int
 
 	// The event listeners used when client events are triggered.
 	Listeners      Listeners

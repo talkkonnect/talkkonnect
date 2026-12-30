@@ -202,8 +202,9 @@ func (c *Client) AudioOutgoing() chan<- AudioBuffer {
 		previous := <-ch
 		for p := range ch {
 			previous.writeAudio(c, seq, false)
+			// The sequence number counts 10 ms units, not packets.
+			seq = (seq + int64((len(previous)+AudioDefaultFrameSize-1)/AudioDefaultFrameSize)) % math.MaxInt32
 			previous = p
-			seq = (seq + 1) % math.MaxInt32
 		}
 		if previous != nil {
 			previous.writeAudio(c, seq, true)

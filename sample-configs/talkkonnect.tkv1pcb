@@ -178,6 +178,7 @@
       </sounds>
       <txtimeout enabled="false">
         <txtimeoutsecs>60</txtimeoutsecs>
+        <voicebitratekbps>64</voicebitratekbps>
       </txtimeout>
       <remotecontrol>
         <http listenport="8080" enabled="true">

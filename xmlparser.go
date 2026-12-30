@@ -122,6 +122,7 @@ type ConfigStruct struct {
 				NextServerIndex         int           `xml:"nextserverindex"`
 				TXLockOut               bool          `xml:"txlockout"`
 				TXTimeoutSecs           int           `xml:"txtimeoutsecs"`
+				VoiceBitrateKbps        int           `xml:"voicebitratekbps"`
 				ListenToChannelsOnStart bool          `xml:"listentochannelsonstart"`
 				RXALC                   RXALCConfig   `xml:"rxalc"`
 				TXAudio                 TXAudioConfig `xml:"txaudio"`
@@ -1366,6 +1367,7 @@ func printxmlconfig() {
 		log.Println("info: NextServerIndex                  ", fmt.Sprintf("%v", Config().Global.Software.Settings.NextServerIndex))
 		log.Println("info: TXLockOut                        ", fmt.Sprintf("%t", Config().Global.Software.Settings.TXLockOut))
 		log.Println("info: TX Timeout Secs (0 is Off)        ", Config().Global.Software.Settings.TXTimeoutSecs)
+		log.Println("info: Voice Bitrate kbit/s              ", voiceBitrate(Config().Global.Software.Settings.VoiceBitrateKbps)/1000)
 		log.Println("info: ListenToChannelOnStart           ", fmt.Sprintf("%t", Config().Global.Software.Settings.ListenToChannelsOnStart))
 		log.Println("info: ChannelScan DwellTime           ", fmt.Sprintf("%v", scanDwellDuration()))
 		log.Println("info: ChannelScan HangTime            ", fmt.Sprintf("%v", scanHangDuration()))
@@ -2383,6 +2385,12 @@ func checkConfig(config *ConfigStruct) (fatal string) {
 		if q.RadioToMumble.HangTimeMsecs < 0 {
 			q.RadioToMumble.HangTimeMsecs = 0
 		}
+	}
+
+	if kbps := config.Global.Software.Settings.VoiceBitrateKbps; kbps != 0 && voiceBitrate(kbps) != kbps*1000 {
+		log.Printf("warn: Config Error [Section Settings] voicebitratekbps %v Is Not %v to %v, Using %v\n", kbps, voiceMinimumKbps, voiceMaximumKbps, voiceBitrate(kbps)/1000)
+		config.Global.Software.Settings.VoiceBitrateKbps = voiceBitrate(kbps) / 1000
+		Warnings++
 	}
 
 	if config.Global.Software.IgnoreUser.IgnoreUserEnabled {

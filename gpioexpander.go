@@ -43,7 +43,7 @@ func expanderDevice(configured uint8) (uint8, error) {
 // does not answer costs only the pins on it.
 func setupGPIOExpanders() {
 	D = [len(D)]expanderChip{}
-	expander := Config.Global.Hardware.IO.GPIOExpander
+	expander := Config().Global.Hardware.IO.GPIOExpander
 	if expander.Enabled {
 		for _, chip := range expander.Chip {
 			if !chip.Enabled {
@@ -68,14 +68,13 @@ func setupGPIOExpanders() {
 		}
 	}
 
-	for i := range Config.Global.Hardware.IO.Pins.Pin {
-		pin := &Config.Global.Hardware.IO.Pins.Pin[i]
+	for i, pin := range Config().Global.Hardware.IO.Pins.Pin {
 		if !pin.Enabled || pin.Type != "mcp23017" {
 			continue
 		}
 		if err := setupExpanderPin(pin.ID, pin.PinNo, pin.Direction == "output", pin.Inverted); err != nil {
 			log.Printf("error: Disabling Pin %v at pin %v of GPIO Expander %v: %v\n", pin.Name, pin.PinNo, pin.ID, err)
-			pin.Enabled = false
+			changeConfig(func(config *ConfigStruct) { config.Global.Hardware.IO.Pins.Pin[i].Enabled = false })
 		}
 	}
 }

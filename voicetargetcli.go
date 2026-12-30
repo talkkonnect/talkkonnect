@@ -68,7 +68,7 @@ Notes:
 // directly. Returns -1 when there is no such account.
 func configAccountIndex() int {
 	counter := 0
-	for i, account := range Config.Accounts.Account {
+	for i, account := range Config().Accounts.Account {
 		if !account.Default {
 			continue
 		}
@@ -211,7 +211,7 @@ func voiceTargetConfiguredIDs() []string {
 	if accountIndex < 0 {
 		return out
 	}
-	for _, target := range Config.Accounts.Account[accountIndex].Voicetargets.ID {
+	for _, target := range Config().Accounts.Account[accountIndex].Voicetargets.ID {
 		out = append(out, strconv.FormatUint(uint64(target.Value), 10))
 	}
 	return out
@@ -319,7 +319,7 @@ func voiceTargetConfigured(targetID uint32) bool {
 	if accountIndex < 0 {
 		return false
 	}
-	for _, target := range Config.Accounts.Account[accountIndex].Voicetargets.ID {
+	for _, target := range Config().Accounts.Account[accountIndex].Voicetargets.ID {
 		if target.Value == targetID {
 			return true
 		}
@@ -334,7 +334,7 @@ func (b *Talkkonnect) voiceTargetCLIStep(w io.Writer, sub string) {
 		return
 	}
 	accountIndex := configAccountIndex()
-	if accountIndex < 0 || len(Config.Accounts.Account[accountIndex].Voicetargets.ID) == 0 {
+	if accountIndex < 0 || len(Config().Accounts.Account[accountIndex].Voicetargets.ID) == 0 {
 		fmt.Fprintln(w, "No voice targets are configured for the account in use, see \"vt list\".")
 		return
 	}
@@ -379,7 +379,7 @@ func (b *Talkkonnect) voiceTargetCLIWhisper(w io.Writer, args []string) {
 // or channel is not on the server right now — a target naming a channel that does
 // not exist silently falls back to plain channel speech when it is selected.
 func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
-	if len(Config.Accounts.Account) == 0 {
+	if len(Config().Accounts.Account) == 0 {
 		fmt.Fprintln(w, "No accounts are configured.")
 		return
 	}
@@ -387,7 +387,7 @@ func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
 	activeIdx := configAccountIndex()
 	connected := IsConnected.Load() && b.Client.Load() != nil
 
-	for i, account := range Config.Accounts.Account {
+	for i, account := range Config().Accounts.Account {
 		marker := ""
 		if i == activeIdx {
 			marker = "   <- in use"
@@ -516,14 +516,14 @@ func (b *Talkkonnect) voiceTargetCLIAdd(w io.Writer, args []string) {
 	voiceTargetApplyToRunningConfig(accountIndex, targetID, users, channels)
 
 	for _, user := range users {
-		fmt.Fprintf(w, "Added user %q to voice target %d of account %q.\n", user, targetID, Config.Accounts.Account[accountIndex].Name)
+		fmt.Fprintf(w, "Added user %q to voice target %d of account %q.\n", user, targetID, Config().Accounts.Account[accountIndex].Name)
 		if IsConnected.Load() && b.Client.Load() != nil && findMumbleUser(b.Client.Load(), user) == nil {
 			fmt.Fprintf(w, "Note: %q is not on the server right now, they are added when they connect.\n", user)
 		}
 	}
 	for _, channel := range channels {
 		fmt.Fprintf(w, "Added channel %q (recursive=%v links=%v group=%q) to voice target %d of account %q.\n",
-			channel.Name, channel.Recursive, channel.Links, channel.Group, targetID, Config.Accounts.Account[accountIndex].Name)
+			channel.Name, channel.Recursive, channel.Links, channel.Group, targetID, Config().Accounts.Account[accountIndex].Name)
 		if IsConnected.Load() && b.Client.Load() != nil && findVoiceTargetChannel(b.Client.Load(), channel.Name) == nil {
 			fmt.Fprintf(w, "Note: there is no channel %q on the server, so selecting this target will fall back to plain channel speech.\n", channel.Name)
 		}
@@ -611,35 +611,37 @@ func voiceTargetVerifyDocument(doc string, accountIndex int, targetID uint32, us
 // the new target works without a restart. Reflection is used because the account
 // and target types are anonymous structs declared inline in ConfigStruct.
 func voiceTargetApplyToRunningConfig(accountIndex int, targetID uint32, users []string, channels []voiceTargetChannelEntry) {
-	if accountIndex < 0 || accountIndex >= len(Config.Accounts.Account) {
-		return
-	}
-	account := &Config.Accounts.Account[accountIndex]
-
-	position := -1
-	for i := range account.Voicetargets.ID {
-		if account.Voicetargets.ID[i].Value == targetID {
-			position = i
-			break
+	changeConfig(func(config *ConfigStruct) {
+		if accountIndex < 0 || accountIndex >= len(config.Accounts.Account) {
+			return
 		}
-	}
-	if position < 0 {
-		targets := reflect.ValueOf(&account.Voicetargets.ID).Elem()
-		targets.Set(reflect.Append(targets, reflect.Zero(targets.Type().Elem())))
-		position = len(account.Voicetargets.ID) - 1
-		account.Voicetargets.ID[position].Value = targetID
-	}
-	target := &account.Voicetargets.ID[position]
+		account := &config.Accounts.Account[accountIndex]
 
-	target.Users.User = append(target.Users.User, users...)
+		position := -1
+		for i := range account.Voicetargets.ID {
+			if account.Voicetargets.ID[i].Value == targetID {
+				position = i
+				break
+			}
+		}
+		if position < 0 {
+			targets := reflect.ValueOf(&account.Voicetargets.ID).Elem()
+			targets.Set(reflect.Append(targets, reflect.Zero(targets.Type().Elem())))
+			position = len(account.Voicetargets.ID) - 1
+			account.Voicetargets.ID[position].Value = targetID
+		}
+		target := &account.Voicetargets.ID[position]
 
-	for _, entry := range channels {
-		list := reflect.ValueOf(&target.Channels.Channel).Elem()
-		list.Set(reflect.Append(list, reflect.Zero(list.Type().Elem())))
-		added := &target.Channels.Channel[len(target.Channels.Channel)-1]
-		added.Name = entry.Name
-		added.Recursive = entry.Recursive
-		added.Links = entry.Links
-		added.Group = entry.Group
-	}
+		target.Users.User = append(target.Users.User, users...)
+
+		for _, entry := range channels {
+			list := reflect.ValueOf(&target.Channels.Channel).Elem()
+			list.Set(reflect.Append(list, reflect.Zero(list.Type().Elem())))
+			added := &target.Channels.Channel[len(target.Channels.Channel)-1]
+			added.Name = entry.Name
+			added.Recursive = entry.Recursive
+			added.Links = entry.Links
+			added.Group = entry.Group
+		}
+	})
 }

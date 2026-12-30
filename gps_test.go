@@ -32,11 +32,16 @@ func testSerialPort(t *testing.T) (*os.File, string) {
 }
 
 func gpsTest(t *testing.T, port string) {
-	savedConfig, savedData := Config, GNSSData
-	t.Cleanup(func() { Config, GNSSData = savedConfig, savedData })
-	Config, GNSSData = ConfigStruct{}, GNSSDataStruct{}
-	Config.Accounts = vtParse(t, accountTestDoc).Accounts // the sanity check ends talkkonnect without one
-	gps := &Config.Global.Hardware.GPS
+	savedConfig := saveConfig()
+	savedData := GNSSData
+	t.Cleanup(func() {
+		setConfig(savedConfig)
+		GNSSData = savedData
+	})
+	setConfig(&ConfigStruct{})
+	GNSSData = GNSSDataStruct{}
+	Config().Accounts = vtParse(t, accountTestDoc).Accounts // the sanity check ends talkkonnect without one
+	gps := &Config().Global.Hardware.GPS
 	gps.Enabled, gps.Rx, gps.Port = true, true, port
 	gps.Baud, gps.DataBits, gps.StopBits, gps.MinRead, gps.CharTimeOut = 9600, 8, 1, 1, 100
 }
@@ -63,8 +68,8 @@ func TestGPSComesBack(t *testing.T) {
 	link := filepath.Join(t.TempDir(), "ttyGPS")
 	gpsTest(t, link)
 
-	CheckConfigSanity(false)
-	if !Config.Global.Hardware.GPS.Enabled {
+	CheckConfigSanity()
+	if !Config().Global.Hardware.GPS.Enabled {
 		t.Fatal("GPS was disabled at start because the port was not there")
 	}
 	if good, err := getGpsPosition(3); good || err == nil {

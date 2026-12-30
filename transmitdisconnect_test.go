@@ -30,19 +30,19 @@ func fakeAmixer(t *testing.T) func() string {
 // next PTT press was ignored, and the speaker muted with simplexwithmute.
 func TestDisconnectEndsTransmit(t *testing.T) {
 	amixer := fakeAmixer(t)
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedRunning := mainLoopRunning.Load()
 	savedExit := atomic.LoadInt32(&shutdownExitCode)
 	defer func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		mainLoopRunning.Store(savedRunning)
 		atomic.StoreInt32(&shutdownExitCode, savedExit)
 	}()
-	Config = ConfigStruct{}
-	Config.Global.Software.Settings.SimplexWithMute = true
-	Config.Global.Software.Settings.OutputDevice = "Speaker"
+	setConfig(&ConfigStruct{})
+	Config().Global.Software.Settings.SimplexWithMute = true
+	Config().Global.Software.Settings.OutputDevice = "Speaker"
 	mainLoopRunning.Store(true) // a failed reconnect must not exit the test
 	atomic.StoreInt32(&shutdownExitCode, 0)
 

@@ -3,7 +3,7 @@ package talkkonnect
 import "testing"
 
 func vtCurrentValue(accountIndex int) int {
-	for _, target := range Config.Accounts.Account[accountIndex].Voicetargets.ID {
+	for _, target := range Config().Accounts.Account[accountIndex].Voicetargets.ID {
 		if target.IsCurrent {
 			return int(target.Value)
 		}
@@ -12,15 +12,15 @@ func vtCurrentValue(accountIndex int) int {
 }
 
 func vtMoveSetup(t *testing.T, accounts string) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedIndex := AccountIndex
 	savedConnected := IsConnected.Load()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		AccountIndex = savedIndex
 		IsConnected.Store(savedConnected)
 	})
-	Config = vtParse(t, "<document><accounts>"+accounts+"</accounts></document>")
+	useConfig(t, "<document><accounts>"+accounts+"</accounts></document>")
 	AccountIndex = 0
 	IsConnected.Store(false)
 }

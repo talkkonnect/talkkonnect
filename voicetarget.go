@@ -41,7 +41,7 @@ func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) {
 	}
 	var users []string
 	var channels []voiceTargetChannel
-	for _, target := range Config.Accounts.Account[accountIndex].Voicetargets.ID {
+	for _, target := range Config().Accounts.Account[accountIndex].Voicetargets.ID {
 		if target.Value != targetID {
 			continue
 		}

@@ -153,14 +153,7 @@ func pcmFromBytes(raw []byte) []int16 {
 	return pcm
 }
 
-// txAudioConfigMu guards <txaudio>, which VOX on and off and a reload of the config change.
-var txAudioConfigMu sync.RWMutex
-
-func txAudioConfig() TXAudioConfig {
-	txAudioConfigMu.RLock()
-	defer txAudioConfigMu.RUnlock()
-	return Config.Global.Software.Settings.TXAudio
-}
+func txAudioConfig() TXAudioConfig { return Config().Global.Software.Settings.TXAudio }
 
 // txAudioActive reports if the microphone needs more than being passed on as it is.
 func (s *Stream) txAudioActive() bool {
@@ -367,9 +360,7 @@ func (b *Talkkonnect) cmdVOXToggle() { setVOX(!txAudioConfig().VOX.Enabled) }
 
 // setVOX lasts until the config is loaded again.
 func setVOX(on bool) {
-	txAudioConfigMu.Lock()
-	Config.Global.Software.Settings.TXAudio.VOX.Enabled = on
-	txAudioConfigMu.Unlock()
+	changeConfig(func(config *ConfigStruct) { config.Global.Software.Settings.TXAudio.VOX.Enabled = on })
 	state := "off"
 	if on {
 		state = "on"

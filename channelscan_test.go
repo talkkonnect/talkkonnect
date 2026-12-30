@@ -7,12 +7,12 @@ import (
 
 func TestScanDwellAndHangDefaults(t *testing.T) {
 	defer func() {
-		Config.Global.Software.ChannelScan.DwellTimeMsecs = 0
-		Config.Global.Software.ChannelScan.HangTimeMsecs = 0
+		Config().Global.Software.ChannelScan.DwellTimeMsecs = 0
+		Config().Global.Software.ChannelScan.HangTimeMsecs = 0
 	}()
 
-	Config.Global.Software.ChannelScan.DwellTimeMsecs = 0
-	Config.Global.Software.ChannelScan.HangTimeMsecs = 0
+	Config().Global.Software.ChannelScan.DwellTimeMsecs = 0
+	Config().Global.Software.ChannelScan.HangTimeMsecs = 0
 	if got, want := scanDwellDuration(), scanDefaultDwellMsecs*time.Millisecond; got != want {
 		t.Errorf("unset dwell time = %v, want %v", got, want)
 	}
@@ -20,8 +20,8 @@ func TestScanDwellAndHangDefaults(t *testing.T) {
 		t.Errorf("unset hang time = %v, want %v", got, want)
 	}
 
-	Config.Global.Software.ChannelScan.DwellTimeMsecs = 10
-	Config.Global.Software.ChannelScan.HangTimeMsecs = 10
+	Config().Global.Software.ChannelScan.DwellTimeMsecs = 10
+	Config().Global.Software.ChannelScan.HangTimeMsecs = 10
 	if got, want := scanDwellDuration(), scanMinDwellMsecs*time.Millisecond; got != want {
 		t.Errorf("too short dwell time = %v, want clamp to %v", got, want)
 	}
@@ -29,8 +29,8 @@ func TestScanDwellAndHangDefaults(t *testing.T) {
 		t.Errorf("too short hang time = %v, want clamp to %v", got, want)
 	}
 
-	Config.Global.Software.ChannelScan.DwellTimeMsecs = 1500
-	Config.Global.Software.ChannelScan.HangTimeMsecs = 2500
+	Config().Global.Software.ChannelScan.DwellTimeMsecs = 1500
+	Config().Global.Software.ChannelScan.HangTimeMsecs = 2500
 	if got, want := scanDwellDuration(), 1500*time.Millisecond; got != want {
 		t.Errorf("configured dwell time = %v, want %v", got, want)
 	}
@@ -40,9 +40,9 @@ func TestScanDwellAndHangDefaults(t *testing.T) {
 }
 
 func TestScanSkipped(t *testing.T) {
-	defer func() { Config.Global.Software.ChannelScan.SkipChannels = "" }()
+	defer func() { Config().Global.Software.ChannelScan.SkipChannels = "" }()
 
-	Config.Global.Software.ChannelScan.SkipChannels = " root , 42 "
+	Config().Global.Software.ChannelScan.SkipChannels = " root , 42 "
 
 	cases := []struct {
 		channel scanChannelStruct
@@ -59,7 +59,7 @@ func TestScanSkipped(t *testing.T) {
 		}
 	}
 
-	Config.Global.Software.ChannelScan.SkipChannels = ""
+	Config().Global.Software.ChannelScan.SkipChannels = ""
 	if scanSkipped(scanChannelStruct{chanID: 1, chanName: "Root"}) {
 		t.Error("empty skip list should not skip any channel")
 	}
@@ -151,12 +151,12 @@ func scanDwellTestSetup(t *testing.T, dwellMsecs int, hangMsecs int) (*Talkkonne
 	t.Helper()
 
 	connected := IsConnected.Load()
-	dwell := Config.Global.Software.ChannelScan.DwellTimeMsecs
-	hang := Config.Global.Software.ChannelScan.HangTimeMsecs
+	dwell := Config().Global.Software.ChannelScan.DwellTimeMsecs
+	hang := Config().Global.Software.ChannelScan.HangTimeMsecs
 
 	IsConnected.Store(true)
-	Config.Global.Software.ChannelScan.DwellTimeMsecs = dwellMsecs
-	Config.Global.Software.ChannelScan.HangTimeMsecs = hangMsecs
+	Config().Global.Software.ChannelScan.DwellTimeMsecs = dwellMsecs
+	Config().Global.Software.ChannelScan.HangTimeMsecs = hangMsecs
 	scanVoiceActivity.Range(func(key, _ interface{}) bool {
 		scanVoiceActivity.Delete(key)
 		return true
@@ -164,8 +164,8 @@ func scanDwellTestSetup(t *testing.T, dwellMsecs int, hangMsecs int) (*Talkkonne
 
 	return &Talkkonnect{}, func() {
 		IsConnected.Store(connected)
-		Config.Global.Software.ChannelScan.DwellTimeMsecs = dwell
-		Config.Global.Software.ChannelScan.HangTimeMsecs = hang
+		Config().Global.Software.ChannelScan.DwellTimeMsecs = dwell
+		Config().Global.Software.ChannelScan.HangTimeMsecs = hang
 		scanHolding.Store(false)
 	}
 }

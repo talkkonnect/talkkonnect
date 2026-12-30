@@ -48,7 +48,7 @@ const provisioningTimeout = 30 * time.Second
 
 // autoProvision downloads the config and returns where it saved it.
 func autoProvision() (string, error) {
-	config := Config.Global.Software.AutoProvisioning
+	config := Config().Global.Software.AutoProvisioning
 
 	name := config.TkID
 	if len(name) < 8 {

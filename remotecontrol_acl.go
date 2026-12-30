@@ -26,7 +26,7 @@ var (
 // reloadRemoteControlNetworkACLFromConfig parses <networkacl> under <remotecontrol> and
 // refreshes the in-memory CIDR list used by the HTTP API and SSH remote console.
 func reloadRemoteControlNetworkACLFromConfig() {
-	cfg := Config.Global.Software.RemoteControl.NetworkACL
+	cfg := Config().Global.Software.RemoteControl.NetworkACL
 	var nets []*net.IPNet
 	for _, n := range cfg.Network {
 		cidr := strings.TrimSpace(n.CIDR)
@@ -50,7 +50,7 @@ func reloadRemoteControlNetworkACLFromConfig() {
 	remoteControlACLNets = nets
 	remoteControlACLMu.Unlock()
 
-	if remoteControlACLEnabled {
+	if active {
 		log.Printf("info: Remote control network ACL active with %d CIDR rule(s) (HTTP API and SSH console)\n", len(nets))
 	}
 }

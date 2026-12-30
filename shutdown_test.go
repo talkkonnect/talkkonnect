@@ -8,7 +8,7 @@ import (
 // The clean up ends the main loop, and the process used to be gone before the power was off.
 func TestShutdownWaitsForPowerOff(t *testing.T) {
 	restoreConfig(t)
-	Config = ConfigStruct{}
+	setConfig(&ConfigStruct{})
 	savedApp, savedExit, savedOff, savedDelay := appTalkkonnect, exitProcess, powerOff, powerOffDelay
 	t.Cleanup(func() {
 		appTalkkonnect, exitProcess, powerOff, powerOffDelay = savedApp, savedExit, savedOff, savedDelay
@@ -44,7 +44,7 @@ func TestShutdownWaitsForPowerOff(t *testing.T) {
 
 func TestQuitDoesNotPowerOff(t *testing.T) {
 	restoreConfig(t)
-	Config = ConfigStruct{}
+	setConfig(&ConfigStruct{})
 	savedApp, savedExit, savedOff := appTalkkonnect, exitProcess, powerOff
 	t.Cleanup(func() {
 		appTalkkonnect, exitProcess, powerOff = savedApp, savedExit, savedOff

@@ -24,12 +24,12 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedPlay := IsPlayStream.Load()
 	savedStream := pstream.Load()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		IsPlayStream.Store(savedPlay)
 		pstream.Store(savedStream)
@@ -46,8 +46,8 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			os.Remove(filepath.Join(bin, "calls"))
-			Config = ConfigStruct{}
-			panicConfig := &Config.Global.Hardware.PanicFunction
+			setConfig(&ConfigStruct{})
+			panicConfig := &Config().Global.Hardware.PanicFunction
 			panicConfig.Enabled, panicConfig.SendIdent, panicConfig.SendGpsLocation = true, true, test.gps
 			panicConfig.Message, panicConfig.FilenameAndPath, panicConfig.Volume = "Need Help!", "alarm.wav", 50
 
@@ -88,16 +88,16 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 
 // A second alert starts the time over, the timer of the first must not end it.
 func TestPanicTxLock(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedStream := pstream.Load()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		pstream.Store(savedStream)
 	})
-	Config = ConfigStruct{}
-	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 1
+	setConfig(&ConfigStruct{})
+	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 1
 
 	client, _ := dialTestMumble(t, gumble.NewConfig(), nil)
 	IsConnected.Store(true)
@@ -138,15 +138,15 @@ func TestPanicTxLock(t *testing.T) {
 
 // Stopping right after starting used to be able to hang for good.
 func TestTransmitStopRightAfterStart(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedStream := pstream.Load()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		pstream.Store(savedStream)
 	})
-	Config = ConfigStruct{}
+	setConfig(&ConfigStruct{})
 
 	client, _ := dialTestMumble(t, gumble.NewConfig(), nil)
 	IsConnected.Store(true)

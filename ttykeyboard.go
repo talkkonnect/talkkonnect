@@ -7,14 +7,17 @@ package talkkonnect
 import "log"
 
 func (b *Talkkonnect) TTYKeyboard() {
-	if len(TTYKeyMap) == 0 {
+	keyMapMu.RLock()
+	keys := len(TTYKeyMap)
+	keyMapMu.RUnlock()
+	if keys == 0 {
 		return
 	}
-	if len(Config.Global.Hardware.TTYKeyboard.TTYKeyboardPaths) == 0 {
+	if len(Config().Global.Hardware.TTYKeyboard.TTYKeyboardPaths) == 0 {
 		log.Println("warn: TTY keyboard bindings are configured but no ttykeyboarddevpath is set; TTY keyboard disabled")
 		return
 	}
-	for _, devicePath := range Config.Global.Hardware.TTYKeyboard.TTYKeyboardPaths {
-		go b.evdevKeyboardListener(devicePath, "TTY Keyboard", ttyKey, Config.Global.Hardware.TTYKeyboard.NumlockScanID)
+	for _, devicePath := range Config().Global.Hardware.TTYKeyboard.TTYKeyboardPaths {
+		go b.evdevKeyboardListener(devicePath, "TTY Keyboard", ttyKey, Config().Global.Hardware.TTYKeyboard.NumlockScanID)
 	}
 }

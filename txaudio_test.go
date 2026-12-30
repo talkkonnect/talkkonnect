@@ -190,7 +190,7 @@ func voxTest(t *testing.T) (*Talkkonnect, *fakeMic) {
 	ReceivingVoice.Store(false)
 	vox.keyed.Store(false)
 	t.Cleanup(func() { ReceivingVoice.Store(savedReceiving); vox.keyed.Store(false) })
-	c := &Config.Global.Software.Settings.TXAudio.VOX
+	c := &Config().Global.Software.Settings.TXAudio.VOX
 	c.Enabled, c.HangTimeMs = true, 200
 	return b, mic
 }
@@ -234,7 +234,7 @@ func TestVOXTransmitsWhileSomebodySpeaks(t *testing.T) {
 
 func TestVOXStaysQuiet(t *testing.T) {
 	for name, set := range map[string]func(){
-		"disabled":     func() { Config.Global.Software.Settings.TXAudio.VOX.Enabled = false },
+		"disabled":     func() { Config().Global.Software.Settings.TXAudio.VOX.Enabled = false },
 		"receiving":    func() { ReceivingVoice.Store(true) },
 		"disconnected": func() { IsConnected.Store(false) },
 		"panic":        func() { txLocked.Store(true) },
@@ -292,7 +292,7 @@ func TestVOXStoppedByHandWaitsForQuiet(t *testing.T) {
 
 func TestVOXTimeLimit(t *testing.T) {
 	b, mic := voxTest(t)
-	Config.Global.Software.Settings.TXAudio.VOX.MaxTXSecs = 1
+	Config().Global.Software.Settings.TXAudio.VOX.MaxTXSecs = 1
 	mic.set(8000)
 	runVOX(&voxMonitor{b: b}, 1600*time.Millisecond)
 	if b.IsTransmitting.Load() {
@@ -366,8 +366,6 @@ func TestVOXPrerollIsSentFirst(t *testing.T) {
 
 func TestVOXInput(t *testing.T) {
 	restoreConfig(t)
-	enabled := &Config.Global.Software.Settings.TXAudio.VOX.Enabled
-	*enabled = false
 	for i, test := range []struct {
 		state            uint
 		pushbutton, want bool
@@ -376,23 +374,21 @@ func TestVOXInput(t *testing.T) {
 		{0, true, true}, {1, true, true}, {0, true, false}, {1, true, false}, // every press changes over
 	} {
 		voxInput(test.state, test.pushbutton)
-		if *enabled != test.want {
-			t.Errorf("step %d: VOX = %v, want %v", i, *enabled, test.want)
+		if txAudioConfig().VOX.Enabled != test.want {
+			t.Errorf("step %d: VOX = %v, want %v", i, txAudioConfig().VOX.Enabled, test.want)
 		}
 	}
 }
 
 func TestVOXKeyboard(t *testing.T) {
 	restoreConfig(t)
-	enabled := &Config.Global.Software.Settings.TXAudio.VOX.Enabled
-	*enabled = false
 	for i, test := range []struct {
 		command string
 		want    bool
 	}{{"voxon", true}, {"voxon", true}, {"voxoff", false}, {"voxtoggle", true}, {"voxtoggle", false}} {
 		(&Talkkonnect{}).executeKeyboardCommand(KBStruct{Command: test.command})
-		if *enabled != test.want {
-			t.Errorf("step %d, %s: VOX = %v, want %v", i, test.command, *enabled, test.want)
+		if txAudioConfig().VOX.Enabled != test.want {
+			t.Errorf("step %d, %s: VOX = %v, want %v", i, test.command, txAudioConfig().VOX.Enabled, test.want)
 		}
 	}
 }
@@ -406,12 +402,12 @@ func TestVOXControlsPassConfigCheck(t *testing.T) {
 		<keyboard><command action="voxon" enabled="true"><usbkeyboard scanid="47" enabled="true"/></command>
 		<command action="voxoff" enabled="true"><usbkeyboard scanid="48" enabled="true"/></command>
 		<command action="voxtoggle" enabled="true"><usbkeyboard scanid="49" enabled="true"/></command></keyboard>
-		</hardware></global></document>`), &Config)
+		</hardware></global></document>`), Config())
 	if err != nil {
 		t.Fatal(err)
 	}
-	CheckConfigSanity(false)
-	pins, commands := Config.Global.Hardware.IO.Pins.Pin, Config.Global.Hardware.Keyboard.Command
+	CheckConfigSanity()
+	pins, commands := Config().Global.Hardware.IO.Pins.Pin, Config().Global.Hardware.Keyboard.Command
 	if len(pins) == 0 || !pins[len(pins)-1].Enabled {
 		t.Error("the vox pin is disabled")
 	}

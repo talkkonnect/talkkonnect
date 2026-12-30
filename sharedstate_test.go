@@ -68,7 +68,7 @@ func TestHopServerKeepsTheAccountInUse(t *testing.T) {
 func TestConnectionLostWhileTransmitting(t *testing.T) {
 	for _, processed := range []bool{false, true} {
 		b := txTest(t)
-		Config.Global.Software.Settings.TXAudio.AGC.Enabled = processed
+		Config().Global.Software.Settings.TXAudio.AGC.Enabled = processed
 		client := b.Client.Load()
 		for i := 0; i < 10; i++ {
 			mic := &fakeMic{}

@@ -17,14 +17,14 @@ func (m mqttTestMessage) Ack()              {}
 
 // A message from the broker must never take the process down.
 func TestMQTTCommandsDoNotPanic(t *testing.T) {
-	savedConfig := Config
-	defer func() { Config = savedConfig }()
-	Config = vtParse(t, `<document><global><software><remotecontrol><mqtt enabled="true"><commands>
+	savedConfig := saveConfig()
+	defer func() { setConfig(savedConfig) }()
+	useConfig(t, `<document><global><software><remotecontrol><mqtt enabled="true"><commands>
 		<command action="mute-toggle" enabled="true"/>
 		<command action="ttsannouncement" enabled="true"/>
 		<command action="relay" enabled="true"/>
 	</commands></mqtt></remotecontrol></software></global></document>`)
-	if len(Config.Global.Software.RemoteControl.MQTT.Commands.Command) != 3 {
+	if len(Config().Global.Software.RemoteControl.MQTT.Commands.Command) != 3 {
 		t.Fatal("test config did not declare the commands")
 	}
 

@@ -94,7 +94,7 @@ func trackingInput(state uint, pushbutton bool) {
 // startTraccar reports every position that is read to the Traccar server, and with
 // <trackintervalsecs> set also reads one that often.
 func startTraccar(ctx context.Context) {
-	traccar := Config.Global.Hardware.Traccar
+	traccar := Config().Global.Hardware.Traccar
 	if !traccar.Enabled || !traccar.Track {
 		return
 	}
@@ -122,7 +122,7 @@ func startTraccar(ctx context.Context) {
 // traccarServer returns the address for the protocol in use. It can be written as an
 // attribute or as an element.
 func traccarServer() (server, port string) {
-	protocol := Config.Global.Hardware.Traccar.Protocol
+	protocol := Config().Global.Hardware.Traccar.Protocol
 	switch protocol.Name {
 	case "osmand":
 		server, port = cmp.Or(protocol.Osmand.ServerURL, protocol.Osmand.ServerURLAttr), protocol.Osmand.Port
@@ -171,7 +171,7 @@ func trackPosition(ctx context.Context, interval time.Duration) {
 
 // reportToTraccar sends one position and shows and plays how that went.
 func reportToTraccar(position GNSSDataStruct) {
-	protocol := Config.Global.Hardware.Traccar.Protocol
+	protocol := Config().Global.Hardware.Traccar.Protocol
 	if protocol.Name == "t55" {
 		if err := sendT55(net.JoinHostPort(traccarServer()), position); err != nil {
 			log.Println("error: Failed Communication with Traccar Server with error ", err)
@@ -207,7 +207,7 @@ func reportToTraccar(position GNSSDataStruct) {
 }
 
 func traccarURL(position GNSSDataStruct) string {
-	traccar := Config.Global.Hardware.Traccar
+	traccar := Config().Global.Hardware.Traccar
 	server, port := traccarServer()
 	query := url.Values{"id": {traccar.ClientId}}
 	if traccar.Protocol.Name == "opengts" {
@@ -233,7 +233,7 @@ func sendT55(address string, position GNSSDataStruct) error {
 	if err := conn.SetDeadline(time.Now().Add(t55Pause + traccarTimeout)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(conn, "$PGID,%s*0F\r\n", Config.Global.Hardware.Traccar.ClientId); err != nil {
+	if _, err := fmt.Fprintf(conn, "$PGID,%s*0F\r\n", Config().Global.Hardware.Traccar.ClientId); err != nil {
 		return err
 	}
 	time.Sleep(t55Pause)
@@ -242,7 +242,7 @@ func sendT55(address string, position GNSSDataStruct) error {
 }
 
 func playTraccarSound(event string) {
-	if !Config.Global.Hardware.Traccar.TraccarDiagSounds {
+	if !Config().Global.Hardware.Traccar.TraccarDiagSounds {
 		return
 	}
 	sound := findEventSound(event)
@@ -258,10 +258,10 @@ func playTraccarSound(event string) {
 func showTraccar(title string, position GNSSDataStruct) {
 	latitude, longitude, course := fmt.Sprintf("%f", position.Lattitude), fmt.Sprintf("%f", position.Longitude), fmt.Sprintf("%f", position.Course)
 	speed := fmt.Sprintf("%.2f", position.Speed*1.852)
-	if Config.Global.Hardware.LCD.Enabled && Config.Global.Hardware.Traccar.DeviceScreenEnabled {
+	if Config().Global.Hardware.LCD.Enabled && Config().Global.Hardware.Traccar.DeviceScreenEnabled {
 		showLCD("nil", title+" "+time.Now().Format("15:04:05"), "lat:"+latitude+" c:"+course, "lon:"+longitude+" s:"+speed)
 	}
-	if Config.Global.Hardware.OLED.Enabled {
+	if Config().Global.Hardware.OLED.Enabled {
 		oledDisplay(false, 4, OLEDStartColumn, title+" "+position.DateTime.Format("15:04:05"))
 		oledDisplay(false, 5, OLEDStartColumn, "lat: "+latitude)
 		oledDisplay(false, 6, OLEDStartColumn, "lon: "+longitude)

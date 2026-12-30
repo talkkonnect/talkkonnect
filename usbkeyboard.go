@@ -31,7 +31,7 @@
 package talkkonnect
 
 func (b *Talkkonnect) USBKeyboard() {
-	for _, devicePath := range Config.Global.Hardware.USBKeyboard.USBKeyboardPaths {
-		go b.evdevKeyboardListener(devicePath, "USB Keyboard", usbKey, Config.Global.Hardware.USBKeyboard.NumlockScanID)
+	for _, devicePath := range Config().Global.Hardware.USBKeyboard.USBKeyboardPaths {
+		go b.evdevKeyboardListener(devicePath, "USB Keyboard", usbKey, Config().Global.Hardware.USBKeyboard.NumlockScanID)
 	}
 }

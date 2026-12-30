@@ -89,10 +89,10 @@ func TestMulticastConfigDefaults(t *testing.T) {
 	restore := multicastTestConfig(t, "239.0.1.10", 5004)
 	defer restore()
 
-	Config.Global.Software.Multicast.PacketMS = 0
-	Config.Global.Software.Multicast.L16PayloadType = 0
-	Config.Global.Software.Multicast.HangoverMS = 0
-	Config.Global.Software.Multicast.Volume = 0
+	Config().Global.Software.Multicast.PacketMS = 0
+	Config().Global.Software.Multicast.L16PayloadType = 0
+	Config().Global.Software.Multicast.HangoverMS = 0
+	Config().Global.Software.Multicast.Volume = 0
 	multicastConfigureFromXML()
 
 	cfg := multicastConfigSnapshot()
@@ -115,16 +115,16 @@ func TestMulticastConfigDefaults(t *testing.T) {
 func TestMulticastSanityChecksRepairConfig(t *testing.T) {
 	restore := multicastTestConfig(t, "10.0.0.5", 5005) // unicast address, odd port
 	defer restore()
-	Config.Global.Software.Multicast.Codec = "opus"
-	Config.Global.Software.Multicast.PacketMS = 17
-	Config.Global.Software.Multicast.L16PayloadType = 8
-	Config.Global.Software.Multicast.TTL = 999
+	Config().Global.Software.Multicast.Codec = "opus"
+	Config().Global.Software.Multicast.PacketMS = 17
+	Config().Global.Software.Multicast.L16PayloadType = 8
+	Config().Global.Software.Multicast.TTL = 999
 
-	if warnings := checkMulticastConfigSanity(); warnings == 0 {
+	if warnings := checkMulticastConfigSanity(Config()); warnings == 0 {
 		t.Fatal("expected warnings for a unicast group, bad codec, odd port and bad payload type")
 	}
 
-	mc := Config.Global.Software.Multicast
+	mc := Config().Global.Software.Multicast
 	if mc.Enabled {
 		t.Error("a non-multicast group should disable the section")
 	}
@@ -171,9 +171,9 @@ func TestMulticastUserFilter(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		Config.Global.Software.Multicast.Include.User = tc.include
-		Config.Global.Software.Multicast.Exclude.User = tc.exclude
-		Config.Global.Software.Multicast.AllChannels = tc.allChannels
+		Config().Global.Software.Multicast.Include.User = tc.include
+		Config().Global.Software.Multicast.Exclude.User = tc.exclude
+		Config().Global.Software.Multicast.AllChannels = tc.allChannels
 		multicastConfigureFromXML()
 
 		if got := multicastAllowsUser(tc.user, tc.channel); got != tc.want {
@@ -374,7 +374,7 @@ func TestMulticastRXTap(t *testing.T) {
 
 	// An excluded talker must not reach the group. Drain first, then let the
 	// hangover expire so the mixer is idle before the excluded user talks.
-	Config.Global.Software.Multicast.Exclude.User = []string{"bob"}
+	Config().Global.Software.Multicast.Exclude.User = []string{"bob"}
 	multicastConfigureFromXML()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -467,29 +467,29 @@ func multicastTestSocket(t *testing.T) (*net.UDPConn, int) {
 func multicastTestConfig(t *testing.T, group string, port int) func() {
 	t.Helper()
 
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedSnapshot := multicastConfigSnapshot()
 
-	Config.Global.Software.Multicast.Enabled = true
-	Config.Global.Software.Multicast.Group = group
-	Config.Global.Software.Multicast.Port = port
-	Config.Global.Software.Multicast.Codec = "pcmu"
-	Config.Global.Software.Multicast.TTL = 1
-	Config.Global.Software.Multicast.Interface = ""
-	Config.Global.Software.Multicast.PacketMS = 20
-	Config.Global.Software.Multicast.L16PayloadType = 96
-	Config.Global.Software.Multicast.Volume = 100
-	Config.Global.Software.Multicast.AllChannels = true
-	Config.Global.Software.Multicast.HangoverMS = 200
-	Config.Global.Software.Multicast.Include.User = nil
-	Config.Global.Software.Multicast.Exclude.User = nil
+	Config().Global.Software.Multicast.Enabled = true
+	Config().Global.Software.Multicast.Group = group
+	Config().Global.Software.Multicast.Port = port
+	Config().Global.Software.Multicast.Codec = "pcmu"
+	Config().Global.Software.Multicast.TTL = 1
+	Config().Global.Software.Multicast.Interface = ""
+	Config().Global.Software.Multicast.PacketMS = 20
+	Config().Global.Software.Multicast.L16PayloadType = 96
+	Config().Global.Software.Multicast.Volume = 100
+	Config().Global.Software.Multicast.AllChannels = true
+	Config().Global.Software.Multicast.HangoverMS = 200
+	Config().Global.Software.Multicast.Include.User = nil
+	Config().Global.Software.Multicast.Exclude.User = nil
 	multicastConfigureFromXML()
 
 	// Names the tests use in log lines, so a failure says which case it was.
 	t.Logf("multicast test destination %s:%s", group, strconv.Itoa(port))
 
 	return func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		multicastCfgMu.Lock()
 		multicastCfg = savedSnapshot
 		multicastCfgMu.Unlock()

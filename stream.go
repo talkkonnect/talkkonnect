@@ -87,11 +87,11 @@ type Stream struct {
 }
 
 func openalInputDeviceName() string {
-	return Config.Global.Software.Settings.OpenALInputDevice
+	return Config().Global.Software.Settings.OpenALInputDevice
 }
 
 func openalOutputDeviceName() string {
-	return Config.Global.Software.Settings.OpenALOutputDevice
+	return Config().Global.Software.Settings.OpenALOutputDevice
 }
 
 func openalDeviceLabel(name string) string {
@@ -139,7 +139,7 @@ func LogOpenALDevices() {
 	log.Printf("info: OpenAL playback devices: %v", openal.PlaybackDevices())
 	log.Printf("info: Using openalinputdevice=%q", openalDeviceLabel(openalInputDeviceName()))
 	log.Printf("info: Using openaloutputdevice=%q", openalDeviceLabel(openalOutputDeviceName()))
-	log.Printf("info: Using localplaybackdevice=%q", openalDeviceLabel(Config.Global.Software.Settings.LocalPlaybackDevice))
+	log.Printf("info: Using localplaybackdevice=%q", openalDeviceLabel(Config().Global.Software.Settings.LocalPlaybackDevice))
 }
 
 func (b *Talkkonnect) New(client *gumble.Client) (*Stream, error) {
@@ -399,13 +399,13 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				}
 				userName, channelName := userAndChannel(s.client, e.User)
 				internetRadioNotifyVoiceOrTX()
-				TalkedTicker.Reset(Config.Global.Hardware.VoiceActivityTimermsecs * time.Millisecond)
+				TalkedTicker.Reset(Config().Global.Hardware.VoiceActivityTimermsecs * time.Millisecond)
 				if ScanIsRunning() {
 					noteScanVoiceActivity(channelName)
 				}
-				if Config.Global.Software.IgnoreUser.IgnoreUserEnabled {
-					if len(Config.Global.Software.IgnoreUser.IgnoreUserRegex) > 0 {
-						if checkRegex(Config.Global.Software.IgnoreUser.IgnoreUserRegex, userName) {
+				if Config().Global.Software.IgnoreUser.IgnoreUserEnabled {
+					if len(Config().Global.Software.IgnoreUser.IgnoreUserRegex) > 0 {
+						if checkRegex(Config().Global.Software.IgnoreUser.IgnoreUserRegex, userName) {
 							continue
 						}
 					}
@@ -414,7 +414,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				interruptReplay()
 
 				// only the first of several who start to speak ends the stream
-				if Config.Global.Software.Settings.CancellableStream && NowStreaming.CompareAndSwap(true, false) {
+				if Config().Global.Software.Settings.CancellableStream && NowStreaming.CompareAndSwap(true, false) {
 					IsPlayStream.Store(false)
 					if playing := pstream.Load(); playing != nil {
 						playing.Stop()
@@ -425,7 +425,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				if samples > cap(raw) {
 					continue
 				}
-				if alcCfg := Config.Global.Software.Settings.RXALC; alcCfg.Enabled {
+				if alcCfg := Config().Global.Software.Settings.RXALC; alcCfg.Enabled {
 					alc.process(packet.AudioBuffer, raw[:], alcCfg.params())
 					overEnd.Reset(rxALCOverGap)
 					recordRXAudioLevelPCM(raw[:samples*2])
@@ -637,7 +637,7 @@ func (b *Talkkonnect) splayIntoStreamWithOptions(filepath string, vol float32, o
 func (b *Talkkonnect) OpenStream() {
 	if stream, err := b.New(b.Client.Load()); err != nil {
 
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("Stream Error!", "nil", "nil", "nil")
 			}

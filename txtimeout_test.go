@@ -8,7 +8,7 @@ import (
 
 func txTimeoutTest(t *testing.T) *Talkkonnect {
 	b := txTest(t)
-	Config.Global.Software.Settings.TXTimeoutSecs = 1
+	Config().Global.Software.Settings.TXTimeoutSecs = 1
 	pttKeyTimedOut.Store(false)
 	t.Cleanup(func() { stopTXTimeout(); pttKeyTimedOut.Store(false) })
 	return b
@@ -73,7 +73,7 @@ func TestTXTimeoutCountsEachTransmission(t *testing.T) {
 
 func TestTXTimeoutOff(t *testing.T) {
 	b := txTimeoutTest(t)
-	Config.Global.Software.Settings.TXTimeoutSecs = 0
+	Config().Global.Software.Settings.TXTimeoutSecs = 0
 	b.TransmitStart()
 	time.Sleep(pastTXTimeout)
 	if !b.IsTransmitting.Load() {
@@ -83,7 +83,7 @@ func TestTXTimeoutOff(t *testing.T) {
 
 func TestTXTimeoutLeavesThePanicAlertAlone(t *testing.T) {
 	b := txTimeoutTest(t)
-	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
+	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
 	b.TransmitStart()
 	b.stopTransmitting() // as playPanicAlarm does
 	b.TxLockTimer()

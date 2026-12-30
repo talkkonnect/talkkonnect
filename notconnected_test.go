@@ -5,19 +5,19 @@ import "testing"
 // The SSH console and the HTTP API accept commands before Mumble is connected and
 // while it reconnects. These used to dereference a nil client or stream.
 func TestCommandsWhileNotConnected(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedIndex := AccountIndex
 	savedConnected := IsConnected.Load()
 	savedPlay := IsPlayStream.Load()
 	savedStream := pstream.Load()
 	defer func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		AccountIndex = savedIndex
 		IsConnected.Store(savedConnected)
 		IsPlayStream.Store(savedPlay)
 		pstream.Store(savedStream)
 	}()
-	Config = vtParse(t, vtTestDoc) // account 0 is default and has targets 1 and 3
+	useConfig(t, vtTestDoc) // account 0 is default and has targets 1 and 3
 	AccountIndex = 0
 	IsConnected.Store(false)
 	IsPlayStream.Store(false)

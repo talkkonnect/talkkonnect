@@ -153,7 +153,7 @@ func Init(file string, ServerIndex string) int {
 		return 0
 	}
 
-	if Config.Global.Software.Settings.SingleInstance {
+	if Config().Global.Software.Settings.SingleInstance {
 		lockFile, err := singleinstance.CreateLockFile("talkkonnect.lock")
 		if err != nil {
 			log.Println("error: Another Instance of talkkonnect is already running!!, Killing this Instance")
@@ -164,17 +164,17 @@ func Init(file string, ServerIndex string) int {
 		defer lockFile.Close()
 	}
 
-	if Config.Global.Software.Settings.Logging == "screen" {
+	if Config().Global.Software.Settings.Logging == "screen" {
 		prefixLogSetFlags(log.Ldate | log.Ltime)
 	}
 
-	if Config.Global.Software.Settings.Logging == "screenwithlineno" || Config.Global.Software.Settings.Logging == "screenandfilewithlineno" {
+	if Config().Global.Software.Settings.Logging == "screenwithlineno" || Config().Global.Software.Settings.Logging == "screenandfilewithlineno" {
 		prefixLogSetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 	}
 
 	ApplyCologMinLevelFromConfig()
 
-	if Config.Global.Software.AutoProvisioning.Enabled {
+	if Config().Global.Software.AutoProvisioning.Enabled {
 		log.Println("info: Contacting http Provisioning Server Pls Wait")
 		provisioned, err := autoProvision()
 		time.Sleep(5 * time.Second)
@@ -208,10 +208,10 @@ func Init(file string, ServerIndex string) int {
 
 	b.setupCologOutputAndStartBottomCLI()
 
-	if Config.Global.Software.RemoteControl.MQTT.Enabled {
+	if Config().Global.Software.RemoteControl.MQTT.Enabled {
 		log.Printf("info: Attempting to Contact MQTT Server")
-		log.Printf("info: MQTT Broker      : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
-		log.Printf("info: Subscribed topic : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic)
+		log.Printf("info: MQTT Broker      : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
+		log.Printf("info: Subscribed topic : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic)
 		go b.mqttsubscribe()
 	} else {
 		log.Printf("info: MQTT Server Subscription Disabled in Config")
@@ -273,7 +273,7 @@ func Init(file string, ServerIndex string) int {
 // startAccountIndex picks the account to connect to, counting only those marked default:
 // <nextserverindex> when it is set, otherwise the -serverindex flag.
 func startAccountIndex(serverIndexFlag string) int {
-	index := Config.Global.Software.Settings.NextServerIndex
+	index := Config().Global.Software.Settings.NextServerIndex
 	if index <= 0 {
 		index, _ = strconv.Atoi(serverIndexFlag)
 	}
@@ -287,28 +287,28 @@ func startAccountIndex(serverIndexFlag string) int {
 // setupCologOutputAndStartBottomCLI opens the log file, wires prefix-level logging (screen+file + optional bottom CLI), and starts the bottom CLI goroutine.
 // Called from Init as soon as Talkkonnect exists so the prompt and scroll region are ready before MQTT, HTTP, and ClientStart.
 func (b *Talkkonnect) setupCologOutputAndStartBottomCLI() {
-	f, err := os.OpenFile(Config.Global.Software.Settings.LogFilenameAndPath, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
-	log.Println("info: Trying to Open File ", Config.Global.Software.Settings.LogFilenameAndPath)
+	f, err := os.OpenFile(Config().Global.Software.Settings.LogFilenameAndPath, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
+	log.Println("info: Trying to Open File ", Config().Global.Software.Settings.LogFilenameAndPath)
 	if err != nil {
 		FatalCleanUp("Problem Opening talkkonnect.log file " + err.Error())
 		return
 	}
 
 	logOut := io.Writer(os.Stdout)
-	switch Config.Global.Software.Settings.Logging {
+	switch Config().Global.Software.Settings.Logging {
 	case "screenandfile":
-		log.Println("info: Logging is set to: ", Config.Global.Software.Settings.Logging)
+		log.Println("info: Logging is set to: ", Config().Global.Software.Settings.Logging)
 		logOut = io.MultiWriter(os.Stdout, f)
 		prefixLogSetFlags(log.Ldate | log.Ltime)
 	case "screenandfilewithlineno":
-		log.Println("info: Logging is set to: ", Config.Global.Software.Settings.Logging)
+		log.Println("info: Logging is set to: ", Config().Global.Software.Settings.Logging)
 		logOut = io.MultiWriter(os.Stdout, f)
 		prefixLogSetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 	}
 	if bottomTerminalCLIShouldWrap() {
 		logOut = newBottomCLILogWriter(logOut)
 		SafeGo(b.runBottomTerminalCLI)
-	} else if Config.Global.Software.RemoteSSHConsole.Enabled && DaemonMode {
+	} else if Config().Global.Software.RemoteSSHConsole.Enabled && DaemonMode {
 		// Daemon: stdout is usually not a TTY, so the bottom CLI log wrapper is skipped.
 		// Still mirror each log line to embedded SSH sessions (same DECSTBM + prompt as local).
 		logOut = newBottomCLISSHMirrorLogWriter(logOut)
@@ -321,19 +321,21 @@ func (b *Talkkonnect) ClientStart() {
 
 	// Daemon-mode SSH console must listen before Mumble connects; otherwise a down
 	// server blocks forever on FatalCleanUp and nothing binds on the remote port.
-	if Config.Global.Software.RemoteSSHConsole.Enabled && DaemonMode {
+	if Config().Global.Software.RemoteSSHConsole.Enabled && DaemonMode {
 		go b.runRemoteSSHConsoleDaemon()
 	}
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
-		if Config.Global.Hardware.GPIOOffset > 0 {
-			for item, pins := range Config.Global.Hardware.IO.Pins.Pin {
-				if pins.Enabled && pins.Type != "mcp23017" { // those are numbered on their own chip
-					newPinNo := Config.Global.Hardware.GPIOOffset + pins.PinNo
-					log.Printf("info: Offsetting GPIO PinNo=%v -> %v Name=%v\n", pins.PinNo, newPinNo, pins.Name)
-					Config.Global.Hardware.IO.Pins.Pin[item].PinNo = newPinNo
+	if Config().Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.GPIOOffset > 0 {
+			changeConfig(func(config *ConfigStruct) {
+				for item, pins := range config.Global.Hardware.IO.Pins.Pin {
+					if pins.Enabled && pins.Type != "mcp23017" { // those are numbered on their own chip
+						newPinNo := config.Global.Hardware.GPIOOffset + pins.PinNo
+						log.Printf("info: Offsetting GPIO PinNo=%v -> %v Name=%v\n", pins.PinNo, newPinNo, pins.Name)
+						config.Global.Hardware.IO.Pins.Pin[item].PinNo = newPinNo
+					}
 				}
-			}
+			})
 		}
 	}
 
@@ -342,7 +344,7 @@ func (b *Talkkonnect) ClientStart() {
 
 	log.Printf("info: [%d] Default Mumble Accounts Found in XML config\n", AccountCount)
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		log.Println("info: Target Board Set as RPI (gpio enabled) ")
 		b.initGPIO()
 		GPIOOutAll("led/relay", "off")
@@ -354,10 +356,10 @@ func (b *Talkkonnect) ClientStart() {
 		log.Println("debug: Target Board Set as PC (gpio disabled) ")
 	}
 
-	if (Config.Global.Hardware.TargetBoard == "rpi" && Config.Global.Hardware.LCD.BacklightTimerEnabled) && (OLEDEnabled || Config.Global.Hardware.LCD.Enabled) {
+	if (Config().Global.Hardware.TargetBoard == "rpi" && Config().Global.Hardware.LCD.BacklightTimerEnabled) && (OLEDEnabled || Config().Global.Hardware.LCD.Enabled) {
 
 		log.Println("debug: Backlight Timer Enabled by Config")
-		BackLightTime.Reset(time.Duration(Config.Global.Hardware.LCD.BackLightTimeoutSecs) * time.Second)
+		BackLightTime.Reset(time.Duration(Config().Global.Hardware.LCD.BackLightTimeoutSecs) * time.Second)
 
 		go func() {
 			for {
@@ -387,7 +389,7 @@ func (b *Talkkonnect) ClientStart() {
 
 	talkkonnectBanner("\x1b[0;44m") // add blue background to banner reference https://www.lihaoyi.com/post/BuildyourownCommandLinewithANSIescapecodes.html#background-colors
 
-	err := volume.Unmute(Config.Global.Software.Settings.OutputDevice)
+	err := volume.Unmute(Config().Global.Software.Settings.OutputDevice)
 
 	if err != nil {
 		log.Println("error: Unable to Unmute ", err)
@@ -415,19 +417,19 @@ func (b *Talkkonnect) ClientStart() {
 		return
 	}
 
-	if (Config.Global.Hardware.HeartBeat.Enabled) && (Config.Global.Hardware.TargetBoard == "rpi") {
-		HeartBeat := time.NewTicker(time.Duration(Config.Global.Hardware.HeartBeat.Periodmsecs) * time.Millisecond)
+	if (Config().Global.Hardware.HeartBeat.Enabled) && (Config().Global.Hardware.TargetBoard == "rpi") {
+		HeartBeat := time.NewTicker(time.Duration(Config().Global.Hardware.HeartBeat.Periodmsecs) * time.Millisecond)
 
 		go func() {
 			for range HeartBeat.C {
-				timer1 := time.NewTimer(time.Duration(Config.Global.Hardware.HeartBeat.LEDOnmsecs) * time.Millisecond)
-				timer2 := time.NewTimer(time.Duration(Config.Global.Hardware.HeartBeat.LEDOffmsecs) * time.Millisecond)
+				timer1 := time.NewTimer(time.Duration(Config().Global.Hardware.HeartBeat.LEDOnmsecs) * time.Millisecond)
+				timer2 := time.NewTimer(time.Duration(Config().Global.Hardware.HeartBeat.LEDOffmsecs) * time.Millisecond)
 				<-timer1.C
-				if Config.Global.Hardware.HeartBeat.Enabled {
+				if Config().Global.Hardware.HeartBeat.Enabled {
 					GPIOOutPin("heartbeat", "on")
 				}
 				<-timer2.C
-				if Config.Global.Hardware.HeartBeat.Enabled {
+				if Config().Global.Hardware.HeartBeat.Enabled {
 					GPIOOutPin("heartbeat", "off")
 				}
 				if KillHeartBeat.Load() {
@@ -438,7 +440,7 @@ func (b *Talkkonnect) ClientStart() {
 		}()
 	}
 
-	if Config.Global.Software.Beacon.Enabled {
+	if Config().Global.Software.Beacon.Enabled {
 		b.beaconPlay()
 	}
 
@@ -456,14 +458,14 @@ func (b *Talkkonnect) ClientStart() {
 		LCDIsDark.Store(false)
 	}
 
-	if Config.Global.Hardware.AudioRecordFunction.Enabled {
+	if Config().Global.Hardware.AudioRecordFunction.Enabled {
 
-		if Config.Global.Hardware.AudioRecordFunction.RecordOnStart {
+		if Config().Global.Hardware.AudioRecordFunction.RecordOnStart {
 
-			if Config.Global.Hardware.AudioRecordFunction.RecordMode == "traffic" {
+			if Config().Global.Hardware.AudioRecordFunction.RecordMode == "traffic" {
 				log.Println("info: Incoming traffic will be recorded to .mrec files")
 				StartOpusTrafficRecording(b)
-				if Config.Global.Hardware.TargetBoard == "rpi" {
+				if Config().Global.Hardware.TargetBoard == "rpi" {
 					if LCDEnabled {
 						showLCD("nil", "nil", "nil", "Traffic Recording ->")
 					}
@@ -471,8 +473,8 @@ func (b *Talkkonnect) ClientStart() {
 						oledDisplay(false, 6, OLEDStartColumn, "Traffic Recording")
 					}
 				}
-			} else if Config.Global.Hardware.AudioRecordFunction.RecordMode != "" {
-				log.Printf("warn: audio record mode %q is not supported; only traffic (.mrec) is available\n", Config.Global.Hardware.AudioRecordFunction.RecordMode)
+			} else if Config().Global.Hardware.AudioRecordFunction.RecordMode != "" {
+				log.Printf("warn: audio record mode %q is not supported; only traffic (.mrec) is available\n", Config().Global.Hardware.AudioRecordFunction.RecordMode)
 			}
 
 		}
@@ -483,15 +485,15 @@ func (b *Talkkonnect) ClientStart() {
 
 	// The multicast tap attaches to b.Config rather than to this session, so it is
 	// started once and keeps its socket across reconnects.
-	if Config.Global.Software.Multicast.Enabled && !MulticastIsRunning() {
+	if Config().Global.Software.Multicast.Enabled && !MulticastIsRunning() {
 		StartMulticastSender(b)
 	}
 
-	if Config.Global.Hardware.USBKeyboard.Enabled && len(Config.Global.Hardware.USBKeyboard.USBKeyboardPaths) > 0 {
+	if Config().Global.Hardware.USBKeyboard.Enabled && len(Config().Global.Hardware.USBKeyboard.USBKeyboardPaths) > 0 {
 		go b.USBKeyboard()
 	}
 
-	if Config.Global.Hardware.TTYKeyboard.Enabled {
+	if Config().Global.Hardware.TTYKeyboard.Enabled {
 		go b.TTYKeyboard()
 	}
 
@@ -539,42 +541,42 @@ func (b *Talkkonnect) ClientStart() {
 		}
 	}()
 
-	if Config.Global.Hardware.GPS.Enabled {
-		if Config.Global.Hardware.GPS.GpsInfoVerbose {
+	if Config().Global.Hardware.GPS.Enabled {
+		if Config().Global.Hardware.GPS.GpsInfoVerbose {
 			go consoleScreenLogging(subscribeGPS())
 		}
 
-		if Config.Global.Hardware.TargetBoard == "rpi" && Config.Global.Hardware.Traccar.DeviceScreenEnabled && (Config.Global.Hardware.LCD.Enabled || Config.Global.Hardware.OLED.Enabled) {
+		if Config().Global.Hardware.TargetBoard == "rpi" && Config().Global.Hardware.Traccar.DeviceScreenEnabled && (Config().Global.Hardware.LCD.Enabled || Config().Global.Hardware.OLED.Enabled) {
 			go gpsDisplayShow(subscribeGPS())
 		}
 
 		startTraccar(b.MasterCtx)
 	}
 
-	if Config.Global.Hardware.Radio.Enabled {
-		if !(Config.Global.Hardware.Radio.Sa818.Enabled && Config.Global.Hardware.Radio.Sa818.Serial.Enabled) {
+	if Config().Global.Hardware.Radio.Enabled {
+		if !(Config().Global.Hardware.Radio.Sa818.Enabled && Config().Global.Hardware.Radio.Sa818.Serial.Enabled) {
 			log.Println("error: Radio Module Not Configured Properly")
 		} else {
 			createEnabledRadioChannels()
-			go radioSetChannel(Config.Global.Hardware.Radio.ConnectChannelID)
+			go radioSetChannel(Config().Global.Hardware.Radio.ConnectChannelID)
 		}
 	}
 
-	if Config.Global.Hardware.Quansheng.Enabled {
+	if Config().Global.Hardware.Quansheng.Enabled {
 		SafeGo(func() { b.QuanshengStart(b.MasterCtx) })
 	}
 
-	if Config.Global.Software.Settings.StreamOnStart {
-		time.Sleep(Config.Global.Software.Settings.StreamOnStartAfter * time.Second)
+	if Config().Global.Software.Settings.StreamOnStart {
+		time.Sleep(Config().Global.Software.Settings.StreamOnStartAfter * time.Second)
 		b.cmdPlayback()
 	}
 
-	if Config.Global.Software.Settings.TXOnStart {
-		time.Sleep(Config.Global.Software.Settings.TXOnStartAfter * time.Second)
+	if Config().Global.Software.Settings.TXOnStart {
+		time.Sleep(Config().Global.Software.Settings.TXOnStartAfter * time.Second)
 		b.cmdStartTransmitting()
 	}
 
-	if Config.Global.Hardware.IO.RotaryEncoder.Enabled {
+	if Config().Global.Hardware.IO.RotaryEncoder.Enabled {
 		createEnabledRotaryEncoderFunctions()
 		if len(RotaryFunctions) > 0 {
 			RotaryFunction.Item = RotaryFunctions[0].Item
@@ -592,14 +594,14 @@ func (b *Talkkonnect) ClientStart() {
 	b.sevenSegment("mumblechannel", strconv.Itoa(int(b.currentChannel().id)))
 
 	//Channel Listening on Startup
-	if Config.Global.Software.Settings.ListenToChannelsOnStart {
+	if Config().Global.Software.Settings.ListenToChannelsOnStart {
 		b.listeningToChannels("start")
 	}
 
 	AnalogRelayZonesInit()
 
-	if Config.Global.Software.RemoteSSHConsole.Enabled && !DaemonMode {
-		go gosshd.SSHDaemon(Config.Global.Software.RemoteSSHConsole.Username, Config.Global.Software.RemoteSSHConsole.Password, Config.Global.Software.RemoteSSHConsole.IDRSAFile, Config.Global.Software.RemoteSSHConsole.Listen)
+	if Config().Global.Software.RemoteSSHConsole.Enabled && !DaemonMode {
+		go gosshd.SSHDaemon(Config().Global.Software.RemoteSSHConsole.Username, Config().Global.Software.RemoteSSHConsole.Password, Config().Global.Software.RemoteSSHConsole.IDRSAFile, Config().Global.Software.RemoteSSHConsole.Listen)
 	}
 
 	// Block until MasterCtx canceled (signal bridge, FatalCleanUp, or reconnect exhaustion).

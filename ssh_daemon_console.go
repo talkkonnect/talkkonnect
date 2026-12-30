@@ -22,7 +22,7 @@ import (
 )
 
 func (b *Talkkonnect) runRemoteSSHConsoleDaemon() {
-	cfg := Config.Global.Software.RemoteSSHConsole
+	cfg := Config().Global.Software.RemoteSSHConsole
 	sshDaemonListenEmbeddedConsole(b, cfg.Username, cfg.Password, cfg.IDRSAFile, cfg.Listen)
 }
 

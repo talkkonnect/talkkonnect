@@ -90,12 +90,12 @@ func TestQuanshengHTTPAPIKeys(t *testing.T) {
 	if err := xml.Unmarshal(b, &shipped); err != nil {
 		t.Fatal(err)
 	}
-	savedCmds, savedQ := Config.Global.Software.RemoteControl.HTTP.Command, Config.Global.Hardware.Quansheng
+	savedCmds, savedQ := Config().Global.Software.RemoteControl.HTTP.Command, Config().Global.Hardware.Quansheng
 	defer func() {
-		Config.Global.Software.RemoteControl.HTTP.Command, Config.Global.Hardware.Quansheng = savedCmds, savedQ
+		Config().Global.Software.RemoteControl.HTTP.Command, Config().Global.Hardware.Quansheng = savedCmds, savedQ
 	}()
-	Config.Global.Software.RemoteControl.HTTP.Command = shipped.Global.Software.RemoteControl.HTTP.Command
-	q := &Config.Global.Hardware.Quansheng
+	Config().Global.Software.RemoteControl.HTTP.Command = shipped.Global.Software.RemoteControl.HTTP.Command
+	q := &Config().Global.Hardware.Quansheng
 	q.Enabled, q.URL, q.Token, q.TimeoutMsecs = true, ts.URL, "tok", 2000
 
 	tk := &Talkkonnect{}
@@ -116,9 +116,9 @@ func TestQuanshengMumbleToRadio(t *testing.T) {
 	ts := httptest.NewServer(fq)
 	defer ts.Close()
 
-	saved := Config.Global.Hardware.Quansheng
-	defer func() { Config.Global.Hardware.Quansheng = saved }()
-	q := &Config.Global.Hardware.Quansheng
+	saved := Config().Global.Hardware.Quansheng
+	defer func() { Config().Global.Hardware.Quansheng = saved }()
+	q := &Config().Global.Hardware.Quansheng
 	q.Enabled, q.URL, q.Token, q.TimeoutMsecs = true, ts.URL, "tok", 2000
 	q.MumbleToRadio.Enabled, q.MumbleToRadio.PTTTimeoutSecs, q.MumbleToRadio.HangTimeMsecs, q.MumbleToRadio.MaxTXSecs = true, 30, 150, 180
 

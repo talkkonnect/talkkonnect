@@ -18,7 +18,7 @@ import (
 // channel; it "plays" until something is received from release.
 func replayTest(t *testing.T) (b *Talkkonnect, played chan []byte, release chan error) {
 	restoreConfig(t)
-	Config.Global.Software.Settings.Replay = ReplayConfig{Enabled: true}
+	Config().Global.Software.Settings.Replay = ReplayConfig{Enabled: true}
 	savedOutput := replayOutput
 	savedMuted := replaySpeakerIsMuted
 	savedReceiving := ReceivingVoice.Load()
@@ -190,7 +190,7 @@ func TestReplayMarksCallsMissedWhileMuted(t *testing.T) {
 
 func TestReplayRefused(t *testing.T) {
 	for name, set := range map[string]func(*Talkkonnect){
-		"disabled":     func(*Talkkonnect) { Config.Global.Software.Settings.Replay.Enabled = false },
+		"disabled":     func(*Talkkonnect) { Config().Global.Software.Settings.Replay.Enabled = false },
 		"transmitting": func(b *Talkkonnect) { b.IsTransmitting.Store(true) },
 		"receiving":    func(*Talkkonnect) { ReceivingVoice.Store(true) },
 		"muted":        func(*Talkkonnect) { replaySpeakerIsMuted = func() bool { return true } },
@@ -245,8 +245,8 @@ func TestReplayLimits(t *testing.T) {
 
 func TestReplayIgnoresIgnoredUsers(t *testing.T) {
 	replayTest(t)
-	Config.Global.Software.IgnoreUser.IgnoreUserEnabled = true
-	Config.Global.Software.IgnoreUser.IgnoreUserRegex = "^bot"
+	Config().Global.Software.IgnoreUser.IgnoreUserEnabled = true
+	Config().Global.Software.IgnoreUser.IgnoreUserRegex = "^bot"
 	if globalReplay.add(nil, &gumble.User{Name: "bot1"}, &gumble.AudioPacket{OpusPayload: []byte{1}}) != nil {
 		t.Error("keeps the call of an ignored user")
 	}

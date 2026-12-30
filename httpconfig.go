@@ -216,7 +216,7 @@ func (b *Talkkonnect) httpConfig(w http.ResponseWriter, r *http.Request) {
 // the editor only works from the device itself: the config holds the passwords of
 // everything else. When it returns false the request was answered.
 func configEditorAllowed(w http.ResponseWriter, r *http.Request) bool {
-	login := Config.Global.Software.RemoteControl.ConfigEditor
+	login := Config().Global.Software.RemoteControl.ConfigEditor
 	if login.Password == "" {
 		if requestFromThisDevice(r) {
 			return true

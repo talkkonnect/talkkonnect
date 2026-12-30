@@ -11,7 +11,7 @@ import (
 
 // txTest returns a connected unit with a microphone that delivers silence.
 func txTest(t *testing.T) *Talkkonnect {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedStream := pstream.Load()
 	savedPlay := IsPlayStream.Load()
@@ -24,13 +24,13 @@ func txTest(t *testing.T) *Talkkonnect {
 	t.Cleanup(func() {
 		stopTXTimeout()
 		txTimeoutEnding.Wait()
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		pstream.Store(savedStream)
 		IsPlayStream.Store(savedPlay)
 		reset()
 	})
-	Config = ConfigStruct{}
+	setConfig(&ConfigStruct{})
 	client, _ := dialTestMumble(t, gumble.NewConfig(), nil)
 	IsConnected.Store(true)
 	microphone := openal.CaptureOpenDevice("no such device", gumble.AudioSampleRate, openal.FormatMono16, gumble.AudioDefaultFrameSize)
@@ -54,7 +54,7 @@ func TestTxLockoutHoldsForEverySource(t *testing.T) {
 			{true, true, false}, {true, false, true}, {false, true, true},
 		} {
 			b := txTest(t)
-			Config.Global.Software.Settings.TXLockOut = test.configured
+			Config().Global.Software.Settings.TXLockOut = test.configured
 			TXLockOut.Store(test.speaking)
 			start(b)
 			if b.IsTransmitting.Load() != test.want {
@@ -69,7 +69,7 @@ func TestTxLockoutHoldsForEverySource(t *testing.T) {
 
 func TestTxLockoutAnswersAHeldKeyOnce(t *testing.T) {
 	b := txTest(t)
-	Config.Global.Software.Settings.TXLockOut = true
+	Config().Global.Software.Settings.TXLockOut = true
 	TXLockOut.Store(true)
 	output := logged(t, func() {
 		for i := 0; i < 50; i++ {
@@ -83,8 +83,8 @@ func TestTxLockoutAnswersAHeldKeyOnce(t *testing.T) {
 
 func TestPanicTransmitsDespiteTxLockout(t *testing.T) {
 	b := txTest(t)
-	Config.Global.Software.Settings.TXLockOut = true
-	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
+	Config().Global.Software.Settings.TXLockOut = true
+	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
 	TXLockOut.Store(true)
 	b.TxLockTimer()
 	if !b.IsTransmitting.Load() {
@@ -94,7 +94,7 @@ func TestPanicTransmitsDespiteTxLockout(t *testing.T) {
 
 func TestNothingCutsIntoThePanicAlert(t *testing.T) {
 	b := txTest(t)
-	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
+	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
 	b.TxLockTimer()
 	IsPlayStream.Store(false)
 	source := b.Stream.Load().sourceStop
@@ -114,7 +114,7 @@ func TestNothingCutsIntoThePanicAlert(t *testing.T) {
 // After a lost connection PTT works as usual, and the timer leaves the new transmission alone.
 func TestDisconnectEndsThePanicLock(t *testing.T) {
 	b := txTest(t)
-	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 1
+	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 1
 	b.TxLockTimer()
 	b.StopSource()
 	b.abandonTransmit()

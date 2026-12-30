@@ -9,7 +9,7 @@ import (
 // The stop used to find nothing to stop, and the microphone opened after the beep.
 func TestStopDuringStartBeep(t *testing.T) {
 	b := txTest(t)
-	if err := xml.Unmarshal([]byte(`<sounds><sound event="incommingbeep" file="/nonexistent.wav" volume="50" enabled="true"/></sounds>`), &Config.Global.Software.Sounds); err != nil {
+	if err := xml.Unmarshal([]byte(`<sounds><sound event="incommingbeep" file="/nonexistent.wav" volume="50" enabled="true"/></sounds>`), &Config().Global.Software.Sounds); err != nil {
 		t.Fatal(err)
 	}
 	started := make(chan struct{})

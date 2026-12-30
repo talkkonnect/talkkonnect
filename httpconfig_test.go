@@ -22,9 +22,13 @@ const webConfigTestDoc = `<?xml version="1.0"?>
 
 // webConfigTest gives talkkonnect a config file of its own and returns its path.
 func webConfigTest(t *testing.T) string {
-	savedConfig, savedFile, savedUSB, savedTTY := Config, ConfigXMLFile, USBKeyMap, TTYKeyMap
-	t.Cleanup(func() { Config, ConfigXMLFile, USBKeyMap, TTYKeyMap = savedConfig, savedFile, savedUSB, savedTTY })
-	Config = vtParse(t, webConfigTestDoc)
+	savedConfig := saveConfig()
+	savedFile, savedUSB, savedTTY := ConfigXMLFile, USBKeyMap, TTYKeyMap
+	t.Cleanup(func() {
+		setConfig(savedConfig)
+		ConfigXMLFile, USBKeyMap, TTYKeyMap = savedFile, savedUSB, savedTTY
+	})
+	useConfig(t, webConfigTestDoc)
 	ConfigXMLFile = filepath.Join(t.TempDir(), "talkkonnect.xml")
 	if err := os.WriteFile(ConfigXMLFile, []byte(webConfigTestDoc), 0600); err != nil {
 		t.Fatal(err)
@@ -169,7 +173,7 @@ func TestReloadChecksNewSettings(t *testing.T) {
 	if err := readxmlconfig(path, true); err != nil {
 		t.Fatal(err)
 	}
-	if sounds := Config.Global.Software.Sounds.Sound; len(sounds) != 1 || sounds[0].Enabled {
+	if sounds := Config().Global.Software.Sounds.Sound; len(sounds) != 1 || sounds[0].Enabled {
 		t.Errorf("sounds = %+v, want the one without a file disabled", sounds)
 	}
 }

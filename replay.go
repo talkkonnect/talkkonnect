@@ -107,7 +107,7 @@ var (
 )
 
 func speakerIsMuted() bool {
-	settings := &Config.Global.Software.Settings
+	settings := &Config().Global.Software.Settings
 	if muted, err := volume.GetMuted(settings.OutputMuteControlDevice); err == nil && muted {
 		return true
 	}
@@ -143,7 +143,7 @@ func (r *replayStore) OnAudioStream(e *gumble.AudioStreamEvent) {
 
 // add keeps packet in call, the last one of this user, or in a new one, which it returns.
 func (r *replayStore) add(call *replayCall, user *gumble.User, packet *gumble.AudioPacket) *replayCall {
-	config := Config.Global.Software.Settings.Replay.withDefaults()
+	config := Config().Global.Software.Settings.Replay.withDefaults()
 	if !config.Enabled || user == nil {
 		return nil
 	}
@@ -175,7 +175,7 @@ func (r *replayStore) add(call *replayCall, user *gumble.User, packet *gumble.Au
 }
 
 func replayIgnores(user string) bool {
-	ignore := &Config.Global.Software.IgnoreUser
+	ignore := &Config().Global.Software.IgnoreUser
 	return ignore.IgnoreUserEnabled && ignore.IgnoreUserRegex != "" && checkRegex(ignore.IgnoreUserRegex, user)
 }
 
@@ -323,7 +323,7 @@ func interruptReplay() {
 
 // replayGain is what the RX ALC has learned about user.
 func replayGain(user string) float64 {
-	if Config.Global.Software.Settings.RXALC.Enabled {
+	if Config().Global.Software.Settings.RXALC.Enabled {
 		if gain, ok := rxALCGains.Load(user); ok {
 			return gain.(float64)
 		}
@@ -364,7 +364,7 @@ func replayWAV(packets [][]byte, gain float64) []byte {
 
 // replayThroughFFPlay returns when wav has been played or ctx ends.
 func replayThroughFFPlay(ctx context.Context, wav []byte) error {
-	volume := strconv.Itoa(Config.Global.Software.Settings.Replay.withDefaults().Volume)
+	volume := strconv.Itoa(Config().Global.Software.Settings.Replay.withDefaults().Volume)
 	cmd := exec.CommandContext(ctx, "/usr/bin/ffplay", "-nodisp", "-autoexit", "-loglevel", "error", "-volume", volume, "-i", "pipe:0")
 	applyLocalPlaybackDevice(cmd)
 	cmd.Stdin = bytes.NewReader(wav)
@@ -396,7 +396,7 @@ var (
 func (b *Talkkonnect) replayAllowed() bool {
 	reason := ""
 	switch {
-	case !Config.Global.Software.Settings.Replay.Enabled:
+	case !Config().Global.Software.Settings.Replay.Enabled:
 		reason = "it is disabled in the config (<replay>)"
 	case b.IsTransmitting.Load():
 		reason = "talkkonnect is transmitting"
@@ -491,7 +491,7 @@ func replayUISnapshot() UIReplay {
 	r := &globalReplay
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	status := UIReplay{Enabled: Config.Global.Software.Settings.Replay.Enabled, Playing: r.playing.Load()}
+	status := UIReplay{Enabled: Config().Global.Software.Settings.Replay.Enabled, Playing: r.playing.Load()}
 	for _, call := range r.ended() {
 		status.Calls++
 		if call.missed {
@@ -533,7 +533,7 @@ func (b *Talkkonnect) bottomCLIHandleReplayLine(w io.Writer, line string) {
 }
 
 func logReplayConfig() {
-	c := Config.Global.Software.Settings.Replay
+	c := Config().Global.Software.Settings.Replay
 	if !c.Enabled {
 		log.Println("info: Replay                           ", false)
 		return

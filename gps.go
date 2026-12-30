@@ -111,7 +111,7 @@ func readGPSReceiver(limit time.Duration) (position GNSSDataStruct, good bool, e
 	gpsMu.Lock()
 	defer gpsMu.Unlock()
 
-	config := Config.Global.Hardware.GPS
+	config := Config().Global.Hardware.GPS
 	if !config.Enabled {
 		return position, false, errors.New("gnss not enabled")
 	}
@@ -270,7 +270,7 @@ func gpsDisplayShow(positions <-chan GNSSDataStruct) {
 	for GNSSDataTraccar := range positions {
 		log.Printf("debug: Device Screen Latitude : %f Longitude : %f\n", GNSSDataTraccar.Lattitude, GNSSDataTraccar.Longitude)
 
-		if Config.Global.Hardware.GPS.Enabled && Config.Global.Hardware.GPS.GpsDiagSounds {
+		if Config().Global.Hardware.GPS.Enabled && Config().Global.Hardware.GPS.GpsDiagSounds {
 			eventSound := findEventSound("gpsOK")
 			if eventSound.Enabled {
 				if v, err := strconv.Atoi(eventSound.Volume); err == nil {
@@ -281,10 +281,10 @@ func gpsDisplayShow(positions <-chan GNSSDataStruct) {
 		}
 
 		tnow := time.Now().Format("15:04:05")
-		if Config.Global.Hardware.GPS.Enabled && Config.Global.Hardware.LCD.Enabled && Config.Global.Hardware.GPS.GpsDisplayShow && !Config.Global.Hardware.Traccar.DeviceScreenEnabled {
+		if Config().Global.Hardware.GPS.Enabled && Config().Global.Hardware.LCD.Enabled && Config().Global.Hardware.GPS.GpsDisplayShow && !Config().Global.Hardware.Traccar.DeviceScreenEnabled {
 			showLCD("nil", "GPS OK "+tnow, "lat:"+fmt.Sprintf("%f", GNSSDataTraccar.Lattitude)+" c:"+fmt.Sprintf("%f", GNSSDataTraccar.Course), "lon:"+fmt.Sprintf("%f", GNSSDataTraccar.Longitude)+" s:"+fmt.Sprintf("%.2f", GNSSDataTraccar.Speed*1.852))
 		}
-		if Config.Global.Hardware.OLED.Enabled {
+		if Config().Global.Hardware.OLED.Enabled {
 			oledDisplay(false, 4, OLEDStartColumn, "GPS OK "+GNSSDataTraccar.DateTime.Format("15:04:05"))
 			oledDisplay(false, 5, OLEDStartColumn, "lat: "+fmt.Sprintf("%f", GNSSDataTraccar.Lattitude))
 			oledDisplay(false, 6, OLEDStartColumn, "lon: "+fmt.Sprintf("%f", GNSSDataTraccar.Longitude))

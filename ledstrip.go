@@ -110,7 +110,7 @@ func NewLedStrip() (*LedStrip, error) {
 }
 
 func (ls *LedStrip) ledCtrl(num int, color string) error {
-	if !Config.Global.Hardware.LedStripEnabled {
+	if !Config().Global.Hardware.LedStripEnabled {
 		return errors.New("LedStrip Not Enabled in Config")
 	}
 	rgb, err := strconv.ParseUint(color, 16, 32)

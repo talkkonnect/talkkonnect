@@ -62,7 +62,7 @@ import (
 var MQTTClient atomic.Pointer[MQTT.Client] // nil until there is one
 
 func (b *Talkkonnect) mqttsubscribe() {
-	if !Config.Global.Software.RemoteControl.MQTT.Enabled {
+	if !Config().Global.Software.RemoteControl.MQTT.Enabled {
 		return
 	}
 
@@ -72,11 +72,11 @@ func (b *Talkkonnect) mqttsubscribe() {
 	}
 
 	log.Printf("info: MQTT Subscription Information")
-	log.Printf("info: MQTT Broker      : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
-	log.Printf("debug: MQTT clientid    : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTId)
-	log.Printf("debug: MQTT user        : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTUser)
-	log.Printf("debug: MQTT password    : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPassword)
-	log.Printf("info: Subscribed topic : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic)
+	log.Printf("info: MQTT Broker      : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
+	log.Printf("debug: MQTT clientid    : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId)
+	log.Printf("debug: MQTT user        : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTUser)
+	log.Printf("debug: MQTT password    : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword)
+	log.Printf("info: Subscribed topic : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic)
 
 	tlsConfig := &tls.Config{InsecureSkipVerify: true, ClientAuth: tls.NoClientCert}
 
@@ -95,19 +95,19 @@ func (b *Talkkonnect) mqttsubscribe() {
 		}
 
 		connOpts := MQTT.NewClientOptions().
-			AddBroker(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker).
-			SetClientID(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTId).
+			AddBroker(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker).
+			SetClientID(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId).
 			SetCleanSession(true)
-		if Config.Global.Software.RemoteControl.MQTT.Settings.MQTTUser != "" {
-			connOpts.SetUsername(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTUser)
-			if Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPassword != "" {
-				connOpts.SetPassword(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPassword)
+		if Config().Global.Software.RemoteControl.MQTT.Settings.MQTTUser != "" {
+			connOpts.SetUsername(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTUser)
+			if Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword != "" {
+				connOpts.SetPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword)
 			}
 		}
 		connOpts.SetTLSConfig(tlsConfig)
 
 		connOpts.OnConnect = func(c MQTT.Client) {
-			if token := c.Subscribe(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic, byte(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTQos), b.onMessageReceived); token.Wait() && token.Error() != nil {
+			if token := c.Subscribe(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic, byte(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTQos), b.onMessageReceived); token.Wait() && token.Error() != nil {
 				log.Printf("error: MQTT subscribe token error: %v\n", token.Error())
 				return
 			}
@@ -121,7 +121,7 @@ func (b *Talkkonnect) mqttsubscribe() {
 			log.Printf("warn: MQTT connect attempt %d/%d failed: %v\n", i+1, attempts, token.Error())
 			continue
 		}
-		log.Printf("info: Connected to     : %s\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
+		log.Printf("info: Connected to     : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
 		return
 	}
 
@@ -135,13 +135,13 @@ func MQTTPublish(mqttPayload string) {
 		log.Println("error: Cannot Publish to MQTT, It Is Not Enabled or Not Connected Yet")
 		return
 	}
-	token := (*client).Publish(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTQos, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTRetained, mqttPayload)
+	token := (*client).Publish(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, Config().Global.Software.RemoteControl.MQTT.Settings.MQTTQos, Config().Global.Software.RemoteControl.MQTT.Settings.MQTTRetained, mqttPayload)
 	SafeGo(func() {
 		<-token.Done()
 		if token.Error() != nil {
 			log.Println("error: ", token.Error())
 		} else {
-			log.Printf("info: Successfully Published MQTT Topic %v Payload %v\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, mqttPayload)
+			log.Printf("info: Successfully Published MQTT Topic %v Payload %v\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, mqttPayload)
 		}
 	})
 }
@@ -212,7 +212,7 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 	stringCommand := strings.Join(byteCommand[:], "")
 	Command := strings.Split(stringCommand, " ")
 
-	for _, mqttcommand := range Config.Global.Software.RemoteControl.MQTT.Commands.Command {
+	for _, mqttcommand := range Config().Global.Software.RemoteControl.MQTT.Commands.Command {
 		if Command[0] == strings.ToLower(mqttcommand.Action) {
 			CommandDefined = true
 			break
@@ -224,7 +224,7 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 		return
 	}
 
-	for _, mqttcommand := range Config.Global.Software.RemoteControl.MQTT.Commands.Command {
+	for _, mqttcommand := range Config().Global.Software.RemoteControl.MQTT.Commands.Command {
 		if strings.Contains(Command[0], mqttcommand.Action) {
 			if mqttcommand.Enabled {
 				log.Print("alert : mqttcommand ", mqttcommand)
@@ -309,11 +309,11 @@ func (b *Talkkonnect) onMessageReceived(client MQTT.Client, message MQTT.Message
 func attention(command string) {
 	switch command {
 	case "blink":
-		for i := 0; i < Config.Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkTimes; i++ {
+		for i := 0; i < Config().Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkTimes; i++ {
 			GPIOOutPin("attention", "on")
-			time.Sleep(time.Duration(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkmsecs) * time.Millisecond)
+			time.Sleep(time.Duration(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkmsecs) * time.Millisecond)
 			GPIOOutPin("attention", "off")
-			time.Sleep(time.Duration(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkmsecs) * time.Millisecond)
+			time.Sleep(time.Duration(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkmsecs) * time.Millisecond)
 		}
 	case "on":
 		GPIOOutPin("attention", "on")
@@ -330,11 +330,11 @@ func relay(number string, command string) error {
 	if command != "on" && command != "off" && command != "pulse" {
 		return fmt.Errorf("a relay cannot do %q, only on, off and pulse", command)
 	}
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return errors.New("relays need targetboard=\"rpi\"")
 	}
 	name := "relay" + number
-	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
+	for _, io := range Config().Global.Hardware.IO.Pins.Pin {
 		if io.Enabled && io.Direction == "output" && io.Name == name {
 			GPIOOutPin(name, command)
 			return nil

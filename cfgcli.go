@@ -52,7 +52,7 @@ func cfgLeafPathsRefresh() {
 		return
 	}
 	var out []string
-	cfgWalkLeaves(reflect.ValueOf(&Config).Elem(), "", &out)
+	cfgWalkLeaves(reflect.ValueOf(Config()).Elem(), "", &out)
 	sort.Strings(out)
 	cfgLeafPaths = out
 	set := make(map[string]struct{}, len(out))
@@ -368,11 +368,14 @@ func cfgSetPathValue(path, value string) error {
 	if !cfgIsLeafPath(path) {
 		return fmt.Errorf("unknown or non-leaf path %q (use Tab after cfg set)", path)
 	}
-	dst, err := cfgNavigateSettable(reflect.ValueOf(&Config).Elem(), path)
+	err := tryChangeConfig(func(config *ConfigStruct) error {
+		dst, err := cfgNavigateSettable(reflect.ValueOf(config).Elem(), path)
+		if err != nil {
+			return err
+		}
+		return cfgAssignLeaf(dst, value)
+	})
 	if err != nil {
-		return err
-	}
-	if err := cfgAssignLeaf(dst, value); err != nil {
 		return err
 	}
 	low := strings.ToLower(path)
@@ -526,7 +529,7 @@ func saveTalkkonnectXMLConfig() error {
 	if p == "" {
 		return fmt.Errorf("config file path is empty")
 	}
-	data, err := xml.MarshalIndent(Config, "", "  ")
+	data, err := xml.MarshalIndent(Config(), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -558,7 +561,7 @@ func restartTalkkonnectProcess() error {
 
 // ApplyCologMinLevelFromConfig applies Config.Global.Software.Settings.Loglevel to the prefix logger.
 func ApplyCologMinLevelFromConfig() {
-	switch strings.ToLower(strings.TrimSpace(Config.Global.Software.Settings.Loglevel)) {
+	switch strings.ToLower(strings.TrimSpace(Config().Global.Software.Settings.Loglevel)) {
 	case "trace":
 		prefixLogSetMinLevel(prefixLevelTrace)
 		log.Println("info: Loglevel Set to Trace")
@@ -616,7 +619,7 @@ func bottomCLIHandleCfgLine(w io.Writer, line string) {
 				fmt.Fprintf(w, "... truncated (%d paths total)\n", len(cfgLeafPaths))
 				break
 			}
-			dst, err := cfgNavigateSettable(reflect.ValueOf(&Config).Elem(), p)
+			dst, err := cfgNavigateSettable(reflect.ValueOf(Config()).Elem(), p)
 			if err != nil {
 				continue
 			}

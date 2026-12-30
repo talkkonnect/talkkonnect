@@ -28,16 +28,16 @@ var uiStatusServRunning atomic.Bool
 
 // applyUIStatusConfigDefaults fills uistatus settings after XML load.
 // When <uistatus> is absent, mirror the HTTP API enabled flag for backward compatibility.
-func applyUIStatusConfigDefaults(xmlBytes []byte) {
-	u := &Config.Global.Software.RemoteControl.UIStatus
+func applyUIStatusConfigDefaults(config *ConfigStruct, xmlBytes []byte) {
+	u := &config.Global.Software.RemoteControl.UIStatus
 	if !strings.Contains(string(xmlBytes), "<uistatus") {
-		u.Enabled = Config.Global.Software.RemoteControl.HTTP.Enabled
+		u.Enabled = config.Global.Software.RemoteControl.HTTP.Enabled
 	}
 	if strings.TrimSpace(u.ListenIP) == "" {
 		u.ListenIP = "127.0.0.1"
 	}
 	if strings.TrimSpace(u.ListenPort) == "" {
-		u.ListenPort = Config.Global.Software.RemoteControl.HTTP.ListenPort
+		u.ListenPort = config.Global.Software.RemoteControl.HTTP.ListenPort
 	}
 	if strings.TrimSpace(u.ListenPort) == "" {
 		u.ListenPort = "8080"
@@ -50,7 +50,7 @@ func applyUIStatusConfigDefaults(xmlBytes []byte) {
 }
 
 func uiStatusSettings() (enabled bool, listenIP, listenPort, path string) {
-	u := Config.Global.Software.RemoteControl.UIStatus
+	u := Config().Global.Software.RemoteControl.UIStatus
 	return u.Enabled,
 		strings.TrimSpace(u.ListenIP),
 		strings.TrimSpace(u.ListenPort),
@@ -378,11 +378,11 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		UptimeSec:     int64(time.Since(StartTime).Seconds()),
 		Version:       talkkonnectVersion,
 	}
-	if Config.Global.Software.Settings.RXALC.Enabled {
+	if Config().Global.Software.Settings.RXALC.Enabled {
 		st.RXALC = RXALCStatusSnapshot()
 	}
 
-	if vol, err := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice); err == nil {
+	if vol, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice); err == nil {
 		st.RXVolume = vol
 	}
 
@@ -398,7 +398,7 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		st.UsersOnline = len(st.ChannelUsers)
 		st.ChannelTree = b.channelTreeSnapshot()
 	}
-	if muted, err := volume.GetMuted(Config.Global.Software.Settings.OutputDevice); err == nil {
+	if muted, err := volume.GetMuted(Config().Global.Software.Settings.OutputDevice); err == nil {
 		st.Muted = muted
 	}
 
@@ -461,9 +461,9 @@ func UIStatusURL() string {
 
 // startRemoteControlHTTP starts the HTTP API and/or UIStatus listeners from talkkonnect.xml.
 func (b *Talkkonnect) startRemoteControlHTTP() {
-	httpEnabled := Config.Global.Software.RemoteControl.HTTP.Enabled
+	httpEnabled := Config().Global.Software.RemoteControl.HTTP.Enabled
 	uiEnabled, uiIP, uiPort, uiPath := uiStatusSettings()
-	httpPort := strings.TrimSpace(Config.Global.Software.RemoteControl.HTTP.ListenPort)
+	httpPort := strings.TrimSpace(Config().Global.Software.RemoteControl.HTTP.ListenPort)
 	if httpPort == "" {
 		httpPort = "8080"
 	}

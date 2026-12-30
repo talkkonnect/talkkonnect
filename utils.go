@@ -124,12 +124,12 @@ func stringNeedsThai(s string) bool {
 
 func ttsLanguageForMessage(text string) string {
 	if stringNeedsThai(text) {
-		if lang := Config.Global.Software.TTSMessages.TTSLanguageThai; lang != "" {
+		if lang := Config().Global.Software.TTSMessages.TTSLanguageThai; lang != "" {
 			return lang
 		}
 		return "th"
 	}
-	if lang := Config.Global.Software.TTSMessages.TTSLanguage; lang != "" {
+	if lang := Config().Global.Software.TTSMessages.TTSLanguage; lang != "" {
 		return lang
 	}
 	return "en"
@@ -228,7 +228,7 @@ func sendviagmail(username string, password string, receiver string, subject str
 		return fmt.Errorf("sending Email Via GMAIL Error")
 	}
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("nil", "nil", "nil", "Sending Email")
 		}
@@ -499,7 +499,7 @@ func checkGitHubVersion() string {
 }
 
 func checkSBCVersion() string {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return "unknown"
 	}
 
@@ -513,7 +513,7 @@ func checkSBCVersion() string {
 }
 
 func findMQTTButton(findMQTTButton string) mqttPubButtonStruct {
-	for _, button := range Config.Global.Software.RemoteControl.MQTT.Settings.Pubpayload.Mqtt {
+	for _, button := range Config().Global.Software.RemoteControl.MQTT.Settings.Pubpayload.Mqtt {
 		if button.Item == findMQTTButton && button.Enabled {
 			return mqttPubButtonStruct{button.Item, button.Payload, button.Enabled}
 		}
@@ -538,12 +538,12 @@ func txScreen() {
 }
 
 func rxScreen(LastSpeaker string) {
-	if LCDEnabled && Config.Global.Hardware.TargetBoard == "rpi" {
+	if LCDEnabled && Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("backlight", "on")
 		showLCD("nil", "nil", "nil", "nil")
 		resetBackLightTime()
 	}
-	if OLEDEnabled && Config.Global.Hardware.TargetBoard == "rpi" {
+	if OLEDEnabled && Config().Global.Hardware.TargetBoard == "rpi" {
 		Oled.DisplayOn()
 		oledDisplay(false, 0, OLEDStartColumn, "Online/RX")
 		oledDisplay(false, 3, OLEDStartColumn, LastSpeaker+" "+time.Now().Format("15:04:05"))
@@ -553,8 +553,8 @@ func rxScreen(LastSpeaker string) {
 		oledDisplay(false, 7, OLEDStartColumn, "www.talkkonnect.com")
 		resetBackLightTime()
 	}
-	if Config.Global.Software.Beacon.Enabled {
-		BeaconTime.Reset(time.Duration(time.Duration(Config.Global.Software.Beacon.BeaconTimerSecs) * time.Second))
+	if beacon := Config().Global.Software.Beacon; beacon.Enabled { // read once, a ticker panics on 0
+		BeaconTime.Reset(time.Duration(time.Duration(beacon.BeaconTimerSecs) * time.Second))
 	}
 }
 
@@ -581,9 +581,11 @@ func markFirstVoiceTargetCurrent() {
 	if accountIndex < 0 {
 		return
 	}
-	if targets := Config.Accounts.Account[accountIndex].Voicetargets.ID; len(targets) > 0 {
-		targets[0].IsCurrent = true
-	}
+	changeConfig(func(config *ConfigStruct) {
+		if targets := config.Accounts.Account[accountIndex].Voicetargets.ID; len(targets) > 0 {
+			targets[0].IsCurrent = true
+		}
+	})
 }
 
 // VTMove steps to the next ("up") or previous ("down") voice target of the account in
@@ -593,41 +595,48 @@ func (b *Talkkonnect) VTMove(command string) {
 	if accountIndex < 0 {
 		return
 	}
-	targets := Config.Accounts.Account[accountIndex].Voicetargets.ID
-	if len(targets) == 0 {
-		return
-	}
-
-	current := -1
-	for i := range targets {
-		if targets[i].IsCurrent {
-			current = i
-			break
+	var selected uint32
+	var moved bool
+	changeConfig(func(config *ConfigStruct) {
+		targets := config.Accounts.Account[accountIndex].Voicetargets.ID
+		if len(targets) == 0 {
+			return
 		}
-	}
 
-	last := len(targets) - 1
-	next := 0
-	switch command {
-	case "up":
-		// Nothing is current when the first target was added at run time: start at 0.
-		if current < last {
-			next = current + 1
+		current := -1
+		for i := range targets {
+			if targets[i].IsCurrent {
+				current = i
+				break
+			}
 		}
-	case "down":
-		next = last
-		if current > 0 {
-			next = current - 1
-		}
-	default:
-		return
-	}
 
-	if current >= 0 {
-		targets[current].IsCurrent = false
+		last := len(targets) - 1
+		next := 0
+		switch command {
+		case "up":
+			// Nothing is current when the first target was added at run time: start at 0.
+			if current < last {
+				next = current + 1
+			}
+		case "down":
+			next = last
+			if current > 0 {
+				next = current - 1
+			}
+		default:
+			return
+		}
+
+		if current >= 0 {
+			targets[current].IsCurrent = false
+		}
+		targets[next].IsCurrent = true
+		selected, moved = targets[next].Value, true
+	})
+	if moved {
+		b.cmdSendVoiceTargets(selected)
 	}
-	targets[next].IsCurrent = true
-	b.cmdSendVoiceTargets(targets[next].Value)
 }
 
 func stripRegex(in string) string {

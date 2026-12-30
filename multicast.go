@@ -116,7 +116,7 @@ var (
 // readxmlconfig on first load and on reload, in the same place
 // internetRadioConfigureFromXML is called.
 func multicastConfigureFromXML() {
-	src := Config.Global.Software.Multicast
+	src := Config().Global.Software.Multicast
 
 	cfg := multicastConfig{
 		Enabled:        src.Enabled,
@@ -217,9 +217,9 @@ func multicastNameSet(names []string) map[string]bool {
 // checkMulticastConfigSanity validates <multicast> and repairs what it can in
 // place, disabling the section when it cannot. It returns the number of warnings
 // raised, which CheckConfigSanity adds to its own count.
-func checkMulticastConfigSanity() int {
+func checkMulticastConfigSanity(config *ConfigStruct) int {
 	warnings := 0
-	mc := &Config.Global.Software.Multicast
+	mc := &config.Global.Software.Multicast
 
 	group := strings.TrimSpace(mc.Group)
 	ip := net.ParseIP(group)
@@ -330,7 +330,7 @@ func checkMulticastConfigSanity() int {
 	}
 
 	if !multicastFFmpegAvailable() {
-		for _, profile := range Config.Global.Multimedia.ID {
+		for _, profile := range config.Global.Multimedia.ID {
 			if profile.Enabled && profile.Params.Multicast {
 				log.Printf("warn: Config Error [Section MULTICAST] ffmpeg not found on PATH; multimedia profile %q cannot be multicast", profile.Value)
 				warnings++
@@ -734,8 +734,8 @@ func multicastAllowsUser(userName, channelName string) bool {
 	}
 
 	// A user talkkonnect is ignoring locally should not reach the PA either.
-	if Config.Global.Software.IgnoreUser.IgnoreUserEnabled && len(Config.Global.Software.IgnoreUser.IgnoreUserRegex) > 0 {
-		if checkRegex(Config.Global.Software.IgnoreUser.IgnoreUserRegex, userName) {
+	if Config().Global.Software.IgnoreUser.IgnoreUserEnabled && len(Config().Global.Software.IgnoreUser.IgnoreUserRegex) > 0 {
+		if checkRegex(Config().Global.Software.IgnoreUser.IgnoreUserRegex, userName) {
 			return false
 		}
 	}

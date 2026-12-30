@@ -274,7 +274,7 @@ func irDefaultStations() []irStation {
 
 func irLoadStationList() []irStation {
 	var out []irStation
-	for _, s := range Config.Global.StreamingRadio.Stations.Station {
+	for _, s := range Config().Global.StreamingRadio.Stations.Station {
 		u := strings.TrimSpace(s.URL)
 		if u == "" {
 			continue
@@ -297,7 +297,7 @@ func internetRadioConfigureFromXML() {
 	if ir.currentIdx >= len(ir.stations) {
 		ir.currentIdx = 0
 	}
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		ir.cancelTimerLocked()
 		ir.cancelRetryLocked()
 		ir.inhibitRetries = true
@@ -313,14 +313,14 @@ func internetRadioConfigureFromXML() {
 func internetRadioStationCount() int {
 	ir.mu.Lock()
 	defer ir.mu.Unlock()
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		return 0
 	}
 	return len(ir.stations)
 }
 
 func irAlsaDevice() string {
-	s := strings.TrimSpace(Config.Global.StreamingRadio.AlsaDevice)
+	s := strings.TrimSpace(Config().Global.StreamingRadio.AlsaDevice)
 	if s == "" {
 		return "default"
 	}
@@ -328,7 +328,7 @@ func irAlsaDevice() string {
 }
 
 func irFFmpegPath() string {
-	s := strings.TrimSpace(Config.Global.StreamingRadio.FFmpegPath)
+	s := strings.TrimSpace(Config().Global.StreamingRadio.FFmpegPath)
 	if s == "" {
 		return "/usr/bin/ffmpeg"
 	}
@@ -336,7 +336,7 @@ func irFFmpegPath() string {
 }
 
 func irYtDlpPath() string {
-	s := strings.TrimSpace(Config.Global.StreamingRadio.YtDlpPath)
+	s := strings.TrimSpace(Config().Global.StreamingRadio.YtDlpPath)
 	if s == "" {
 		return "/usr/bin/yt-dlp"
 	}
@@ -344,7 +344,7 @@ func irYtDlpPath() string {
 }
 
 func irYtDlpFormat() string {
-	s := strings.TrimSpace(Config.Global.StreamingRadio.YtDlpFormat)
+	s := strings.TrimSpace(Config().Global.StreamingRadio.YtDlpFormat)
 	if s == "" {
 		return "bestaudio/best"
 	}
@@ -366,7 +366,7 @@ func irStationUsesYtDlp(st irStation) bool {
 	case "http", "direct", "ffmpeg", "url":
 		return false
 	default:
-		if !Config.Global.StreamingRadio.YoutubeMusicPlayback {
+		if !Config().Global.StreamingRadio.YoutubeMusicPlayback {
 			return false
 		}
 		return irURLLooksLikeYoutube(st.url)
@@ -374,7 +374,7 @@ func irStationUsesYtDlp(st irStation) bool {
 }
 
 func interruptionModeNormalized() string {
-	return strings.ToLower(strings.TrimSpace(Config.Global.StreamingRadio.InterruptionMode))
+	return strings.ToLower(strings.TrimSpace(Config().Global.StreamingRadio.InterruptionMode))
 }
 
 func (ir *internetRadioMgr) cancelTimerLocked() {
@@ -393,7 +393,7 @@ func (ir *internetRadioMgr) cancelRetryLocked() {
 
 func (ir *internetRadioMgr) resetAutoResumeTimerLocked() {
 	ir.cancelTimerLocked()
-	d := time.Duration(Config.Global.StreamingRadio.AutoResumeDelay) * time.Second
+	d := time.Duration(Config().Global.StreamingRadio.AutoResumeDelay) * time.Second
 	if d <= 0 {
 		d = 15 * time.Second
 	}
@@ -405,7 +405,7 @@ func (ir *internetRadioMgr) resetAutoResumeTimerLocked() {
 }
 
 func (ir *internetRadioMgr) tryAutoResumeLocked() {
-	if !Config.Global.StreamingRadio.Enabled || !ir.intentOn || ir.manualPaused {
+	if !Config().Global.StreamingRadio.Enabled || !ir.intentOn || ir.manualPaused {
 		return
 	}
 	if ir.interrupted {
@@ -414,7 +414,7 @@ func (ir *internetRadioMgr) tryAutoResumeLocked() {
 }
 
 func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
-	master := float64(Config.Global.StreamingRadio.MasterVolume) / 100.0
+	master := float64(Config().Global.StreamingRadio.MasterVolume) / 100.0
 	if master <= 0 {
 		master = 0.5
 	}
@@ -430,7 +430,7 @@ func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
 	}
 	g := master * stVol * ir.gainTrim
 	if duck {
-		dp := float64(Config.Global.StreamingRadio.DuckVolumePercent) / 100.0
+		dp := float64(Config().Global.StreamingRadio.DuckVolumePercent) / 100.0
 		if dp <= 0 || dp > 1 {
 			dp = 0.1
 		}
@@ -481,7 +481,7 @@ func (ir *internetRadioMgr) makeExitHandler() func(bool) {
 		if wasPlanned || ir.inhibitRetries {
 			return
 		}
-		if !ir.intentOn || ir.manualPaused || !Config.Global.StreamingRadio.Enabled {
+		if !ir.intentOn || ir.manualPaused || !Config().Global.StreamingRadio.Enabled {
 			return
 		}
 		// Deliberate stop/pause interrupt: ffmpeg already torn down; do not auto-retry.
@@ -494,14 +494,14 @@ func (ir *internetRadioMgr) makeExitHandler() func(bool) {
 
 func (ir *internetRadioMgr) scheduleReconnectLocked() {
 	ir.cancelRetryLocked()
-	wait := time.Duration(Config.Global.StreamingRadio.StreamRetrySecs) * time.Second
+	wait := time.Duration(Config().Global.StreamingRadio.StreamRetrySecs) * time.Second
 	if wait <= 0 {
 		wait = 5 * time.Second
 	}
 	ir.retryTimer = time.AfterFunc(wait, func() {
 		ir.mu.Lock()
 		defer ir.mu.Unlock()
-		if !ir.intentOn || ir.manualPaused || !Config.Global.StreamingRadio.Enabled {
+		if !ir.intentOn || ir.manualPaused || !Config().Global.StreamingRadio.Enabled {
 			return
 		}
 		// The user may have restarted playback while this retry was pending.
@@ -540,7 +540,7 @@ func (ir *internetRadioMgr) resumePlaybackLocked(fromUser bool) {
 }
 
 func internetRadioNotifyVoiceOrTX() {
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
 	ir.mu.Lock()
@@ -560,7 +560,7 @@ func internetRadioNotifyVoiceOrTX() {
 }
 
 func internetRadioQuickToggle(b *Talkkonnect) {
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		log.Println("warn: Internet streaming radio is disabled in config (<Radio><Enabled>)")
 		return
 	}
@@ -602,7 +602,7 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 }
 
 func internetRadioNextStation(b *Talkkonnect) {
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
 	ir.mu.Lock()
@@ -623,7 +623,7 @@ func internetRadioNextStation(b *Talkkonnect) {
 }
 
 func internetRadioPrevStation(b *Talkkonnect) {
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
 	ir.mu.Lock()
@@ -645,7 +645,7 @@ func internetRadioPrevStation(b *Talkkonnect) {
 }
 
 func internetRadioVolUp() {
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
 	ir.mu.Lock()
@@ -663,7 +663,7 @@ func internetRadioVolUp() {
 }
 
 func internetRadioVolDown() {
-	if !Config.Global.StreamingRadio.Enabled {
+	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
 	ir.mu.Lock()
@@ -681,7 +681,7 @@ func internetRadioVolDown() {
 }
 
 func internetRadioAnnounceIfNeeded(b *Talkkonnect, stationName string) {
-	if b == nil || !Config.Global.StreamingRadio.AnnounceStationTTS || !Config.Global.Software.TTS.Enabled {
+	if b == nil || !Config().Global.StreamingRadio.AnnounceStationTTS || !Config().Global.Software.TTS.Enabled {
 		return
 	}
 	name := strings.TrimSpace(stationName)
@@ -689,11 +689,11 @@ func internetRadioAnnounceIfNeeded(b *Talkkonnect, stationName string) {
 		return
 	}
 	msg := "Radio station: " + name
-	go b.Speak(msg, "local", Config.Global.Software.TTS.Volumelevel, 0, 1, Config.Global.Software.TTSMessages.TTSLanguage)
+	go b.Speak(msg, "local", Config().Global.Software.TTS.Volumelevel, 0, 1, Config().Global.Software.TTSMessages.TTSLanguage)
 }
 
 func internetRadioLCDStatus(status string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 	s := strings.TrimSpace(status)
@@ -706,7 +706,7 @@ func internetRadioLCDStatus(status string) {
 }
 
 func internetRadioLCDNowPlaying(name string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 	line := name
@@ -737,7 +737,7 @@ func InternetRadioStatusSnapshot() InternetRadioStatus {
 	defer ir.mu.Unlock()
 
 	st := InternetRadioStatus{
-		Enabled: Config.Global.StreamingRadio.Enabled,
+		Enabled: Config().Global.StreamingRadio.Enabled,
 	}
 	if !st.Enabled {
 		st.Status = "off"

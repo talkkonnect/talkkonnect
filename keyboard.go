@@ -173,7 +173,7 @@ func (b *Talkkonnect) executeKeyboardCommand(kb KBStruct) {
 		b.cmdStopTransmitting()
 	case "record":
 		playIOMedia("usbrecord")
-		if Config.Global.Hardware.AudioRecordFunction.Enabled && Config.Global.Hardware.AudioRecordFunction.RecordMode == "traffic" {
+		if Config().Global.Hardware.AudioRecordFunction.Enabled && Config().Global.Hardware.AudioRecordFunction.RecordMode == "traffic" {
 			go StartOpusTrafficRecording(b)
 		} else {
 			log.Println("warn: Traffic Recording Not Enabled")

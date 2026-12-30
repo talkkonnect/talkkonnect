@@ -31,11 +31,14 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.11"
+	talkkonnectVersion  string = "4.24.12"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.12
+a text message is cleared from the lcd and oled when transmitting or receiving starts, the lcd shows the channel again
 
 version 4.24.11
 only users who really enter or leave the channel are announced, no longer those of other channels or talkkonnect itself

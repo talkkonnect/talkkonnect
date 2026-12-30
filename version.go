@@ -31,11 +31,20 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.01"
-	talkkonnectReleased string = "29 DEC 2026"
+	talkkonnectVersion  string = "4.24.02"
+	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.02
+fixed the unit staying offline until it was restarted when the server closed the connection during login.
+Connecting now fails, gives up after 30 seconds without an answer, and is tried again
+fixed the microphone staying open when transmitting was stopped while the start beep was still playing
+fixed ptt during a reconnect blocking every later transmission, it is now refused until the audio is open
+fixed a crash on a malformed voice packet with a negative length
+fixed the connection freezing when the server reported a user in a channel that is not known
+the connection to the server is now closed as soon as reading from it fails
 
 version 4.24.01
 added instant replay (new <replay> section of the XML config). The calls received last are kept in memory,

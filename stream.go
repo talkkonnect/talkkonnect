@@ -366,6 +366,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 
 		cleanup := func() {
 			alc.endOver()
+			source.Stop() // a buffer can only be deleted when the source is done with it
 			reclaim()
 			emptyBufs.Delete()
 			source.Delete()
@@ -384,7 +385,14 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 			case <-overEnd.C:
 				alc.endOver()
 			case packet, ok := <-e.C:
-				if !ok {
+				if !ok { // the user is gone, let the last words be heard
+					for end := time.Now().Add(rxStreamDrainTime); time.Now().Before(end) && source.State() == openal.Playing; {
+						select {
+						case <-streamCtx.Done():
+							return
+						case <-time.After(20 * time.Millisecond):
+						}
+					}
 					return
 				}
 				internetRadioNotifyVoiceOrTX()
@@ -616,6 +624,9 @@ func (b *Talkkonnect) ResetStream() {
 	time.Sleep(50 * time.Millisecond)
 	b.OpenStream()
 }
+
+// rxStreamDrainTime is more than the buffers of a stream hold at the usual packet sizes.
+const rxStreamDrainTime = time.Second
 
 // drainAudioStream discards packets on a superseded channel so gumble's unbuffered
 // ch <- send in handleAudio does not stall the entire connection.

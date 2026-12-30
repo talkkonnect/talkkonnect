@@ -52,7 +52,21 @@ var (
 	maxchannelid     uint32
 	shutdownExitCode int32 // set to 1 on abnormal termination
 	mainLoopRunning  atomic.Bool
+	cleanUpRunning   atomic.Bool // CleanUp is going to end the process
+
+	// replaced by the tests
+	exitProcess   = os.Exit
+	powerOff      = powerOffNow
+	powerOffDelay = 5 * time.Second
 )
+
+// cleanUpLimit is how long Init leaves it to CleanUp to end the process.
+const cleanUpLimit = time.Minute
+
+func powerOffNow() error {
+	syscall.Sync() // the kernel does not do this by itself
+	return syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF)
+}
 
 // FatalCleanUp requests shutdown. While the main ClientStart loop is running, this cancels MasterCtx so Init can run performCleanup and return. During early initialization, it performs cleanup and exits the process.
 func FatalCleanUp(message string) {
@@ -105,15 +119,26 @@ func performCleanup(withShutdown bool) {
 	fmt.Println("SIGHUP Termination of Program Requested by User...shutting down talkkonnect")
 	bottomCLIDisableLayout()
 	if withShutdown {
-		time.Sleep(5 * time.Second)
-		syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF)
+		time.Sleep(powerOffDelay)
+		if err := powerOff(); err != nil {
+			log.Println("error: Cannot Power Off: ", err)
+		}
 	}
 }
 
 // CleanUp stops the process immediately after cleanup (menu quit, GPIO shutdown, duplicate instance).
 func CleanUp(withShutdown bool) {
+	cleanUpRunning.Store(true)
 	performCleanup(withShutdown)
-	os.Exit(0)
+	exitProcess(0)
+}
+
+// waitForCleanUp blocks while CleanUp runs, which ends the process. Its clean up also ends the
+// main loop, and if Init returned then the process would be gone before the power is off.
+func waitForCleanUp() {
+	if cleanUpRunning.Load() {
+		time.Sleep(cleanUpLimit)
+	}
 }
 
 // TransmitStart opens the microphone to the channel, unless <txlockout> is set and somebody

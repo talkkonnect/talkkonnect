@@ -162,9 +162,7 @@ func (c *Client) handleUDPTunnel(buffer []byte) error {
 		event.HasPosition = true
 	}
 
-	c.volatile.Lock()
-	for item := c.Config.AudioListeners.head; item != nil; item = item.next {
-		c.volatile.Unlock()
+	for _, item := range c.Config.AudioListeners.attached() {
 		ch := item.streams[user]
 		if ch == nil {
 			ch = make(chan *AudioPacket)
@@ -177,9 +175,7 @@ func (c *Client) handleUDPTunnel(buffer []byte) error {
 			item.listener.OnAudioStream(&event)
 		}
 		ch <- &event
-		c.volatile.Lock()
 	}
-	c.volatile.Unlock()
 
 	return nil
 }
@@ -482,6 +478,7 @@ func (c *Client) handleUserRemove(buffer []byte) error {
 
 		c.volatile.Unlock()
 	}
+	c.Config.AudioListeners.endStreams(event.User)
 
 	if c.State() == StateSynced {
 		c.Config.Listeners.onUserChange(&event)

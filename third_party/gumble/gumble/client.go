@@ -262,6 +262,9 @@ func (c *Client) readRoutine() {
 
 	// Nothing can be received any more. This also ends a write that waits for a dead peer.
 	c.Conn.Close()
+	for _, user := range c.Users {
+		c.Config.AudioListeners.endStreams(user)
+	}
 
 	wasSynced := c.State() == StateSynced
 	atomic.StoreUint32(&c.state, uint32(StateDisconnected))

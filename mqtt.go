@@ -80,20 +80,7 @@ func (b *Talkkonnect) mqttsubscribe() {
 
 	tlsConfig := &tls.Config{InsecureSkipVerify: true, ClientAuth: tls.NoClientCert}
 
-	attempts := 1 + len(mumbleMQTTBackoffDelays)
-	for i := 0; i < attempts; i++ {
-		if i > 0 {
-			d := mumbleMQTTBackoffDelays[i-1]
-			if err := sleepBackoff(ctx, d); err != nil {
-				return
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		default:
-		}
-
+	_ = retryWithBackoff(ctx, "Connecting to MQTT Broker", func() error {
 		connOpts := MQTT.NewClientOptions().
 			AddBroker(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker).
 			SetClientID(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId).
@@ -118,15 +105,11 @@ func (b *Talkkonnect) mqttsubscribe() {
 		token := client.Connect()
 		token.Wait()
 		if token.Error() != nil {
-			log.Printf("warn: MQTT connect attempt %d/%d failed: %v\n", i+1, attempts, token.Error())
-			continue
+			return token.Error()
 		}
 		log.Printf("info: Connected to     : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
-		return
-	}
-
-	log.Println("alert: MQTT broker unreachable after exponential backoff")
-	FatalCleanUp("MQTT broker unreachable after exponential backoff")
+		return nil
+	}, nil) // talkkonnect works without the broker, so never give up on it
 }
 
 func MQTTPublish(mqttPayload string) {

@@ -34,6 +34,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/talkkonnect/gumble/gumble"
@@ -141,6 +142,47 @@ func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {
 	b.scheduleMumbleReconnect(reason)
 }
 
+var messageSounds struct {
+	mu      sync.Mutex
+	waiting []func()
+	playing bool
+}
+
+// afterEarlierMessages runs play when what came before has been heard: the sound of a message
+// and then its text, one message after the other. It does not wait, because OnTextMessage runs
+// on the goroutine that reads from the server, and nobody would be heard until it returns.
+func afterEarlierMessages(play func()) {
+	messageSounds.mu.Lock()
+	defer messageSounds.mu.Unlock()
+	messageSounds.waiting = append(messageSounds.waiting, play)
+	if messageSounds.playing {
+		return
+	}
+	messageSounds.playing = true
+	SafeGo(playMessageSounds)
+}
+
+func playMessageSounds() {
+	for {
+		messageSounds.mu.Lock()
+		if len(messageSounds.waiting) == 0 {
+			messageSounds.playing = false
+			messageSounds.mu.Unlock()
+			return
+		}
+		play := messageSounds.waiting[0]
+		messageSounds.waiting = messageSounds.waiting[1:]
+		messageSounds.mu.Unlock()
+
+		done := make(chan struct{})
+		SafeGo(func() { // a panic in one must not silence the rest
+			defer close(done)
+			play()
+		})
+		<-done
+	}
+}
+
 func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 	if Config().Global.Hardware.TargetBoard == "rpi" {
 		b.BackLightTimer()
@@ -149,7 +191,12 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 	var eventSound EventSoundStruct = findEventSound("message")
 	if eventSound.Enabled {
 		if v, err := strconv.Atoi(eventSound.Volume); err == nil {
-			localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1)
+			play := func() { localMediaPlayer(eventSound.FileName, v, eventSound.Blocking, 0, 1) }
+			if eventSound.Blocking {
+				afterEarlierMessages(play)
+			} else {
+				play()
+			}
 		}
 	}
 
@@ -182,11 +229,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 				if Config().Global.Software.TTSMessages.TTSMessageFromTag {
 					msgText = fmt.Sprintf("Message from %v %v", sender, msgText)
 				}
-				// Not here: this is the goroutine that reads from the server, and speaking takes
-				// as long as the download, the delays and the message together.
-				SafeGo(func() {
-					ttsMessageMu.Lock()
-					defer ttsMessageMu.Unlock()
+				afterEarlierMessages(func() {
 					b.TTSPlayerMessage(msgText, Config().Global.Software.TTSMessages.LocalPlay, Config().Global.Software.TTSMessages.PlayIntoStream, lang)
 				})
 			}

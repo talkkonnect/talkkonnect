@@ -319,8 +319,8 @@ func (b *Talkkonnect) setupCologOutputAndStartBottomCLI() {
 func (b *Talkkonnect) ClientStart() {
 	mainLoopRunning.Store(true)
 
-	// Daemon-mode SSH console must listen before Mumble connects; otherwise a down
-	// server blocks forever on FatalCleanUp and nothing binds on the remote port.
+	// Daemon-mode SSH console must listen before Mumble connects, which waits for as long
+	// as the server is down.
 	if Config().Global.Software.RemoteSSHConsole.Enabled && DaemonMode {
 		go b.runRemoteSSHConsoleDaemon()
 	}
@@ -416,7 +416,7 @@ func (b *Talkkonnect) ClientStart() {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
-		FatalCleanUp("Exceed Connection Threshold Reached! Giving Up trying to reach " + b.Address + ": " + err.Error())
+		FatalCleanUp("The Mumble Server " + b.Address + " Refuses the Login: " + err.Error())
 		return
 	}
 
@@ -607,7 +607,7 @@ func (b *Talkkonnect) ClientStart() {
 		go gosshd.SSHDaemon(Config().Global.Software.RemoteSSHConsole.Username, Config().Global.Software.RemoteSSHConsole.Password, Config().Global.Software.RemoteSSHConsole.IDRSAFile, Config().Global.Software.RemoteSSHConsole.Listen)
 	}
 
-	// Block until MasterCtx canceled (signal bridge, FatalCleanUp, or reconnect exhaustion).
+	// Block until MasterCtx canceled (signal bridge or FatalCleanUp).
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 

@@ -242,6 +242,5 @@ func TestSpokenMessageDoesNotHoldUpTheConnection(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the message was not spoken")
 	}
-	ttsMessageMu.Lock() // the speaking goroutine is done with Config
-	ttsMessageMu.Unlock()
+	waitForMessageSounds(t) // they still use Config
 }

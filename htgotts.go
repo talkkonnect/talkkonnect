@@ -35,7 +35,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -46,9 +45,6 @@ const maxTTSDelaySecs = 60
 var (
 	ttsURL    = "http://translate.google.com/translate_tts"
 	ttsClient = http.Client{Timeout: 30 * time.Second}
-
-	// ttsMessageMu makes text messages wait for each other instead of being spoken at once.
-	ttsMessageMu sync.Mutex
 )
 
 // ttsDelay is how long to wait for a <predelay> or <postdelay>, which holds a number of seconds.

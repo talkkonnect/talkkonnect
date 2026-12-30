@@ -102,9 +102,9 @@ func isMP3(data []byte) bool {
 
 func (b *Talkkonnect) Speak(text string, destination string, playBackVolume int, duration float32, loop int, language string) {
 	generatedHashName := generateHashName(text + "\x00" + language)
-	fileNameWithPath := Config.Global.Software.TTSMessages.TTSSoundDirectory + "/" + generatedHashName + ".mp3"
+	fileNameWithPath := Config().Global.Software.TTSMessages.TTSSoundDirectory + "/" + generatedHashName + ".mp3"
 
-	createFolderIfNotExists(Config.Global.Software.TTSMessages.TTSSoundDirectory)
+	createFolderIfNotExists(Config().Global.Software.TTSMessages.TTSSoundDirectory)
 	if err := downloadSpeech(fileNameWithPath, text, language); err != nil {
 		log.Println("error: TTS Module Cannot Get the Speech: ", err)
 		return
@@ -133,10 +133,10 @@ func (b *Talkkonnect) Speak(text string, destination string, playBackVolume int,
 		NowStreaming.Store(true)
 
 		log.Println("info: Playing Recieved Text Message Into Stream as ", fileNameWithPath)
-		if Config.Global.Software.TTSMessages.TTSTone.ToneEnabled && FileExists(Config.Global.Software.TTSMessages.TTSTone.ToneFile) {
-			b.playIntoStream(Config.Global.Software.TTSMessages.TTSTone.ToneFile, float32(Config.Global.Software.TTSMessages.TTSTone.ToneVolume))
+		if Config().Global.Software.TTSMessages.TTSTone.ToneEnabled && FileExists(Config().Global.Software.TTSMessages.TTSTone.ToneFile) {
+			b.playIntoStream(Config().Global.Software.TTSMessages.TTSTone.ToneFile, float32(Config().Global.Software.TTSMessages.TTSTone.ToneVolume))
 		}
-		b.playIntoStream(fileNameWithPath, Config.Global.Software.TTSMessages.PlayVolumeIntoStream)
+		b.playIntoStream(fileNameWithPath, Config().Global.Software.TTSMessages.PlayVolumeIntoStream)
 		IsPlayStream.Store(false)
 		NowStreaming.Store(false)
 	}
@@ -148,26 +148,26 @@ func (b *Talkkonnect) TTSPlayerMessage(ttsMessage string, ttsLocalPlay bool, tts
 		return
 	}
 	if language == "" {
-		language = Config.Global.Software.TTSMessages.TTSLanguage
+		language = Config().Global.Software.TTSMessages.TTSLanguage
 		if language == "" {
 			language = "en"
 		}
 	}
 
 	if ttsLocalPlay {
-		if Config.Global.Software.TTSMessages.GPIO.Enabled {
-			GPIOOutPin(Config.Global.Software.TTSMessages.GPIO.Name, "on")
+		if Config().Global.Software.TTSMessages.GPIO.Enabled {
+			GPIOOutPin(Config().Global.Software.TTSMessages.GPIO.Name, "on")
 		}
-		time.Sleep(ttsDelay(Config.Global.Software.TTSMessages.PreDelay.Value, Config.Global.Software.TTSMessages.PreDelay.Enabled))
-		b.Speak(ttsMessage, "local", Config.Global.Software.TTS.Volumelevel, 0, 1, language)
-		time.Sleep(ttsDelay(Config.Global.Software.TTSMessages.PostDelay.Value, Config.Global.Software.TTSMessages.PostDelay.Enabled))
-		if Config.Global.Software.TTSMessages.GPIO.Enabled {
-			GPIOOutPin(Config.Global.Software.TTSMessages.GPIO.Name, "off")
+		time.Sleep(ttsDelay(Config().Global.Software.TTSMessages.PreDelay.Value, Config().Global.Software.TTSMessages.PreDelay.Enabled))
+		b.Speak(ttsMessage, "local", Config().Global.Software.TTS.Volumelevel, 0, 1, language)
+		time.Sleep(ttsDelay(Config().Global.Software.TTSMessages.PostDelay.Value, Config().Global.Software.TTSMessages.PostDelay.Enabled))
+		if Config().Global.Software.TTSMessages.GPIO.Enabled {
+			GPIOOutPin(Config().Global.Software.TTSMessages.GPIO.Name, "off")
 		}
 	}
 
 	if ttsPlayIntoStream {
-		b.Speak(ttsMessage, "intostream", Config.Global.Software.TTSMessages.SpeakVolumeIntoStream, 0, 1, language)
+		b.Speak(ttsMessage, "intostream", Config().Global.Software.TTSMessages.SpeakVolumeIntoStream, 0, 1, language)
 	}
 }
 
@@ -180,7 +180,7 @@ func (b *Talkkonnect) TTSPlayerAPI(ttsMessage string, ttsLocalPlay bool, ttsPlay
 		if preDelay > 0 {
 			time.Sleep(preDelay)
 		}
-		b.Speak(ttsMessage, "local", Config.Global.Software.TTSMessages.SpeakVolumeIntoStream, 0, 1, TTSLanguage)
+		b.Speak(ttsMessage, "local", Config().Global.Software.TTSMessages.SpeakVolumeIntoStream, 0, 1, TTSLanguage)
 		if postDelay > 0 {
 			time.Sleep(postDelay)
 		}
@@ -190,20 +190,20 @@ func (b *Talkkonnect) TTSPlayerAPI(ttsMessage string, ttsLocalPlay bool, ttsPlay
 	}
 
 	if ttsPlayIntoStream {
-		b.Speak(ttsMessage, "intostream", Config.Global.Software.TTSMessages.SpeakVolumeIntoStream, 0, 1, TTSLanguage)
+		b.Speak(ttsMessage, "intostream", Config().Global.Software.TTSMessages.SpeakVolumeIntoStream, 0, 1, TTSLanguage)
 	}
 }
 
 func TTSEvent(name string) {
-	if !Config.Global.Software.TTS.Enabled {
+	if !Config().Global.Software.TTS.Enabled {
 		return
 	}
 
-	for _, tts := range Config.Global.Software.TTS.Sound {
+	for _, tts := range Config().Global.Software.TTS.Sound {
 
 		if tts.Action == name {
 			if tts.Enabled {
-				localMediaPlayer(tts.File, Config.Global.Software.TTS.Volumelevel, tts.Blocking, 0, 1)
+				localMediaPlayer(tts.File, Config().Global.Software.TTS.Volumelevel, tts.Blocking, 0, 1)
 				return
 			}
 		}

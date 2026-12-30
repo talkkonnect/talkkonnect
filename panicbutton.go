@@ -30,7 +30,7 @@ var (
 func (b *Talkkonnect) cmdPanicSimulation() {
 	log.Println("info: Panic Alert Requested")
 
-	config := Config.Global.Hardware.PanicFunction
+	config := Config().Global.Hardware.PanicFunction
 	if !config.Enabled {
 		log.Println("warn: Panic Function Disabled in Config")
 		sshRemoteReplyF("The panic function is disabled in the config.\n")
@@ -73,7 +73,7 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 		})
 	}
 
-	if Config.Global.Hardware.AudioRecordFunction.Enabled {
+	if Config().Global.Hardware.AudioRecordFunction.Enabled {
 		log.Println("info: Starting Opus traffic recording for panic event")
 		StartOpusTrafficRecording(b)
 	}
@@ -85,7 +85,7 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 			defer panicBackground.Done()
 			TTSEvent("panicsimulation")
 		})
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Panic Message Sent!")
 			}
@@ -148,7 +148,7 @@ func (b *Talkkonnect) playPanicAlarm(file string, volume float32) {
 // TxLockTimer opens the microphone to the channel for the configured time. Only the end of
 // that time or a lost connection closes it.
 func (b *Talkkonnect) TxLockTimer() {
-	seconds := Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs
+	seconds := Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs
 	txLocked.Store(true)
 	b.startTransmitting()
 	if !b.IsTransmitting.Load() {
@@ -223,7 +223,7 @@ func readGPSPosition(timeout time.Duration) bool {
 // sendAlertEmail sends the configured email. It goes out without a position when there
 // is none, an alert must not depend on the GPS.
 func (b *Talkkonnect) sendAlertEmail() {
-	config := Config.Global.Software.SMTP
+	config := Config().Global.Software.SMTP
 	if !config.Enabled {
 		log.Println("warn: Sending Email Disabled in Config")
 		return
@@ -240,7 +240,7 @@ func (b *Talkkonnect) sendAlertEmail() {
 }
 
 func (b *Talkkonnect) alertEmailText(gpsGood bool) string {
-	config := Config.Global.Software.SMTP
+	config := Config().Global.Software.SMTP
 	text := config.Message + "\n" + fmt.Sprintf("Ident: %s \nMumble Username: %s \n", b.Ident, b.Username)
 	if !gpsGood {
 		if config.GpsDateTime || config.GpsLatLong || config.GoogleMapsURL {

@@ -13,18 +13,18 @@ import (
 // cmdSendVoiceTargets(0) has to clear on its own instead of scanning the config
 // for an id it will never find.
 func TestSendVoiceTargetsZeroClears(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedUI := uiVoiceTargetSnapshot()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		restoreUIVoiceTarget(savedUI)
 	})
 
 	// No account declares a target 0, which is the normal case, so scanning the
 	// config can never satisfy the request.
-	Config = ConfigStruct{}
+	setConfig(&ConfigStruct{})
 	IsConnected.Store(false)
 
 	RecordUIVoiceTarget(3, "channel", "Operations")
@@ -40,9 +40,9 @@ func TestSendVoiceTargetsZeroClears(t *testing.T) {
 // TestVoiceTargetCLITabComplete checks the "vt" completions, including that the
 // ids offered for "vt set" come from the config rather than a fixed list.
 func TestVoiceTargetCLITabComplete(t *testing.T) {
-	savedConfig := Config
-	t.Cleanup(func() { Config = savedConfig })
-	Config = vtParse(t, vtTestDoc) // account 0 is default and has targets 1 and 3
+	savedConfig := saveConfig()
+	t.Cleanup(func() { setConfig(savedConfig) })
+	useConfig(t, vtTestDoc) // account 0 is default and has targets 1 and 3
 
 	if got := voiceTargetConfiguredIDs(); strings.Join(got, ",") != "0,1,3" {
 		t.Errorf("configured ids = %v, want [0 1 3]", got)
@@ -74,16 +74,16 @@ func TestVoiceTargetCLITabComplete(t *testing.T) {
 // worked when the id has no entry for the account in use, which is all
 // cmdSendVoiceTargets would do on its own.
 func TestVoiceTargetCLISetRejectsUnconfiguredID(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedConnected := IsConnected.Load()
 	savedUI := uiVoiceTargetSnapshot()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		IsConnected.Store(savedConnected)
 		restoreUIVoiceTarget(savedUI)
 	})
 
-	Config = vtParse(t, vtTestDoc)
+	useConfig(t, vtTestDoc)
 	IsConnected.Store(true)
 	RecordUIVoiceTarget(1, "user", "zoran-laptop")
 

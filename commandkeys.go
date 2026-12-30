@@ -68,7 +68,7 @@ func (b *Talkkonnect) cmdMemoryChannel(slot string) {
 		log.Println("error: memory channel slot not specified")
 		return
 	}
-	v, found := GPIOMemoryMap[slot]
+	v, found := memoryChannel(slot)
 	if !found {
 		log.Printf("error: memory channel %q not configured\n", slot)
 		return
@@ -79,7 +79,7 @@ func (b *Talkkonnect) cmdMemoryChannel(slot string) {
 func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 
 	log.Printf("debug: F3 pressed %v Speaker Requested \n", subCommand)
-	OrigMuted, err := volume.GetMuted(Config.Global.Software.Settings.OutputMuteControlDevice)
+	OrigMuted, err := volume.GetMuted(Config().Global.Software.Settings.OutputMuteControlDevice)
 
 	if err != nil {
 		log.Println("error: Unable to get current Muted/Unmuted State ", err)
@@ -93,7 +93,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 
 	if subCommand == "toggle" {
 		if OrigMuted {
-			err := volume.Unmute(Config.Global.Software.Settings.OutputMuteControlDevice)
+			err := volume.Unmute(Config().Global.Software.Settings.OutputMuteControlDevice)
 			if err != nil {
 				log.Println("error: Unmuting Failed", err)
 				return
@@ -101,7 +101,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 			TTSEvent("unmutespeaker")
 			log.Println("info: Output Device Unmuted")
 			sshRemoteReplyF("Output device unmuted.\n")
-			if Config.Global.Hardware.TargetBoard == "rpi" {
+			if Config().Global.Hardware.TargetBoard == "rpi" {
 				if LCDEnabled {
 					showLCD("nil", "nil", "nil", "UnMuted")
 				}
@@ -112,13 +112,13 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 			return
 		} else {
 			TTSEvent("mutespeaker")
-			err = volume.Mute(Config.Global.Software.Settings.OutputMuteControlDevice)
+			err = volume.Mute(Config().Global.Software.Settings.OutputMuteControlDevice)
 			if err != nil {
 				log.Println("error: Muting Failed", err)
 			}
 			log.Println("info: Output Device Muted")
 			sshRemoteReplyF("Output device muted.\n")
-			if Config.Global.Hardware.TargetBoard == "rpi" {
+			if Config().Global.Hardware.TargetBoard == "rpi" {
 				if LCDEnabled {
 					showLCD("nil", "nil", "nil", "Muted")
 				}
@@ -133,14 +133,14 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 	//force mute
 	if subCommand == "mute" {
 		TTSEvent("mutespeaker")
-		err = volume.Mute(Config.Global.Software.Settings.OutputMuteControlDevice)
+		err = volume.Mute(Config().Global.Software.Settings.OutputMuteControlDevice)
 		if err != nil {
 			log.Println("error: Muting Failed ", err)
 			return
 		}
 		log.Println("info: Output Device Muted")
 		sshRemoteReplyF("Output device muted.\n")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Muted")
 
@@ -153,7 +153,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 	}
 	//force unmute
 	if subCommand == "unmute" {
-		err := volume.Unmute(Config.Global.Software.Settings.OutputMuteControlDevice)
+		err := volume.Unmute(Config().Global.Software.Settings.OutputMuteControlDevice)
 		TTSEvent("unmutespeaker")
 		if err != nil {
 			log.Println("error: Unmute Failed ", err)
@@ -161,7 +161,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 		}
 		log.Println("info: Output Device Unmuted")
 		sshRemoteReplyF("Output device unmuted.\n")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "UnMuted")
 			}
@@ -173,7 +173,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 	}
 }
 func (b *Talkkonnect) cmdCurrentRXVolume() {
-	OrigVolume, err := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice)
+	OrigVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 	if err != nil {
 		log.Printf("error: Unable to get current volume: %+v\n", err)
 	}
@@ -183,7 +183,7 @@ func (b *Talkkonnect) cmdCurrentRXVolume() {
 	sshRemoteReplyF("RX output volume level: %d%%\n", OrigVolume)
 
 	TTSEvent("currentrxvolumelevel")
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("nil", "nil", "nil", "Volume "+strconv.Itoa(OrigVolume))
 		}
@@ -196,21 +196,21 @@ func (b *Talkkonnect) cmdCurrentRXVolume() {
 
 func (b *Talkkonnect) cmdVolumeRXUp() {
 	log.Printf("debug: F5 pressed Volume UP (+) \n")
-	origVolume, err := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice)
+	origVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 	if err != nil {
 		log.Printf("warn: unable to get original volume: %+v volume control will not work!\n", err)
 		return
 	}
 
 	if origVolume < 100 {
-		err := volume.IncreaseVolume(Config.Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config.Global.Software.Settings.OutputVolControlDevice)
+		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.OutputVolControlDevice)
 		if err != nil {
 			log.Println("warn: F5 Increase Volume Failed! ", err)
 		}
-		origVolume, _ := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice)
+		origVolume, _ := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 		log.Println("info: Volume UP (+) Now At ", origVolume, "%")
 		sshRemoteReplyF("Volume UP (+) now at %d%%\n", origVolume)
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Volume + "+strconv.Itoa(origVolume))
 			}
@@ -223,7 +223,7 @@ func (b *Talkkonnect) cmdVolumeRXUp() {
 		log.Println("debug: F5 Increase Volume")
 		log.Println("info: Already at Maximum Possible Volume")
 		sshRemoteReplyF("Already at maximum volume.\n")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Max Vol")
 			}
@@ -238,21 +238,21 @@ func (b *Talkkonnect) cmdVolumeRXUp() {
 
 func (b *Talkkonnect) cmdVolumeRXDown() {
 	log.Printf("info: F6 pressed Volume Down (-) \n")
-	origVolume, err := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice)
+	origVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 	if err != nil {
 		log.Printf("warn: unable to get original volume: %+v volume control will not work!\n", err)
 		return
 	}
 
 	if origVolume > 0 {
-		err := volume.IncreaseVolume(Config.Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config.Global.Software.Settings.OutputVolControlDevice)
+		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.OutputVolControlDevice)
 		if err != nil {
 			log.Println("error: F6 Decrease Volume Failed! ", err)
 		}
-		origVolume, _ := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice)
+		origVolume, _ := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 		log.Println("info: Volume Down (-) Now At ", origVolume, "%")
 		sshRemoteReplyF("Volume DOWN (-) now at %d%%\n", origVolume)
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Volume - "+strconv.Itoa(origVolume))
 			}
@@ -265,7 +265,7 @@ func (b *Talkkonnect) cmdVolumeRXDown() {
 		log.Println("debug: F6 Increase Volume Already")
 		log.Println("info: Already at Minimum Possible Volume")
 		sshRemoteReplyF("Already at minimum volume.\n")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Min Vol")
 			}
@@ -279,7 +279,7 @@ func (b *Talkkonnect) cmdVolumeRXDown() {
 }
 
 func (b *Talkkonnect) cmdCurrentTXVolume() {
-	OrigVolume, err := volume.GetVolume(Config.Global.Software.Settings.InputDevice)
+	OrigVolume, err := volume.GetVolume(Config().Global.Software.Settings.InputDevice)
 	if err != nil {
 		log.Printf("error: Unable to get current volume: %+v\n", err)
 	}
@@ -289,7 +289,7 @@ func (b *Talkkonnect) cmdCurrentTXVolume() {
 	sshRemoteReplyF("TX input volume level: %d%%\n", OrigVolume)
 
 	TTSEvent("currenttxvolumelevel")
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("nil", "nil", "nil", "Volume "+strconv.Itoa(OrigVolume))
 		}
@@ -302,20 +302,20 @@ func (b *Talkkonnect) cmdCurrentTXVolume() {
 
 func (b *Talkkonnect) cmdVolumeTXUp() {
 	log.Printf("debug: TX Mic Volume UP (+) \n")
-	origVolume, err := volume.GetVolume(Config.Global.Software.Settings.InputDevice)
+	origVolume, err := volume.GetVolume(Config().Global.Software.Settings.InputDevice)
 	if err != nil {
 		log.Printf("warn: unable to get original volume: %+v volume control will not work!\n", err)
 		return
 	}
 
 	if origVolume < 100 {
-		err := volume.IncreaseVolume(Config.Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config.Global.Software.Settings.InputDevice)
+		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.InputDevice)
 		if err != nil {
 			log.Println("warn: TX Mic Increase Volume Failed! ", err)
 		}
-		origVolume, _ := volume.GetVolume(Config.Global.Software.Settings.InputDevice)
+		origVolume, _ := volume.GetVolume(Config().Global.Software.Settings.InputDevice)
 		log.Println("info: Volume UP (+) Now At ", origVolume, "%")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Volume + "+strconv.Itoa(origVolume))
 			}
@@ -327,7 +327,7 @@ func (b *Talkkonnect) cmdVolumeTXUp() {
 	} else {
 		log.Println("debug: TX Mic Increase Volume")
 		log.Println("info: Already at Maximum Possible Volume")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Max Vol")
 			}
@@ -342,20 +342,20 @@ func (b *Talkkonnect) cmdVolumeTXUp() {
 
 func (b *Talkkonnect) cmdVolumeTXDown() {
 	log.Printf("info: F6 pressed Volume Down (-) \n")
-	origVolume, err := volume.GetVolume(Config.Global.Software.Settings.InputDevice)
+	origVolume, err := volume.GetVolume(Config().Global.Software.Settings.InputDevice)
 	if err != nil {
 		log.Printf("warn: unable to get original volume: %+v volume control will not work!\n", err)
 		return
 	}
 
 	if origVolume > 0 {
-		err := volume.IncreaseVolume(Config.Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config.Global.Software.Settings.InputDevice)
+		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.InputDevice)
 		if err != nil {
 			log.Println("error: TX Mic Decrease Volume Failed! ", err)
 		}
-		origVolume, _ := volume.GetVolume(Config.Global.Software.Settings.InputDevice)
+		origVolume, _ := volume.GetVolume(Config().Global.Software.Settings.InputDevice)
 		log.Println("info: Volume Down (-) Now At ", origVolume, "%")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Volume - "+strconv.Itoa(origVolume))
 			}
@@ -367,7 +367,7 @@ func (b *Talkkonnect) cmdVolumeTXDown() {
 	} else {
 		log.Println("debug: TX Mic Increase Volume Already")
 		log.Println("info: Already at Maximum Possible Volume")
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "nil", "nil", "Min Vol")
 			}
@@ -477,7 +477,7 @@ func (b *Talkkonnect) cmdPlayback() {
 	play := toggle(&IsPlayStream)
 	NowStreaming.Store(play)
 
-	if play && Config.Global.Software.Settings.StreamSendMessage {
+	if play && Config().Global.Software.Settings.StreamSendMessage {
 		b.SendMessage(fmt.Sprintf("%s Streaming", b.Username), false)
 	}
 
@@ -502,8 +502,8 @@ func (b *Talkkonnect) cmdGPSPosition() {
 		if err != nil {
 			log.Println("error: GPS Function Returned Error Message", err)
 
-			if Config.Global.Hardware.GPS.Enabled {
-				if Config.Global.Hardware.GPS.GpsDiagSounds {
+			if Config().Global.Hardware.GPS.Enabled {
+				if Config().Global.Hardware.GPS.GpsDiagSounds {
 					eventSound := findEventSound("gpsDeviceError")
 					if eventSound.Enabled {
 						if v, err := strconv.Atoi(eventSound.Volume); err == nil {
@@ -514,11 +514,11 @@ func (b *Talkkonnect) cmdGPSPosition() {
 				}
 			}
 
-			if Config.Global.Hardware.GPS.Enabled {
-				if Config.Global.Hardware.LCD.Enabled && (Config.Global.Hardware.GPS.GpsDisplayShow || Config.Global.Hardware.Traccar.DeviceScreenEnabled) {
+			if Config().Global.Hardware.GPS.Enabled {
+				if Config().Global.Hardware.LCD.Enabled && (Config().Global.Hardware.GPS.GpsDisplayShow || Config().Global.Hardware.Traccar.DeviceScreenEnabled) {
 					showLCD("nil", "GPS ERR1", "GPS Device Error", "")
 				}
-				if Config.Global.Hardware.OLED.Enabled {
+				if Config().Global.Hardware.OLED.Enabled {
 					oledDisplay(false, 4, OLEDStartColumn, "GPS ERR1 "+time.Now().Format("15:04:05"))
 					oledDisplay(false, 5, OLEDStartColumn, "GPS Device Error")
 					oledDisplay(false, 6, OLEDStartColumn, "")
@@ -536,8 +536,8 @@ func (b *Talkkonnect) cmdGPSPosition() {
 	if i == tries {
 		log.Println("warn: Could Not Get a Good GPS Read")
 
-		if Config.Global.Hardware.GPS.Enabled {
-			if Config.Global.Hardware.GPS.GpsDiagSounds {
+		if Config().Global.Hardware.GPS.Enabled {
+			if Config().Global.Hardware.GPS.GpsDiagSounds {
 				eventSound := findEventSound("gpsNoGoodRead")
 				if eventSound.Enabled {
 					if v, err := strconv.Atoi(eventSound.Volume); err == nil {
@@ -549,11 +549,11 @@ func (b *Talkkonnect) cmdGPSPosition() {
 		}
 		//
 
-		if Config.Global.Hardware.GPS.Enabled {
-			if Config.Global.Hardware.LCD.Enabled && (Config.Global.Hardware.GPS.GpsDisplayShow || Config.Global.Hardware.Traccar.DeviceScreenEnabled) {
+		if Config().Global.Hardware.GPS.Enabled {
+			if Config().Global.Hardware.LCD.Enabled && (Config().Global.Hardware.GPS.GpsDisplayShow || Config().Global.Hardware.Traccar.DeviceScreenEnabled) {
 				showLCD("nil", "GPS ERR2", "No Good GPS Reading", "")
 			}
-			if Config.Global.Hardware.OLED.Enabled {
+			if Config().Global.Hardware.OLED.Enabled {
 				oledDisplay(false, 4, OLEDStartColumn, "GPS ERR2 "+time.Now().Format("15:04:05"))
 				oledDisplay(false, 5, OLEDStartColumn, "No Good GPS Reading")
 				oledDisplay(false, 6, OLEDStartColumn, "")
@@ -607,7 +607,7 @@ func (b *Talkkonnect) cmdConnPreviousServer() {
 func (b *Talkkonnect) cmdClearScreen() {
 	reset()
 	log.Printf("debug: Ctrl-L Pressed Cleared Screen \n")
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("nil", "nil", "nil", "nil")
 		}
@@ -622,9 +622,9 @@ func (b *Talkkonnect) cmdClearScreen() {
 
 func (b *Talkkonnect) cmdRadioChannelMove(command string) {
 	log.Printf("debug: Ctrl-M Radio Channel %v\n", command)
-	if Config.Global.Hardware.TargetBoard == "rpi" {
-		if Config.Global.Hardware.Radio.Enabled {
-			if !(Config.Global.Hardware.Radio.Sa818.Enabled && Config.Global.Hardware.Radio.Sa818.Serial.Enabled) {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.Radio.Enabled {
+			if !(Config().Global.Hardware.Radio.Sa818.Enabled && Config().Global.Hardware.Radio.Sa818.Serial.Enabled) {
 				log.Println("error: Radio Module Not Configured Properly")
 			} else {
 				if command == "Up" {
@@ -719,7 +719,7 @@ func (b *Talkkonnect) cmdMulticastOn() {
 		return
 	}
 
-	Config.Global.Software.Multicast.Enabled = true
+	changeConfig(func(config *ConfigStruct) { config.Global.Software.Multicast.Enabled = true })
 	multicastConfigureFromXML()
 	StartMulticastSender(appTalkkonnect)
 
@@ -739,7 +739,7 @@ func (b *Talkkonnect) cmdMulticastOff() {
 		return
 	}
 
-	Config.Global.Software.Multicast.Enabled = false
+	changeConfig(func(config *ConfigStruct) { config.Global.Software.Multicast.Enabled = false })
 	StopMulticastSender()
 	multicastConfigureFromXML()
 	sshRemoteReplyF("Multicast stopped.\n")
@@ -786,22 +786,22 @@ func (b *Talkkonnect) cmdDumpXMLConfig() {
 	log.Println("info: Print XML Config " + ConfigXMLFile)
 	TTSEvent("printxmlconfig")
 	printxmlconfig()
-	sshRemoteReplyF("\nDetailed XML listing was written to the talkkonnect log (%s).\n", Config.Global.Software.Settings.LogFilenameAndPath)
+	sshRemoteReplyF("\nDetailed XML listing was written to the talkkonnect log (%s).\n", Config().Global.Software.Settings.LogFilenameAndPath)
 }
 
 func (b *Talkkonnect) cmdPlayRepeaterTone() {
 	log.Printf("debug: Ctrl-G Pressed \n")
 	log.Println("info: Play Repeater Tone on Speaker and Simulate RX Signal")
 
-	if !Config.Global.Software.Sounds.Repeatertone.Enabled {
+	if !Config().Global.Software.Sounds.Repeatertone.Enabled {
 		log.Println("warn: Repeater Tone Disabled by Config")
 		return
 	}
 
 	b.BackLightTimer()
 
-	log.Printf("freq=%+v\n", Config.Global.Software.Sounds.Repeatertone.Sound.ToneFrequencyHz)
-	b.PlayTone(Config.Global.Software.Sounds.Repeatertone.Sound.ToneFrequencyHz, float32(Config.Global.Software.Sounds.Repeatertone.Sound.ToneDurationSec), Config.Global.Software.Sounds.Repeatertone.Sound.Direction, true)
+	log.Printf("freq=%+v\n", Config().Global.Software.Sounds.Repeatertone.Sound.ToneFrequencyHz)
+	b.PlayTone(Config().Global.Software.Sounds.Repeatertone.Sound.ToneFrequencyHz, float32(Config().Global.Software.Sounds.Repeatertone.Sound.ToneDurationSec), Config().Global.Software.Sounds.Repeatertone.Sound.Direction, true)
 }
 
 func (b *Talkkonnect) cmdLiveReload() {
@@ -817,5 +817,5 @@ func (b *Talkkonnect) cmdLiveReload() {
 func cmdSanityCheck() {
 	log.Printf("debug: Ctrl-H Pressed \n")
 	log.Println("info: XML Sanity Checker")
-	CheckConfigSanity(false)
+	CheckConfigSanity()
 }

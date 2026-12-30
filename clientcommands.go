@@ -95,7 +95,7 @@ func performCleanup(withShutdown bool) {
 		appTalkkonnect.shutdownDaemonLifecycle()
 	}
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		t := time.Now()
 		if LCDEnabled {
 			showLCD("talkkonnect stopped", t.Format("02-01-2006 15:04:05"), "Please Visit", "www.talkkonnect.com")
@@ -142,7 +142,7 @@ func waitForCleanUp() {
 // TransmitStart opens the microphone to the channel, unless <txlockout> is set and somebody
 // else is speaking.
 func (b *Talkkonnect) TransmitStart() {
-	if IsConnected.Load() && !b.IsTransmitting.Load() && Config.Global.Software.Settings.TXLockOut && TXLockOut.Load() {
+	if IsConnected.Load() && !b.IsTransmitting.Load() && Config().Global.Software.Settings.TXLockOut && TXLockOut.Load() {
 		txRefused()
 		return
 	}
@@ -192,8 +192,8 @@ func (b *Talkkonnect) startTransmitting() {
 	b.BackLightTimer()
 	LastSpeaker.Store("")
 	ClearUILastMessage()
-	if Config.Global.Software.Settings.SimplexWithMute {
-		err := volume.Mute(Config.Global.Software.Settings.OutputDevice)
+	if Config().Global.Software.Settings.SimplexWithMute {
+		err := volume.Mute(Config().Global.Software.Settings.OutputDevice)
 		if err != nil {
 			log.Println("error: Unable to Mute ", err)
 		} else {
@@ -204,7 +204,7 @@ func (b *Talkkonnect) startTransmitting() {
 	if IsPlayStream.Swap(false) {
 		NowStreaming.Store(false)
 
-		for _, sound := range Config.Global.Software.Sounds.Sound {
+		for _, sound := range Config().Global.Software.Sounds.Sound {
 			if sound.Enabled {
 				if sound.Event == "stream" {
 					if s, err := strconv.ParseFloat(sound.Volume, 32); err == nil {
@@ -215,7 +215,7 @@ func (b *Talkkonnect) startTransmitting() {
 		}
 	}
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("transmit", "on")
 		//go MyLedStripTransmitLEDOn()
 		go txScreen()
@@ -232,11 +232,11 @@ func (b *Talkkonnect) startTransmitting() {
 	if err := b.StartSource(); err != nil {
 		log.Println("error: Cannot Start Transmitting ", err)
 		b.IsTransmitting.Store(false)
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			GPIOOutPin("transmit", "off")
 		}
-		if Config.Global.Software.Settings.SimplexWithMute {
-			if err := volume.Unmute(Config.Global.Software.Settings.OutputDevice); err != nil {
+		if Config().Global.Software.Settings.SimplexWithMute {
+			if err := volume.Unmute(Config().Global.Software.Settings.OutputDevice); err != nil {
 				log.Println("error: Unable to Unmute ", err)
 			}
 		}
@@ -255,11 +255,11 @@ func (b *Talkkonnect) abandonTransmit() {
 	}
 	log.Println("info: Transmission Ended by Disconnect")
 	b.IsTransmitting.Store(false)
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("transmit", "off")
 	}
-	if Config.Global.Software.Settings.SimplexWithMute {
-		if err := volume.Unmute(Config.Global.Software.Settings.OutputDevice); err != nil {
+	if Config().Global.Software.Settings.SimplexWithMute {
+		if err := volume.Unmute(Config().Global.Software.Settings.OutputDevice); err != nil {
 			log.Println("error: Unable to Unmute ", err)
 		}
 	}
@@ -286,7 +286,7 @@ func (b *Talkkonnect) stopTransmitting() {
 
 	b.BackLightTimer()
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("transmit", "off")
 		//MyLedStripTransmitLEDOff()
 		if LCDEnabled {
@@ -300,8 +300,8 @@ func (b *Talkkonnect) stopTransmitting() {
 	b.StopSource()
 	b.IsTransmitting.Store(false)
 
-	if Config.Global.Software.Settings.SimplexWithMute {
-		err := volume.Unmute(Config.Global.Software.Settings.OutputDevice)
+	if Config().Global.Software.Settings.SimplexWithMute {
+		err := volume.Unmute(Config().Global.Software.Settings.OutputDevice)
 		if err != nil {
 			log.Println("error: Unable to Unmute ", err)
 		} else {
@@ -324,7 +324,7 @@ func (b *Talkkonnect) ChangeChannel(ChannelName string) {
 
 		b.Client.Load().Self.Move(channel)
 
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				showLCD("nil", "Joined "+ChannelName, Username[AccountIndex], "nil")
 			}
@@ -486,7 +486,7 @@ func (b *Talkkonnect) SetComment(comment string) {
 		b.BackLightTimer()
 		b.Client.Load().Self.SetComment(comment)
 		t := time.Now()
-		if Config.Global.Hardware.TargetBoard == "rpi" {
+		if Config().Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
 				time.Sleep(500 * time.Millisecond)
 				showLCD("nil", "nil", "Status at "+t.Format("15:04:05"), ownComment(b.Client.Load()))
@@ -500,7 +500,7 @@ func (b *Talkkonnect) SetComment(comment string) {
 }
 
 func (b *Talkkonnect) BackLightTimer() {
-	if Config.Global.Hardware.TargetBoard != "rpi" || (!LCDBackLightTimerEnabled && !OLEDEnabled && !LCDEnabled) {
+	if Config().Global.Hardware.TargetBoard != "rpi" || (!LCDBackLightTimerEnabled && !OLEDEnabled && !LCDEnabled) {
 		return
 	}
 
@@ -559,14 +559,14 @@ func (b *Talkkonnect) pingServers() {
 }
 
 func (b *Talkkonnect) repeatTx() {
-	if Config.Global.Software.Settings.RepeatTXTimes == 0 || Config.Global.Software.Settings.RepeatTXDelay == 0 {
+	if Config().Global.Software.Settings.RepeatTXTimes == 0 || Config().Global.Software.Settings.RepeatTXDelay == 0 {
 		return
 	}
-	for i := 0; i < Config.Global.Software.Settings.RepeatTXTimes; i++ {
+	for i := 0; i < Config().Global.Software.Settings.RepeatTXTimes; i++ {
 		b.TransmitStart()
-		time.Sleep(Config.Global.Software.Settings.RepeatTXDelay * time.Second)
+		time.Sleep(Config().Global.Software.Settings.RepeatTXDelay * time.Second)
 		b.TransmitStop(true)
-		time.Sleep(Config.Global.Software.Settings.RepeatTXDelay * time.Second)
+		time.Sleep(Config().Global.Software.Settings.RepeatTXDelay * time.Second)
 		if i > 0 {
 			log.Println("info: TX Cycle ", i)
 			if isrepeattx.Load() {
@@ -663,20 +663,20 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 		return
 	}
 
-	if err := volume.SetVolume(value, Config.Global.Software.Settings.OutputVolControlDevice); err != nil {
+	if err := volume.SetVolume(value, Config().Global.Software.Settings.OutputVolControlDevice); err != nil {
 		log.Println("error: Set RX Volume Failed! ", err)
 		sshRemoteReplyF("Unable to set volume: %v\n", err)
 		return
 	}
 
-	current, err := volume.GetVolume(Config.Global.Software.Settings.OutputVolControlDevice)
+	current, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 	if err != nil {
 		current = value
 	}
 	log.Println("info: RX Volume Now At ", current, "%")
 	sshRemoteReplyF("Volume now at %d%%\n", current)
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("nil", "nil", "nil", "Volume "+strconv.Itoa(current))
 		}
@@ -699,7 +699,7 @@ func (b *Talkkonnect) listeningToChannels(command string) {
 	if accountIndex < 0 {
 		return
 	}
-	for _, ChannelNames := range Config.Accounts.Account[accountIndex].Listentochannels.ChannelNames {
+	for _, ChannelNames := range Config().Accounts.Account[accountIndex].Listentochannels.ChannelNames {
 		channel := findMumbleChannel(b.Client.Load(), ChannelNames)
 		if channel == nil {
 			log.Printf("warn: Channel %v to Listen to Not Found on This Server\n", ChannelNames)

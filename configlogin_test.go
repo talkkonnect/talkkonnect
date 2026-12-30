@@ -32,8 +32,8 @@ func TestConfigEditorLogin(t *testing.T) {
 		{name: "right login", password: "secret", from: lan, user: "admin", login: "secret", want: 200},
 	} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
-			Config.Global.Software.RemoteControl.ConfigEditor.Username = "admin"
-			Config.Global.Software.RemoteControl.ConfigEditor.Password = test.password
+			Config().Global.Software.RemoteControl.ConfigEditor.Username = "admin"
+			Config().Global.Software.RemoteControl.ConfigEditor.Password = test.password
 			r := httptest.NewRequest(method, "/config", strings.NewReader("xmlcontent=broken"))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			r.RemoteAddr = test.from
@@ -64,7 +64,7 @@ func TestConfigEditorLogin(t *testing.T) {
 
 	// a new password applies as soon as it is saved
 	doc := strings.Replace(webConfigTestDoc, "<global>", "<global><software><remotecontrol><configeditor><username>me</username><password>new</password></configeditor></remotecontrol></software>", 1)
-	Config.Global.Software.RemoteControl.ConfigEditor.Password = ""
+	Config().Global.Software.RemoteControl.ConfigEditor.Password = ""
 	if w := postWebConfig(map[string][]string{"xmlcontent": {doc}}); w.Code != 200 || fileText(t, path) != doc {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}

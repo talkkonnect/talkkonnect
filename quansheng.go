@@ -92,7 +92,7 @@ var quansheng struct {
 }
 
 func quanshengTimeout() time.Duration {
-	return time.Duration(Config.Global.Hardware.Quansheng.TimeoutMsecs) * time.Millisecond
+	return time.Duration(Config().Global.Hardware.Quansheng.TimeoutMsecs) * time.Millisecond
 }
 
 // quanshengCall performs one qdock API request. form is sent as a POST body when not nil.
@@ -103,15 +103,15 @@ func quanshengCall(ctx context.Context, timeout time.Duration, method, path stri
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(Config.Global.Hardware.Quansheng.URL, "/")+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(Config().Global.Hardware.Quansheng.URL, "/")+path, body)
 	if err != nil {
 		return nil, err
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-	if Config.Global.Hardware.Quansheng.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+Config.Global.Hardware.Quansheng.Token)
+	if Config().Global.Hardware.Quansheng.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+Config().Global.Hardware.Quansheng.Token)
 	}
 	resp, err := quanshengHTTP.Do(req)
 	if err != nil {
@@ -133,7 +133,7 @@ func quanshengPTT(ctx context.Context, on bool) error {
 	form := url.Values{"state": {"off"}}
 	timeout := quanshengTimeout()
 	if on {
-		form = url.Values{"state": {"on"}, "timeout_s": {fmt.Sprint(Config.Global.Hardware.Quansheng.MumbleToRadio.PTTTimeoutSecs)}}
+		form = url.Values{"state": {"on"}, "timeout_s": {fmt.Sprint(Config().Global.Hardware.Quansheng.MumbleToRadio.PTTTimeoutSecs)}}
 		// qdock delays the first key-up after it connects (the radio refuses TX for ~6s after a hello)
 		timeout = max(timeout, 10*time.Second)
 	}
@@ -167,7 +167,7 @@ func quanshengGetState(ctx context.Context) (quanshengRadioState, error) {
 
 // QuanshengStart connects to qdock and starts the gateway workers. They stop when ctx is cancelled.
 func (b *Talkkonnect) QuanshengStart(ctx context.Context) {
-	cfg := Config.Global.Hardware.Quansheng
+	cfg := Config().Global.Hardware.Quansheng
 	quansheng.started.Store(true)
 
 	st, err := quanshengGetState(ctx)
@@ -200,7 +200,7 @@ func (b *Talkkonnect) QuanshengStart(ctx context.Context) {
 
 // QuanshengShutdown unkeys the radio if talkkonnect keyed it.
 func QuanshengShutdown() {
-	if !Config.Global.Hardware.Quansheng.Enabled || !quansheng.started.Load() {
+	if !Config().Global.Hardware.Quansheng.Enabled || !quansheng.started.Load() {
 		return
 	}
 	if quansheng.radioKeyed.Load() {
@@ -217,7 +217,7 @@ func QuanshengOnMumbleTalking() { quanshengSetMumbleTalking(true) }
 func QuanshengOnMumbleSilence() { quanshengSetMumbleTalking(false) }
 
 func quanshengSetMumbleTalking(talking bool) {
-	if !Config.Global.Hardware.Quansheng.Enabled || !Config.Global.Hardware.Quansheng.MumbleToRadio.Enabled || !quansheng.started.Load() {
+	if !Config().Global.Hardware.Quansheng.Enabled || !Config().Global.Hardware.Quansheng.MumbleToRadio.Enabled || !quansheng.started.Load() {
 		return
 	}
 	if quansheng.mumbleTalking.Swap(talking) != talking {
@@ -231,7 +231,7 @@ func quanshengSetMumbleTalking(talking bool) {
 // quanshengMumbleToRadioWorker keys the radio while mumble voice is received, refreshes the
 // qdock PTT deadline while it lasts and unkeys after the hang time.
 func quanshengMumbleToRadioWorker(ctx context.Context) {
-	cfg := Config.Global.Hardware.Quansheng.MumbleToRadio
+	cfg := Config().Global.Hardware.Quansheng.MumbleToRadio
 	hang := time.Duration(cfg.HangTimeMsecs) * time.Millisecond
 	maxTX := time.Duration(cfg.MaxTXSecs) * time.Second
 	refresh := time.NewTicker(time.Duration(cfg.PTTTimeoutSecs) * time.Second / 3)
@@ -312,7 +312,7 @@ func quanshengMumbleToRadioWorker(ctx context.Context) {
 // radio -> mumble direction. It reconnects until ctx is cancelled.
 func (b *Talkkonnect) quanshengEventLoop(ctx context.Context) {
 	rx := make(chan bool, 16)
-	if Config.Global.Hardware.Quansheng.RadioToMumble.Enabled {
+	if Config().Global.Hardware.Quansheng.RadioToMumble.Enabled {
 		SafeGo(func() { b.quanshengRadioToMumbleWorker(ctx, rx) })
 	}
 	streamClient := &http.Client{} // no timeout: the stream stays open
@@ -340,12 +340,12 @@ func (b *Talkkonnect) quanshengEventLoop(ctx context.Context) {
 }
 
 func quanshengFollowEvents(ctx context.Context, client *http.Client, rx chan<- bool) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(Config.Global.Hardware.Quansheng.URL, "/")+"/api/v1/events", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(Config().Global.Hardware.Quansheng.URL, "/")+"/api/v1/events", nil)
 	if err != nil {
 		return err
 	}
-	if Config.Global.Hardware.Quansheng.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+Config.Global.Hardware.Quansheng.Token)
+	if Config().Global.Hardware.Quansheng.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+Config().Global.Hardware.Quansheng.Token)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -399,7 +399,7 @@ func quanshengNoteDisplay(s *quanshengRadioState) {
 	if vfoChanged && s.VFOState != "" {
 		log.Printf("warn: Quansheng radio reports %v\n", s.VFOState)
 	}
-	if freqChanged && Config.Global.Software.PrintVariables.PrintQuansheng {
+	if freqChanged && Config().Global.Software.PrintVariables.PrintQuansheng {
 		log.Printf("info: Quansheng VFO %v\n", freqs)
 	}
 }
@@ -416,7 +416,7 @@ func quanshengSetRadioRX(rx chan<- bool, on bool) {
 
 // quanshengRadioToMumbleWorker transmits into mumble while the radio receives a signal.
 func (b *Talkkonnect) quanshengRadioToMumbleWorker(ctx context.Context, rx <-chan bool) {
-	hang := time.Duration(Config.Global.Hardware.Quansheng.RadioToMumble.HangTimeMsecs) * time.Millisecond
+	hang := time.Duration(Config().Global.Hardware.Quansheng.RadioToMumble.HangTimeMsecs) * time.Millisecond
 	var (
 		hangC     <-chan time.Time
 		hangTimer *time.Timer
@@ -461,7 +461,7 @@ func (b *Talkkonnect) quanshengRadioToMumbleWorker(ctx context.Context, rx <-cha
 
 // cmdQuanshengStatus reports the radio state (HTTP API / MQTT command quanshengstatus).
 func (b *Talkkonnect) cmdQuanshengStatus() {
-	if !Config.Global.Hardware.Quansheng.Enabled {
+	if !Config().Global.Hardware.Quansheng.Enabled {
 		log.Println("warn: Quansheng radio control is disabled in talkkonnect.xml")
 		sshRemoteReplyF("quansheng: disabled in talkkonnect.xml\n")
 		return
@@ -487,7 +487,7 @@ func (b *Talkkonnect) cmdQuanshengStatus() {
 
 // cmdQuanshengKeys presses a key sequence on the radio, e.g. "145500" or "menu up up menu".
 func (b *Talkkonnect) cmdQuanshengKeys(keys string) {
-	if !Config.Global.Hardware.Quansheng.Enabled {
+	if !Config().Global.Hardware.Quansheng.Enabled {
 		sshRemoteReplyF("quansheng: disabled in talkkonnect.xml\n")
 		return
 	}
@@ -502,7 +502,7 @@ func (b *Talkkonnect) cmdQuanshengKeys(keys string) {
 
 // cmdQuanshengPTTOn keys the radio for at most mumbletoradio ptttimeoutsecs.
 func (b *Talkkonnect) cmdQuanshengPTTOn() {
-	if !Config.Global.Hardware.Quansheng.Enabled {
+	if !Config().Global.Hardware.Quansheng.Enabled {
 		sshRemoteReplyF("quansheng: disabled in talkkonnect.xml\n")
 		return
 	}
@@ -511,13 +511,13 @@ func (b *Talkkonnect) cmdQuanshengPTTOn() {
 		sshRemoteReplyF("quansheng: ptt on failed: %v\n", err)
 		return
 	}
-	log.Printf("info: Quansheng PTT on (auto off after %vs)\n", Config.Global.Hardware.Quansheng.MumbleToRadio.PTTTimeoutSecs)
-	sshRemoteReplyF("quansheng: ptt on (auto off after %vs)\n", Config.Global.Hardware.Quansheng.MumbleToRadio.PTTTimeoutSecs)
+	log.Printf("info: Quansheng PTT on (auto off after %vs)\n", Config().Global.Hardware.Quansheng.MumbleToRadio.PTTTimeoutSecs)
+	sshRemoteReplyF("quansheng: ptt on (auto off after %vs)\n", Config().Global.Hardware.Quansheng.MumbleToRadio.PTTTimeoutSecs)
 }
 
 // cmdQuanshengPTTOff unkeys the radio.
 func (b *Talkkonnect) cmdQuanshengPTTOff() {
-	if !Config.Global.Hardware.Quansheng.Enabled {
+	if !Config().Global.Hardware.Quansheng.Enabled {
 		sshRemoteReplyF("quansheng: disabled in talkkonnect.xml\n")
 		return
 	}

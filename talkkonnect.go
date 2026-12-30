@@ -150,11 +150,11 @@ func (b *Talkkonnect) talkkonnectMenu(backgroundcolor string) {
 		}
 	}
 
-	origMuted, _ := volume.GetMuted(Config.Global.Software.Settings.OutputDevice)
+	origMuted, _ := volume.GetMuted(Config().Global.Software.Settings.OutputDevice)
 	if origMuted {
 		log.Println("info: Speaker Currently Muted")
 	} else {
-		origVolume, err := volume.GetVolume(Config.Global.Software.Settings.OutputDevice)
+		origVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputDevice)
 		if err == nil {
 			log.Printf("info: Speaker Not Muted & Current Volume at Level %v%%\n", origVolume)
 		} else {

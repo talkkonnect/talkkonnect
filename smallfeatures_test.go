@@ -15,9 +15,9 @@ import (
 )
 
 func restoreConfig(t *testing.T) {
-	saved := Config
-	t.Cleanup(func() { Config = saved })
-	Config = ConfigStruct{}
+	saved := saveConfig()
+	t.Cleanup(func() { setConfig(saved) })
+	setConfig(&ConfigStruct{})
 }
 
 // Every button and output gpio.go looks for has to get past the config check.
@@ -44,12 +44,12 @@ func TestInputPinsStayEnabled(t *testing.T) {
 		<pin direction="input" device="pushbutton" name="internetradiotoggle" pinno="6" type="gpio" enabled="true"/>
 		<pin direction="input" device="pushbutton" name="nonsense" pinno="7" type="gpio" enabled="true"/>
 	</pins></io></hardware></global><accounts><account name="a" default="true"/></accounts></document>`
-	if err := xml.Unmarshal([]byte(doc), &Config); err != nil {
+	if err := xml.Unmarshal([]byte(doc), Config()); err != nil {
 		t.Fatal(err)
 	}
-	CheckConfigSanity(false)
+	CheckConfigSanity()
 	for i, want := range []bool{true, true, false} {
-		if pin := Config.Global.Hardware.IO.Pins.Pin[i]; pin.Enabled != want {
+		if pin := Config().Global.Hardware.IO.Pins.Pin[i]; pin.Enabled != want {
 			t.Errorf("%v enabled = %v, want %v", pin.Name, pin.Enabled, want)
 		}
 	}
@@ -65,16 +65,16 @@ func TestMQTTPublishWithoutMQTT(t *testing.T) {
 func TestBacklightTimerNeedsOneDisplay(t *testing.T) {
 	for _, test := range []struct{ lcd, oled, want bool }{{true, false, true}, {false, true, true}, {true, true, true}, {false, false, false}} {
 		restoreConfig(t)
-		if err := xml.Unmarshal([]byte(accountTestDoc), &Config); err != nil {
+		if err := xml.Unmarshal([]byte(accountTestDoc), Config()); err != nil {
 			t.Fatal(err)
 		}
-		hardware := &Config.Global.Hardware
+		hardware := &Config().Global.Hardware
 		hardware.TargetBoard = "rpi"
 		hardware.LCD.Enabled, hardware.LCD.InterfaceType, hardware.LCD.I2CAddress = test.lcd, "i2c", 63
 		hardware.OLED.Enabled = test.oled
 		hardware.LCD.BacklightTimerEnabled, hardware.LCD.BackLightTimeoutSecs = true, 30
-		CheckConfigSanity(false)
-		if got := Config.Global.Hardware.LCD.BacklightTimerEnabled; got != test.want {
+		CheckConfigSanity()
+		if got := Config().Global.Hardware.LCD.BacklightTimerEnabled; got != test.want {
 			t.Errorf("lcd %v oled %v: timer enabled = %v", test.lcd, test.oled, got)
 		}
 	}
@@ -147,7 +147,7 @@ func TestDownloadSpeech(t *testing.T) {
 
 func TestProvisioningReturnsTheSavedFile(t *testing.T) {
 	want := provisioningTest(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(accountTestDoc)) })
-	Config.Global.Software.AutoProvisioning.TkID = "device_1"
+	Config().Global.Software.AutoProvisioning.TkID = "device_1"
 	if got, err := autoProvision(); err != nil || got != want {
 		t.Errorf("got %q, %v, want %q", got, err, want)
 	}
@@ -225,7 +225,7 @@ func TestSpokenMessageDoesNotHoldUpTheConnection(t *testing.T) {
 			<ttssounddirectory>` + t.TempDir() + `</ttssounddirectory>
 			<predelay value="1" enabled="true"/></ttsmessages>
 	</software></global></document>`
-	if err := xml.Unmarshal([]byte(doc), &Config); err != nil {
+	if err := xml.Unmarshal([]byte(doc), Config()); err != nil {
 		t.Fatal(err)
 	}
 

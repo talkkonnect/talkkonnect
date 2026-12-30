@@ -43,7 +43,7 @@ var prevParticipantCount = 1
 var participantsLED bool = false
 
 func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("online", "on")
 		//MyLedStripOnlineLEDOn()
 	}
@@ -73,7 +73,7 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 		}
 	}
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD(b.Name, "("+strconv.Itoa(len(b.Client.Load().Self.Channel.Users))+")"+b.Client.Load().Self.Channel.Name, "nil", "nil")
 		}
@@ -95,7 +95,7 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {
 	var reason string
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		b.BackLightTimer()
 		GPIOOutPin("online", "off")
 		GPIOOutAll("led/relay", "off")
@@ -140,7 +140,7 @@ func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {
 }
 
 func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		b.BackLightTimer()
 	}
 
@@ -169,7 +169,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 	}
 	RecordUILastMessage(uiSender, uiMessageText(e.Message))
 
-	for _, tts := range Config.Global.Software.TTS.Sound {
+	for _, tts := range Config().Global.Software.TTS.Sound {
 		if tts.Action == "message" {
 			if tts.Enabled {
 				msgText := uiMessageText(e.Message)
@@ -177,7 +177,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 					break
 				}
 				lang := ttsLanguageForMessage(msgText)
-				if Config.Global.Software.TTSMessages.TTSMessageFromTag {
+				if Config().Global.Software.TTSMessages.TTSMessageFromTag {
 					msgText = fmt.Sprintf("Message from %v %v", sender, msgText)
 				}
 				// Not here: this is the goroutine that reads from the server, and speaking takes
@@ -185,13 +185,13 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 				SafeGo(func() {
 					ttsMessageMu.Lock()
 					defer ttsMessageMu.Unlock()
-					b.TTSPlayerMessage(msgText, Config.Global.Software.TTSMessages.LocalPlay, Config.Global.Software.TTSMessages.PlayIntoStream, lang)
+					b.TTSPlayerMessage(msgText, Config().Global.Software.TTSMessages.LocalPlay, Config().Global.Software.TTSMessages.PlayIntoStream, lang)
 				})
 			}
 		}
 	}
 
-	if Config.Global.Hardware.TargetBoard == "rpi" {
+	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
 			showLCD("Msg From "+sender, tmessage, "nil", "nil")
 		}
@@ -347,7 +347,7 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 		}
 		if currSnap != prevSnap {
 			b.BackLightTimer()
-			if Config.Global.Hardware.TargetBoard == "rpi" {
+			if Config().Global.Hardware.TargetBoard == "rpi" {
 				if LCDEnabled {
 					showLCD("Online/RX", "("+strconv.Itoa(currSnap)+")"+b.Client.Load().Self.Channel.Name, "nil", "nil")
 				}
@@ -368,8 +368,8 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 			}
 			hasDisconnect := e.Type.Has(2)
 			hasChannel := e.Type.Has(128)
-			ttsVol := Config.Global.Software.TTS.Volumelevel
-			ttsLang := Config.Global.Software.TTSMessages.TTSLanguage
+			ttsVol := Config().Global.Software.TTS.Volumelevel
+			ttsLang := Config().Global.Software.TTSMessages.TTSLanguage
 			go func(name string, hasDisconnect, hasChannel bool, prevCount, currCount int, vol int, lang string) {
 				var toSpeakEvent string
 				var eventSound EventSoundStruct
@@ -401,7 +401,7 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 						toSpeakEvent = name + " Has Joined Channel "
 					}
 				}
-				for _, tts := range Config.Global.Software.TTS.Sound {
+				for _, tts := range Config().Global.Software.TTS.Sound {
 					if tts.Action == "leftjoinedchannel" {
 						if tts.Enabled {
 							if v, err := strconv.Atoi(eventSound.Volume); err == nil {

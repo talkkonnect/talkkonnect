@@ -104,7 +104,7 @@ func scanVoiceActiveOn(channelName string, within time.Duration) bool {
 }
 
 func scanDwellDuration() time.Duration {
-	msecs := Config.Global.Software.ChannelScan.DwellTimeMsecs
+	msecs := Config().Global.Software.ChannelScan.DwellTimeMsecs
 	if msecs <= 0 {
 		msecs = scanDefaultDwellMsecs
 	}
@@ -115,7 +115,7 @@ func scanDwellDuration() time.Duration {
 }
 
 func scanHangDuration() time.Duration {
-	msecs := Config.Global.Software.ChannelScan.HangTimeMsecs
+	msecs := Config().Global.Software.ChannelScan.HangTimeMsecs
 	if msecs <= 0 {
 		msecs = scanDefaultHangMsecs
 	}
@@ -128,7 +128,7 @@ func scanHangDuration() time.Duration {
 // scanSkipped reports whether a channel is excluded from the scan by the
 // comma separated skipchannels config item (channel name or channel ID).
 func scanSkipped(channel scanChannelStruct) bool {
-	for _, item := range strings.Split(Config.Global.Software.ChannelScan.SkipChannels, ",") {
+	for _, item := range strings.Split(Config().Global.Software.ChannelScan.SkipChannels, ",") {
 		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
@@ -215,7 +215,7 @@ func (b *Talkkonnect) ScanStart() {
 	stop := make(chan struct{})
 	scanStopChan = stop
 	scanStopRequested = false
-	scanReturnHome = Config.Global.Software.ChannelScan.ReturnToStartChannel
+	scanReturnHome = Config().Global.Software.ChannelScan.ReturnToStartChannel
 	scanRunning = true
 	scanMu.Unlock()
 
@@ -422,7 +422,7 @@ func scanSleep(stop <-chan struct{}, duration time.Duration) bool {
 }
 
 func (b *Talkkonnect) scanDisplay(status string, channelName string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 	if LCDEnabled {

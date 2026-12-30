@@ -45,7 +45,7 @@ import (
 )
 
 func localPlaybackDeviceName() string {
-	return Config.Global.Software.Settings.LocalPlaybackDevice
+	return Config().Global.Software.Settings.LocalPlaybackDevice
 }
 
 func applyLocalPlaybackDevice(cmd *exec.Cmd) {
@@ -231,9 +231,9 @@ func multimediaFilePlayable(path string) bool {
 	return FileExists(path) || checkRegex("(http|https|rtsp)", path)
 }
 
-func findMultimediaProfileIndex(mediaID string) int {
+func findMultimediaProfileIndex(config *ConfigStruct, mediaID string) int {
 	mediaID = strings.TrimSpace(mediaID)
-	for i, profile := range Config.Global.Multimedia.ID {
+	for i, profile := range config.Global.Multimedia.ID {
 		if profile.Enabled && strings.EqualFold(profile.Value, mediaID) {
 			return i
 		}
@@ -252,7 +252,8 @@ func (b *Talkkonnect) playAnnouncementMedia(mediaID string) {
 		return
 	}
 
-	idx := findMultimediaProfileIndex(mediaID)
+	config := Config() // to the end, a reload may remove or renumber the profile
+	idx := findMultimediaProfileIndex(config, mediaID)
 	if idx < 0 {
 		log.Printf("error: multimedia profile %q not found or disabled", mediaID)
 		return
@@ -261,7 +262,7 @@ func (b *Talkkonnect) playAnnouncementMedia(mediaID string) {
 	announcementPlayMu.Lock()
 	defer announcementPlayMu.Unlock()
 
-	profile := Config.Global.Multimedia.ID[idx]
+	profile := config.Global.Multimedia.ID[idx]
 	log.Printf("info: playing multimedia announcement profile %q", mediaID)
 
 	// The profile GPIO drives an external amplifier or attention light, so it has
@@ -272,13 +273,13 @@ func (b *Talkkonnect) playAnnouncementMedia(mediaID string) {
 	}
 
 	if profile.Params.Localplay {
-		b.playMultimediaLocal(idx)
+		b.playMultimediaLocal(config, idx)
 	}
 	if profile.Params.Playintostream {
-		b.playMultimediaIntoStream(idx)
+		b.playMultimediaIntoStream(config, idx)
 	}
 	if profile.Params.Multicast {
-		b.playMultimediaMulticast(idx)
+		b.playMultimediaMulticast(config, idx)
 	}
 }
 
@@ -287,8 +288,8 @@ func (b *Talkkonnect) playAnnouncementMedia(mediaID string) {
 // reach the PA speakers whether or not it also goes into Mumble: the file is
 // decoded straight to the multicast sample rate and handed to the mixer, which is
 // also what keeps the announcement in step with anyone talking at the same time.
-func (b *Talkkonnect) playMultimediaMulticast(idx int) {
-	profile := Config.Global.Multimedia.ID[idx]
+func (b *Talkkonnect) playMultimediaMulticast(config *ConfigStruct, idx int) {
+	profile := config.Global.Multimedia.ID[idx]
 
 	if !MulticastIsRunning() {
 		log.Printf("warn: multimedia profile %q asks for multicast but the multicast sender is not running", profile.Value)
@@ -307,7 +308,7 @@ func (b *Talkkonnect) playMultimediaMulticast(idx int) {
 	sourceKey := "media:" + profile.Value
 	streamVol := defaultStreamVolume(profile.Params.Streamvolume)
 
-	b.multimediaApplyDelay(idx, true)
+	b.multimediaApplyDelay(config, idx, true)
 
 	if profile.Params.Announcementtone.Enabled && multimediaFilePlayable(profile.Params.Announcementtone.File) {
 		volume := int(multimediaStreamVolume(profile.Params.Announcementtone.Volume, streamVol))
@@ -330,15 +331,15 @@ func (b *Talkkonnect) playMultimediaMulticast(idx int) {
 		}
 	}
 
-	b.multimediaApplyDelay(idx, false)
+	b.multimediaApplyDelay(config, idx, false)
 	log.Printf("info: finished multicast multimedia announcement profile %q", profile.Value)
 }
 
 // multimediaApplyVoiceTarget points an into-stream announcement at a voice target
 // or at the plain channel, and returns a func that restores the previous routing.
 // Local speaker playback has no routing, so this only applies to stream playback.
-func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
-	profile := Config.Global.Multimedia.ID[idx]
+func (b *Talkkonnect) multimediaApplyVoiceTarget(config *ConfigStruct, idx int) func() {
+	profile := config.Global.Multimedia.ID[idx]
 
 	if b.Client.Load() == nil {
 		return func() {}
@@ -383,8 +384,8 @@ func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 	return restore
 }
 
-func (b *Talkkonnect) multimediaApplyDelay(idx int, pre bool) {
-	profile := Config.Global.Multimedia.ID[idx]
+func (b *Talkkonnect) multimediaApplyDelay(config *ConfigStruct, idx int, pre bool) {
+	profile := config.Global.Multimedia.ID[idx]
 	if pre {
 		if profile.Params.Predelay.Enabled {
 			if delay := multimediaDelaySeconds(profile.Params.Predelay.Value); delay > 0 {
@@ -400,10 +401,10 @@ func (b *Talkkonnect) multimediaApplyDelay(idx int, pre bool) {
 	}
 }
 
-func (b *Talkkonnect) playMultimediaLocal(idx int) {
-	profile := Config.Global.Multimedia.ID[idx]
+func (b *Talkkonnect) playMultimediaLocal(config *ConfigStruct, idx int) {
+	profile := config.Global.Multimedia.ID[idx]
 
-	b.multimediaApplyDelay(idx, true)
+	b.multimediaApplyDelay(config, idx, true)
 
 	if profile.Params.Announcementtone.Enabled && multimediaFilePlayable(profile.Params.Announcementtone.File) {
 		vol := defaultPlaybackVolume(profile.Params.Announcementtone.Volume)
@@ -418,7 +419,7 @@ func (b *Talkkonnect) playMultimediaLocal(idx int) {
 		localMediaPlayerWithOffset(source.File, defaultPlaybackVolume(source.Volume), source.Blocking, source.Duration, source.Offset, mediaSourceLoop(source.Loop))
 	}
 
-	b.multimediaApplyDelay(idx, false)
+	b.multimediaApplyDelay(config, idx, false)
 	log.Printf("info: finished local multimedia announcement profile %q", profile.Value)
 }
 
@@ -457,14 +458,14 @@ func multimediaStreamVolume(sourceVolume int, streamVolume float32) float32 {
 	return streamVolume
 }
 
-func (b *Talkkonnect) playMultimediaIntoStream(idx int) {
-	profile := Config.Global.Multimedia.ID[idx]
+func (b *Talkkonnect) playMultimediaIntoStream(config *ConfigStruct, idx int) {
+	profile := config.Global.Multimedia.ID[idx]
 	streamVol := defaultStreamVolume(profile.Params.Streamvolume)
 
-	restoreVoiceTarget := b.multimediaApplyVoiceTarget(idx)
+	restoreVoiceTarget := b.multimediaApplyVoiceTarget(config, idx)
 	defer restoreVoiceTarget()
 
-	b.multimediaApplyDelay(idx, true)
+	b.multimediaApplyDelay(config, idx, true)
 
 	if profile.Params.Announcementtone.Enabled && multimediaFilePlayable(profile.Params.Announcementtone.File) {
 		b.playFileIntoMumbleStream(profile.Params.Announcementtone.File, multimediaStreamVolume(profile.Params.Announcementtone.Volume, streamVol))
@@ -481,12 +482,12 @@ func (b *Talkkonnect) playMultimediaIntoStream(idx int) {
 		}
 	}
 
-	b.multimediaApplyDelay(idx, false)
+	b.multimediaApplyDelay(config, idx, false)
 	log.Printf("info: finished stream multimedia announcement profile %q", profile.Value)
 }
 
 func (b *Talkkonnect) announcementSchedules() {
-	for _, profile := range Config.Global.Multimedia.ID {
+	for _, profile := range Config().Global.Multimedia.ID {
 		if !profile.Enabled || !profile.Schedule.Enabled || profile.Schedule.IntervalSecs <= 0 {
 			continue
 		}
@@ -503,7 +504,7 @@ func (b *Talkkonnect) announcementSchedules() {
 }
 
 func findEventSound(findEventSound string) EventSoundStruct {
-	for _, sound := range Config.Global.Software.Sounds.Sound {
+	for _, sound := range Config().Global.Software.Sounds.Sound {
 		if sound.Enabled && sound.Event == findEventSound {
 			return EventSoundStruct{sound.Enabled, sound.File, sound.Volume, sound.Blocking}
 		}
@@ -512,7 +513,7 @@ func findEventSound(findEventSound string) EventSoundStruct {
 }
 
 func findInputEventSoundFile(findInputEventSound string) InputEventSoundFileStruct {
-	for _, sound := range Config.Global.Software.Sounds.Input.Sound {
+	for _, sound := range Config().Global.Software.Sounds.Input.Sound {
 		if sound.Event == findInputEventSound {
 			if sound.Enabled {
 				return InputEventSoundFileStruct{sound.Event, sound.File, sound.Enabled}
@@ -523,7 +524,7 @@ func findInputEventSoundFile(findInputEventSound string) InputEventSoundFileStru
 }
 
 func playIOMedia(inputEvent string) {
-	if Config.Global.Software.Sounds.Input.Enabled {
+	if Config().Global.Software.Sounds.Input.Enabled {
 		var inputEventSoundFile InputEventSoundFileStruct = findInputEventSoundFile(inputEvent)
 		if inputEventSoundFile.Enabled {
 			go aplayLocal(inputEventSoundFile.File)
@@ -532,28 +533,30 @@ func playIOMedia(inputEvent string) {
 }
 
 func (b *Talkkonnect) beaconPlay() {
-	if !Config.Global.Software.Beacon.Enabled {
+	beacon := Config().Global.Software.Beacon
+	if !beacon.Enabled {
 		BeaconTime.Stop()
 		return
 	}
 
 	go func() {
-		BeaconTime.Reset(time.Duration(Config.Global.Software.Beacon.BeaconTimerSecs) * time.Second)
+		BeaconTime.Reset(time.Duration(beacon.BeaconTimerSecs) * time.Second)
 		for range BeaconTime.C {
-			if Config.Global.Software.Beacon.Playintostream {
+			beacon := Config().Global.Software.Beacon // one for the beat, so what it switches on goes off again
+			if beacon.Playintostream {
 				IsPlayStream.Store(true)
-				b.playIntoStream(Config.Global.Software.Beacon.BeaconFileAndPath, Config.Global.Software.Beacon.BeaconVolumeIntoStream)
+				b.playIntoStream(beacon.BeaconFileAndPath, beacon.BeaconVolumeIntoStream)
 				IsPlayStream.Store(false)
-				log.Println("info: Beacon Enabled and Timed Out Auto Played File ", Config.Global.Software.Beacon.BeaconFileAndPath, " Into Stream")
+				log.Println("info: Beacon Enabled and Timed Out Auto Played File ", beacon.BeaconFileAndPath, " Into Stream")
 			}
-			if Config.Global.Software.Beacon.LocalPlay {
-				if Config.Global.Software.Beacon.GPIOEnabled {
-					GPIOOutPin(Config.Global.Software.Beacon.GPIOName, "on")
+			if beacon.LocalPlay {
+				if beacon.GPIOEnabled {
+					GPIOOutPin(beacon.GPIOName, "on")
 				}
-				log.Printf("info: Local/RF Beacon Playing %v with volume %v", Config.Global.Software.Beacon.BeaconFileAndPath, Config.Global.Software.Beacon.LocalVolume)
-				localMediaPlayer(Config.Global.Software.Beacon.BeaconFileAndPath, Config.Global.Software.Beacon.LocalVolume, true, 0, 1)
-				if Config.Global.Software.Beacon.GPIOEnabled {
-					GPIOOutPin(Config.Global.Software.Beacon.GPIOName, "off")
+				log.Printf("info: Local/RF Beacon Playing %v with volume %v", beacon.BeaconFileAndPath, beacon.LocalVolume)
+				localMediaPlayer(beacon.BeaconFileAndPath, beacon.LocalVolume, true, 0, 1)
+				if beacon.GPIOEnabled {
+					GPIOOutPin(beacon.GPIOName, "off")
 				}
 			}
 		}

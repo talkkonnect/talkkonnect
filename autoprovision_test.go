@@ -10,13 +10,13 @@ import (
 )
 
 func provisioningTest(t *testing.T, handler http.HandlerFunc) (path string) {
-	savedConfig := Config
-	t.Cleanup(func() { Config = savedConfig })
-	Config = ConfigStruct{}
+	savedConfig := saveConfig()
+	t.Cleanup(func() { setConfig(savedConfig) })
+	setConfig(&ConfigStruct{})
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	dir := t.TempDir()
-	provisioning := &Config.Global.Software.AutoProvisioning
+	provisioning := &Config().Global.Software.AutoProvisioning
 	provisioning.URL, provisioning.SaveFilePath, provisioning.SaveFilename = server.URL+"/configs", dir, "talkkonnect.xml"
 	return filepath.Join(dir, "talkkonnect.xml")
 }
@@ -34,7 +34,7 @@ func TestProvisioningFileName(t *testing.T) {
 		want["abc"] = "/configs/abc.xml"
 	}
 	for tkid, path := range want {
-		Config.Global.Software.AutoProvisioning.TkID = tkid
+		Config().Global.Software.AutoProvisioning.TkID = tkid
 		if _, err := autoProvision(); err != nil || asked != path {
 			t.Errorf("tkid %q asked for %q (%v), want %q", tkid, asked, err, path)
 		}
@@ -54,7 +54,7 @@ func TestProvisioningKeepsTheConfigWhenItFails(t *testing.T) {
 	for name, answer := range answers {
 		t.Run(name, func(t *testing.T) {
 			path := provisioningTest(t, answer)
-			Config.Global.Software.AutoProvisioning.TkID = "device_1"
+			Config().Global.Software.AutoProvisioning.TkID = "device_1"
 			os.WriteFile(path, []byte("working config"), 0600)
 			if _, err := autoProvision(); err == nil {
 				t.Error("no error")

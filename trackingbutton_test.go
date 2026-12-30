@@ -45,7 +45,7 @@ func TestTrackingPausesAndResumes(t *testing.T) {
 	traccarTest(t, "osmand", "127.0.0.1:1")
 	trackingTest(t)
 	receiver, port := testSerialPort(t)
-	Config.Global.Hardware.GPS.Port = port
+	Config().Global.Hardware.GPS.Port = port
 	sendBursts(t, receiver)
 	positions := subscribeGPS()
 	run := func(interval time.Duration) (stop func()) {
@@ -85,8 +85,8 @@ func TestTrackingButtonWarning(t *testing.T) {
 		strings.Replace(pin, `enabled="true"`, `enabled="false"`, 1):                                                 false,
 	} {
 		restoreConfig(t)
-		Config = vtParse(t, `<document><global><hardware targetboard="rpi">`+hardware+`</hardware></global><accounts><account name="a" default="true"/></accounts></document>`)
-		if got := strings.Contains(logged(t, func() { CheckConfigSanity(false) }), "The tracking Button Needs"); got != want {
+		useConfig(t, `<document><global><hardware targetboard="rpi">`+hardware+`</hardware></global><accounts><account name="a" default="true"/></accounts></document>`)
+		if got := strings.Contains(logged(t, func() { CheckConfigSanity() }), "The tracking Button Needs"); got != want {
 			t.Errorf("warned = %v, want %v for %s", got, want, hardware)
 		}
 	}
@@ -128,8 +128,8 @@ func TestTokensEnabled(t *testing.T) {
 
 func TestPanicTimeoutIsPrinted(t *testing.T) {
 	restoreConfig(t)
-	Config.Global.Software.PrintVariables.PrintPanic = true
-	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 47
+	Config().Global.Software.PrintVariables.PrintPanic = true
+	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 47
 	output := logged(t, printxmlconfig)
 	if !strings.Contains(output, "Panic TX Lock Timeout Secs      47") {
 		t.Error("the timeout is not in the printed config")

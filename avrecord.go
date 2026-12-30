@@ -154,7 +154,7 @@ type opusRecorder struct {
 var globalOpusRecorder opusRecorder
 
 func resolvedAudioRecordSettings() (savePath, baseName, indexLog string, maxFileSize int64, channelBuf, flushMS int) {
-	cfg := Config.Global.Hardware.AudioRecordFunction
+	cfg := Config().Global.Hardware.AudioRecordFunction
 
 	savePath = cfg.RecordSavePath
 	baseName = cfg.RecordBaseName
@@ -186,7 +186,7 @@ func resolvedAudioRecordSettings() (savePath, baseName, indexLog string, maxFile
 }
 
 func mysqlDSNFromConfig() (string, bool) {
-	cfg := Config.Global.Hardware.AudioRecordFunction.RecordDB
+	cfg := Config().Global.Hardware.AudioRecordFunction.RecordDB
 	if !cfg.Enabled {
 		return "", false
 	}
@@ -419,7 +419,7 @@ func StartOpusTrafficRecording(b *Talkkonnect) {
 
 	log.Printf("info: Opus traffic recording started; save path=%s base=%s max size=%d bytes\n", savePath, baseName, maxFileSize)
 	if recManager != nil {
-		cfg := Config.Global.Hardware.AudioRecordFunction.RecordDB
+		cfg := Config().Global.Hardware.AudioRecordFunction.RecordDB
 		port := cfg.Port
 		if port <= 0 {
 			port = defaultMySQLPort

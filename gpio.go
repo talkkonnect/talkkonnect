@@ -430,13 +430,13 @@ var (
 
 func (b *Talkkonnect) initGPIO() {
 
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 
 	ensureGPIOChip()
 	defer func() {
-		if b.GPIOEnabled || Config.Global.Hardware.IO.Max7219.Enabled {
+		if b.GPIOEnabled || Config().Global.Hardware.IO.Max7219.Enabled {
 			startHardwareEventLoop()
 		}
 	}()
@@ -450,7 +450,7 @@ func (b *Talkkonnect) initGPIO() {
 	setupGPIOExpanders()
 
 	//handle inputs on RPI GPIO
-	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
+	for _, io := range Config().Global.Hardware.IO.Pins.Pin {
 		if io.Enabled && io.Direction == "input" && io.Type == "gpio" {
 			if io.Name == "txptt" && io.PinNo > 0 {
 				log.Printf("debug: GPIO Setup Input Device %v Name %v PinNo %v", io.Device, io.Name, io.PinNo)
@@ -653,7 +653,7 @@ func (b *Talkkonnect) initGPIO() {
 									isTx = false
 									b.TransmitStop(true)
 									playIOMedia("iotxpttstop")
-									if Config.Global.Software.Settings.TxCounter {
+									if Config().Global.Software.Settings.TxCounter {
 										txcounter++
 										log.Println("debug: Tx Button Count ", txcounter)
 									}
@@ -709,7 +709,7 @@ func (b *Talkkonnect) initGPIO() {
 							time.Sleep(150 * time.Millisecond)
 						}
 						if !stop {
-							if Config.Global.Software.Sounds.Input.Enabled {
+							if Config().Global.Software.Sounds.Input.Enabled {
 								var inputEventSoundFile InputEventSoundFileStruct = findInputEventSoundFile("txtogglestart")
 								if inputEventSoundFile.Enabled {
 									go aplayLocal(inputEventSoundFile.File)
@@ -809,7 +809,7 @@ func (b *Talkkonnect) initGPIO() {
 							log.Println("debug: Panic Button is released")
 						} else {
 							log.Println("debug: Panic Button is pressed")
-							if !Config.Global.Hardware.PanicFunction.PLowProfile {
+							if !Config().Global.Hardware.PanicFunction.PLowProfile {
 								playIOMedia("iopanic")
 							}
 							b.cmdPanicSimulation()
@@ -836,12 +836,12 @@ func (b *Talkkonnect) initGPIO() {
 						CommentButtonState = currentState
 						if CommentButtonState == 1 {
 							playIOMedia("iocommenton")
-							log.Println("debug: Comment Button State 1 setting comment to State 1 Message ", Config.Global.Hardware.Comment.CommentMessageOff)
-							b.SetComment(Config.Global.Hardware.Comment.CommentMessageOff)
+							log.Println("debug: Comment Button State 1 setting comment to State 1 Message ", Config().Global.Hardware.Comment.CommentMessageOff)
+							b.SetComment(Config().Global.Hardware.Comment.CommentMessageOff)
 						} else {
 							playIOMedia("iocommentoff")
-							log.Println("debug: Comment Button State 2 setting comment to State 2 Message ", Config.Global.Hardware.Comment.CommentMessageOn)
-							b.SetComment(Config.Global.Hardware.Comment.CommentMessageOn)
+							log.Println("debug: Comment Button State 2 setting comment to State 2 Message ", Config().Global.Hardware.Comment.CommentMessageOn)
+							b.SetComment(Config().Global.Hardware.Comment.CommentMessageOn)
 							time.Sleep(150 * time.Millisecond)
 						}
 					}
@@ -1342,7 +1342,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: MemoryChannelButton1 Button is pressed")
 							playIOMedia("memorychannel")
-							v, found := GPIOMemoryMap["memorychannel1"]
+							v, found := memoryChannel("memorychannel1")
 							if found {
 								b.ChangeChannel(v.ChannelName)
 							} else {
@@ -1375,7 +1375,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: MemoryChannelButton2 Button is pressed")
 							playIOMedia("memorychannel")
-							v, found := GPIOMemoryMap["memorychannel2"]
+							v, found := memoryChannel("memorychannel2")
 							if found {
 								b.ChangeChannel(v.ChannelName)
 							} else {
@@ -1408,7 +1408,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: MemoryChannelButton3 Button is pressed")
 							playIOMedia("memorychannel")
-							v, found := GPIOMemoryMap["memorychannel3"]
+							v, found := memoryChannel("memorychannel3")
 							if found {
 								b.ChangeChannel(v.ChannelName)
 							} else {
@@ -1441,7 +1441,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: MemoryChannelButton4 Button is pressed")
 							playIOMedia("memorychannel")
-							v, found := GPIOMemoryMap["memorychannel4"]
+							v, found := memoryChannel("memorychannel4")
 							if found {
 								b.ChangeChannel(v.ChannelName)
 							} else {
@@ -1474,7 +1474,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: VoicetargetButton1 Button is pressed")
 							playIOMedia("voicetarget1")
-							vtid, found := GPIOVoiceTargetMap["presetvoicetarget1"]
+							vtid, found := presetVoiceTarget("presetvoicetarget1")
 							if found {
 								b.cmdSendVoiceTargets(vtid.ID)
 								log.Printf("info: Setting Voice Target to ID %v\n", vtid.ID)
@@ -1507,7 +1507,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: VoicetargetButton2 Button is pressed")
 							playIOMedia("voicetarget2")
-							vtid, found := GPIOVoiceTargetMap["presetvoicetarget2"]
+							vtid, found := presetVoiceTarget("presetvoicetarget2")
 							if found {
 								b.cmdSendVoiceTargets(vtid.ID)
 								log.Printf("info: Setting Voice Target to ID %v\n", vtid.ID)
@@ -1540,7 +1540,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: VoicetargetButton3 Button is pressed")
 							playIOMedia("voicetarget3")
-							vtid, found := GPIOVoiceTargetMap["presetvoicetarget3"]
+							vtid, found := presetVoiceTarget("presetvoicetarget3")
 							if found {
 								b.cmdSendVoiceTargets(vtid.ID)
 								log.Printf("info: Setting Voice Target to ID %v\n", vtid.ID)
@@ -1573,7 +1573,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: VoicetargetButton4 Button is pressed")
 							playIOMedia("voicetarget4")
-							vtid, found := GPIOVoiceTargetMap["presetvoicetarget4"]
+							vtid, found := presetVoiceTarget("presetvoicetarget4")
 							if found {
 								b.cmdSendVoiceTargets(vtid.ID)
 								log.Printf("info: Setting Voice Target to ID %v\n", vtid.ID)
@@ -1606,7 +1606,7 @@ func (b *Talkkonnect) initGPIO() {
 						} else {
 							log.Println("debug: VoicetargetButton5 Button is pressed")
 							playIOMedia("voicetarget5")
-							vtid, found := GPIOVoiceTargetMap["presetvoicetarget5"]
+							vtid, found := presetVoiceTarget("presetvoicetarget5")
 							if found {
 								b.cmdSendVoiceTargets(vtid.ID)
 								log.Printf("info: Setting Voice Target to ID %v\n", vtid.ID)
@@ -1684,7 +1684,7 @@ func (b *Talkkonnect) initGPIO() {
 }
 
 func GPIOOutPin(name string, command string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 	ensureGPIOChip()
@@ -1713,7 +1713,7 @@ var writeOutput = func(pinType string, chip int, pin uint, inverted, on bool) er
 // execGPIOOutPin runs "on", "off" or "pulse" for the outputs with this name. A pulse
 // ends with the output off, whichever way round it is wired.
 func execGPIOOutPin(name string, command string) {
-	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
+	for _, io := range Config().Global.Hardware.IO.Pins.Pin {
 		if !io.Enabled || io.Direction != "output" || io.Name != name {
 			continue
 		}
@@ -1729,7 +1729,7 @@ func execGPIOOutPin(name string, command string) {
 		case "off":
 			set(false)
 		case "pulse":
-			pulse := Config.Global.Hardware.IO.Pulse
+			pulse := Config().Global.Hardware.IO.Pulse
 			set(false)
 			time.Sleep(pulse.Leading * time.Millisecond)
 			set(true)
@@ -1741,7 +1741,7 @@ func execGPIOOutPin(name string, command string) {
 }
 
 func GPIOOutAll(name string, command string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 	ensureGPIOChip()
@@ -1755,7 +1755,7 @@ func execGPIOOutAll(name string, command string) {
 	if command != "on" && command != "off" {
 		return
 	}
-	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
+	for _, io := range Config().Global.Hardware.IO.Pins.Pin {
 		if io.Enabled && io.Direction == "output" && io.Device == name {
 			log.Printf("debug: Output %v at pin %v %v (Inverted %v) %v\n", io.Name, io.PinNo, io.Type, io.Inverted, command)
 			if err := writeOutput(io.Type, int(io.ID), io.PinNo, io.Inverted, command == "on"); err != nil {
@@ -1767,7 +1767,7 @@ func execGPIOOutAll(name string, command string) {
 
 /*
 	func MyLedStripGPIOOffAll() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning Off All LEDStrip LEDs")
 			MyLedStrip.ledCtrl(SOnlineLED, OffCol)
 			MyLedStrip.ledCtrl(SVoiceActivityLED, OffCol)
@@ -1776,14 +1776,14 @@ func execGPIOOutAll(name string, command string) {
 	}
 
 	func MyLedStripOnlineLEDOn() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning On LEDStrip Online LED")
 			MyLedStrip.ledCtrl(SOnlineLED, OnlineCol)
 		}
 	}
 
 	func MyLedStripOnlineLEDOff() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning Off LEDStrip Online LED")
 			MyLedStrip.ledCtrl(SOnlineLED, OffCol)
 
@@ -1791,14 +1791,14 @@ func execGPIOOutAll(name string, command string) {
 	}
 
 	func MyLedStripVoiceActivityLEDOn() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning On LEDStrip VoiceActivity LED")
 			MyLedStrip.ledCtrl(SVoiceActivityLED, VoiceActivityCol)
 		}
 	}
 
 	func MyLedStripVoiceActivityLEDOff() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning Off LEDStrip VoiceActivity LED")
 			MyLedStrip.ledCtrl(SVoiceActivityLED, OffCol)
 
@@ -1806,7 +1806,7 @@ func execGPIOOutAll(name string, command string) {
 	}
 
 	func MyLedStripTransmitLEDOn() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning On LEDStrip Transmit LED")
 			MyLedStrip.ledCtrl(STransmitLED, TransmitCol)
 
@@ -1814,7 +1814,7 @@ func execGPIOOutAll(name string, command string) {
 	}
 
 	func MyLedStripTransmitLEDOff() {
-		if Config.Global.Hardware.LedStripEnabled {
+		if Config().Global.Hardware.LedStripEnabled {
 			log.Println("debug: Turning Off LEDStrip Transmit LED")
 			MyLedStrip.ledCtrl(STransmitLED, OffCol)
 
@@ -1822,7 +1822,7 @@ func execGPIOOutAll(name string, command string) {
 	}
 */
 func Max7219(max7219Cascaded int, spiBus int, spiDevice int, brightness byte, toDisplay string) {
-	if !Config.Global.Hardware.IO.Max7219.Enabled {
+	if !Config().Global.Hardware.IO.Max7219.Enabled {
 		return
 	}
 	hwLoopMu.Lock()
@@ -1843,7 +1843,7 @@ func Max7219(max7219Cascaded int, spiBus int, spiDevice int, brightness byte, to
 }
 
 func execMax7219(max7219Cascaded int, spiBus int, spiDevice int, brightness byte, toDisplay string) {
-	if !Config.Global.Hardware.IO.Max7219.Enabled {
+	if !Config().Global.Hardware.IO.Max7219.Enabled {
 		return
 	}
 	mtx := max7219.NewMatrix(max7219Cascaded)
@@ -1857,7 +1857,7 @@ func execMax7219(max7219Cascaded int, spiBus int, spiDevice int, brightness byte
 }
 
 func (b *Talkkonnect) rotaryAction(direction string) {
-	if Config.Global.Hardware.IO.RotaryEncoder.Enabled {
+	if Config().Global.Hardware.IO.RotaryEncoder.Enabled {
 		if direction == "cw" {
 			log.Println("debug: Rotating Clockwise")
 			switch RotaryFunction.Function {
@@ -1912,7 +1912,7 @@ func (b *Talkkonnect) rotaryAction(direction string) {
 }
 
 func createEnabledRotaryEncoderFunctions() {
-	for item, control := range Config.Global.Hardware.IO.RotaryEncoder.Control {
+	for item, control := range Config().Global.Hardware.IO.RotaryEncoder.Control {
 		if control.Enabled {
 			RotaryFunctions = append(RotaryFunctions, rotaryFunctionsStruct{item, control.Function})
 		}
@@ -1985,7 +1985,7 @@ func (b *Talkkonnect) nextEnabledRotaryEncoderFunction() {
 }
 
 func (b *Talkkonnect) findEnabledRotaryEncoderFunction(findFunction string) bool {
-	for _, functionName := range Config.Global.Hardware.IO.RotaryEncoder.Control {
+	for _, functionName := range Config().Global.Hardware.IO.RotaryEncoder.Control {
 		if findFunction == functionName.Function {
 			return functionName.Enabled
 		}
@@ -1994,30 +1994,32 @@ func (b *Talkkonnect) findEnabledRotaryEncoderFunction(findFunction string) bool
 }
 
 func GPIOOutputPinControl(name string, command string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
-	for i, io := range Config.Global.Hardware.IO.Pins.Pin {
-		if io.Direction == "output" && io.Name == name {
-			switch command {
-			case "off":
-				Config.Global.Hardware.IO.Pins.Pin[i].Enabled = false
-			case "on":
-				Config.Global.Hardware.IO.Pins.Pin[i].Enabled = true
-			case "toggle":
-				Config.Global.Hardware.IO.Pins.Pin[i].Enabled = !Config.Global.Hardware.IO.Pins.Pin[i].Enabled
+	changeConfig(func(config *ConfigStruct) {
+		for i, io := range config.Global.Hardware.IO.Pins.Pin {
+			if io.Direction == "output" && io.Name == name {
+				switch command {
+				case "off":
+					config.Global.Hardware.IO.Pins.Pin[i].Enabled = false
+				case "on":
+					config.Global.Hardware.IO.Pins.Pin[i].Enabled = true
+				case "toggle":
+					config.Global.Hardware.IO.Pins.Pin[i].Enabled = !config.Global.Hardware.IO.Pins.Pin[i].Enabled
+				}
+				log.Printf("GPIO Enabled For Pin %v is Now Set To %v\n", io.Name, config.Global.Hardware.IO.Pins.Pin[i].Enabled)
 			}
-			log.Printf("GPIO Enabled For Pin %v is Now Set To %v\n", io.Name, Config.Global.Hardware.IO.Pins.Pin[i].Enabled)
 		}
-	}
+	})
 }
 
 func GPIOInputPinControl(name string, command string) {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
 
-	for _, io := range Config.Global.Hardware.IO.Pins.Pin {
+	for _, io := range Config().Global.Hardware.IO.Pins.Pin {
 		if io.Direction == "input" {
 			if io.Name == "txptt" && io.Name == name {
 				switch command {
@@ -2378,20 +2380,20 @@ var analogRelayZoneEntries []analogRelayZoneEntry
 
 // AnalogRelayZonesInit registers analog relay pins from config. Safe to call once at startup.
 func AnalogRelayZonesInit() {
-	if Config.Global.Hardware.TargetBoard != "rpi" {
+	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
-	if !Config.Global.Hardware.AnalogRelays.Enabled {
+	if !Config().Global.Hardware.AnalogRelays.Enabled {
 		log.Printf("debug: Skipping the Creation of Analog Zones\n")
 		analogRelayZoneEntries = nil
 		return
 	}
 	var entries []analogRelayZoneEntry
-	for i, zone := range Config.Global.Hardware.AnalogRelays.Zones.Zone {
+	for _, zone := range Config().Global.Hardware.AnalogRelays.Zones.Zone {
 		if !zone.Enabled {
 			continue
 		}
-		for _, pinName := range Config.Global.Hardware.AnalogRelays.Zones.Zone[i].Pins.Name {
+		for _, pinName := range zone.Pins.Name {
 			entries = append(entries, analogRelayZoneEntry{
 				listenChannel: zone.ListenChannel,
 				pinName:       pinName,

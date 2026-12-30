@@ -19,10 +19,11 @@ const relayTestDoc = `<document><accounts><account name="a" default="true"><serv
 
 // relayTest records what is written to the pins instead of writing it.
 func relayTest(t *testing.T) (written func() string) {
-	savedConfig, savedChip, savedWrite := Config, gpiMainChip, writeOutput
+	savedConfig := saveConfig()
+	savedChip, savedWrite := gpiMainChip, writeOutput
 	startHardwareEventLoop()
 	var writes []string
-	Config = vtParse(t, relayTestDoc)
+	useConfig(t, relayTestDoc)
 	gpiMainChip = "test"
 	writeOutput = func(pinType string, chip int, pin uint, inverted, on bool) error {
 		writes = append(writes, fmt.Sprintf("%s%d=%v", pinType, pin, on))
@@ -36,14 +37,15 @@ func relayTest(t *testing.T) (written func() string) {
 	}
 	t.Cleanup(func() {
 		written()
-		Config, gpiMainChip, writeOutput = savedConfig, savedChip, savedWrite
+		setConfig(savedConfig)
+		gpiMainChip, writeOutput = savedChip, savedWrite
 	})
 	return written
 }
 
 func TestMQTTRelay(t *testing.T) {
 	written := relayTest(t)
-	CheckConfigSanity(false) // disabled relay1 and relay2 once
+	CheckConfigSanity() // disabled relay1 and relay2 once
 
 	for payload, want := range map[string]string{
 		"relay 0 on":    "gpio5=true",
@@ -67,7 +69,7 @@ func TestMQTTRelay(t *testing.T) {
 		}
 	}
 
-	Config.Global.Hardware.IO.Pins.Pin[1].Enabled = false
+	Config().Global.Hardware.IO.Pins.Pin[1].Enabled = false
 	if err := relay("1", "on"); err == nil || written() != "" {
 		t.Errorf("a disabled pin was switched, error %v", err)
 	}

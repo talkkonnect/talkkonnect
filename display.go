@@ -121,38 +121,38 @@ func takeLCDRows() [4]string {
 }
 
 func (b *Talkkonnect) sevenSegment(function string, value string) {
-	if Config.Global.Hardware.IO.Max7219.Enabled {
+	if Config().Global.Hardware.IO.Max7219.Enabled {
 		if function == "mumblechannel" {
 			prefix := "c"
 			if b.findEnabledRotaryEncoderFunction("mumblechannel") {
-				Max7219(Config.Global.Hardware.IO.Max7219.Max7219Cascaded, Config.Global.Hardware.IO.Max7219.SPIBus, Config.Global.Hardware.IO.Max7219.SPIDevice, Config.Global.Hardware.IO.Max7219.Brightness, prefix+value)
+				Max7219(Config().Global.Hardware.IO.Max7219.Max7219Cascaded, Config().Global.Hardware.IO.Max7219.SPIBus, Config().Global.Hardware.IO.Max7219.SPIDevice, Config().Global.Hardware.IO.Max7219.Brightness, prefix+value)
 			}
 		}
 		if function == "localvolume" {
 			prefix := "u"
 			if b.findEnabledRotaryEncoderFunction("localvolume") {
-				Max7219(Config.Global.Hardware.IO.Max7219.Max7219Cascaded, Config.Global.Hardware.IO.Max7219.SPIBus, Config.Global.Hardware.IO.Max7219.SPIDevice, Config.Global.Hardware.IO.Max7219.Brightness, prefix+value)
+				Max7219(Config().Global.Hardware.IO.Max7219.Max7219Cascaded, Config().Global.Hardware.IO.Max7219.SPIBus, Config().Global.Hardware.IO.Max7219.SPIDevice, Config().Global.Hardware.IO.Max7219.Brightness, prefix+value)
 			}
 		}
 		if function == "radiochannel" {
 			prefix := "r"
 			if b.findEnabledRotaryEncoderFunction("radiochannel") {
-				Max7219(Config.Global.Hardware.IO.Max7219.Max7219Cascaded, Config.Global.Hardware.IO.Max7219.SPIBus, Config.Global.Hardware.IO.Max7219.SPIDevice, Config.Global.Hardware.IO.Max7219.Brightness, prefix+value)
+				Max7219(Config().Global.Hardware.IO.Max7219.Max7219Cascaded, Config().Global.Hardware.IO.Max7219.SPIBus, Config().Global.Hardware.IO.Max7219.SPIDevice, Config().Global.Hardware.IO.Max7219.Brightness, prefix+value)
 			}
 		}
 		if function == "voicetarget" {
 			prefix := "t"
 			if b.findEnabledRotaryEncoderFunction("voicetarget") {
-				Max7219(Config.Global.Hardware.IO.Max7219.Max7219Cascaded, Config.Global.Hardware.IO.Max7219.SPIBus, Config.Global.Hardware.IO.Max7219.SPIDevice, Config.Global.Hardware.IO.Max7219.Brightness, prefix+value)
+				Max7219(Config().Global.Hardware.IO.Max7219.Max7219Cascaded, Config().Global.Hardware.IO.Max7219.SPIBus, Config().Global.Hardware.IO.Max7219.SPIDevice, Config().Global.Hardware.IO.Max7219.Brightness, prefix+value)
 			}
 		}
 		if function == "hello" {
 			prefix := "hello"
-			Max7219(Config.Global.Hardware.IO.Max7219.Max7219Cascaded, Config.Global.Hardware.IO.Max7219.SPIBus, Config.Global.Hardware.IO.Max7219.SPIDevice, Config.Global.Hardware.IO.Max7219.Brightness, prefix)
+			Max7219(Config().Global.Hardware.IO.Max7219.Max7219Cascaded, Config().Global.Hardware.IO.Max7219.SPIBus, Config().Global.Hardware.IO.Max7219.SPIDevice, Config().Global.Hardware.IO.Max7219.Brightness, prefix)
 		}
 		if function == "bye" {
 			prefix := "bye"
-			Max7219(Config.Global.Hardware.IO.Max7219.Max7219Cascaded, Config.Global.Hardware.IO.Max7219.SPIBus, Config.Global.Hardware.IO.Max7219.SPIDevice, Config.Global.Hardware.IO.Max7219.Brightness, prefix)
+			Max7219(Config().Global.Hardware.IO.Max7219.Max7219Cascaded, Config().Global.Hardware.IO.Max7219.SPIBus, Config().Global.Hardware.IO.Max7219.SPIDevice, Config().Global.Hardware.IO.Max7219.Brightness, prefix)
 		}
 	} else {
 		log.Println("debug: Max7219 Seven Segment Not Enabled")

@@ -15,17 +15,17 @@ import (
 // Every user and channel of a target used to be sent on its own. The server replaces the
 // slot each time, so only the last of them heard anything.
 func TestVoiceTargetReachesAllMembers(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedIndex := AccountIndex
 	savedConnected := IsConnected.Load()
 	savedUI := uiVoiceTargetSnapshot()
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		AccountIndex = savedIndex
 		IsConnected.Store(savedConnected)
 		restoreUIVoiceTarget(savedUI)
 	})
-	Config = vtParse(t, `<document><accounts>
+	useConfig(t, `<document><accounts>
 		<account default="false"><voicetargets><id value="1"><users><user>carol</user></users></id></voicetargets></account>
 		<account default="true"><voicetargets>
 			<id value="1"><users><user>alice</user><user>offline</user><user>bob</user></users></id>

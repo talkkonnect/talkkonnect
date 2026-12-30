@@ -20,17 +20,17 @@ const accountTestDoc = `<document><accounts>
 </accounts></document>`
 
 func accountTest(t *testing.T) {
-	savedConfig := Config
+	savedConfig := saveConfig()
 	savedIndex := AccountIndex
 	savedConnected := IsConnected.Load()
 	savedCount, savedName, savedServer := AccountCount, Name, Server
 	t.Cleanup(func() {
-		Config = savedConfig
+		setConfig(savedConfig)
 		AccountIndex = savedIndex
 		IsConnected.Store(savedConnected)
 		AccountCount, Name, Server = savedCount, savedName, savedServer
 	})
-	Config = vtParse(t, accountTestDoc)
+	useConfig(t, accountTestDoc)
 	AccountIndex = 0
 }
 
@@ -62,7 +62,7 @@ func TestStartAccountIndex(t *testing.T) {
 		flag string
 		want int
 	}{{0, "0", 0}, {0, "1", 1}, {1, "0", 1}, {0, "2", 0}, {0, "-1", 0}, {2, "0", 0}, {0, "x", 0}} {
-		Config.Global.Software.Settings.NextServerIndex = test.next
+		Config().Global.Software.Settings.NextServerIndex = test.next
 		if got := startAccountIndex(test.flag); got != test.want {
 			t.Errorf("nextserverindex %d, -serverindex %s = account %d, want %d", test.next, test.flag, got, test.want)
 		}
@@ -81,19 +81,19 @@ func TestLoadingAnotherConfigReplacesTheFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if strings.Join(Name, ",") != "provisioned,second" || strings.Join(Server, ",") != "provisioned:1,second:1" || AccountCount != 2 || len(Config.Accounts.Account) != 3 {
-		t.Errorf("accounts = %v at %v, %d in the config, want only those of the second file", Name, Server, len(Config.Accounts.Account))
+	if strings.Join(Name, ",") != "provisioned,second" || strings.Join(Server, ",") != "provisioned:1,second:1" || AccountCount != 2 || len(Config().Accounts.Account) != 3 {
+		t.Errorf("accounts = %v at %v, %d in the config, want only those of the second file", Name, Server, len(Config().Accounts.Account))
 	}
 }
 
 func TestSanityCheckOfNextServerIndex(t *testing.T) {
-	savedConfig := Config
-	t.Cleanup(func() { Config = savedConfig })
-	Config = ConfigStruct{}
-	Config.Accounts = vtParse(t, accountTestDoc).Accounts
-	Config.Global.Software.Settings.NextServerIndex = 2
-	CheckConfigSanity(false)
-	if got := Config.Global.Software.Settings.NextServerIndex; got != 0 {
+	savedConfig := saveConfig()
+	t.Cleanup(func() { setConfig(savedConfig) })
+	setConfig(&ConfigStruct{})
+	Config().Accounts = vtParse(t, accountTestDoc).Accounts
+	Config().Global.Software.Settings.NextServerIndex = 2
+	CheckConfigSanity()
+	if got := Config().Global.Software.Settings.NextServerIndex; got != 0 {
 		t.Errorf("nextserverindex 2 with two accounts became %d, want 0", got)
 	}
 }

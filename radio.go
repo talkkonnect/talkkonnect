@@ -42,25 +42,25 @@ var MoveChannelIndex = 0
 var EnabledChannelCounter = 0
 
 func radioSetChannel(channelID string) {
-	DMOSetup.SerialOptions.PortName = Config.Global.Hardware.Radio.Sa818.Serial.Port
-	DMOSetup.SerialOptions.BaudRate = Config.Global.Hardware.Radio.Sa818.Serial.Baud
-	DMOSetup.SerialOptions.DataBits = Config.Global.Hardware.Radio.Sa818.Serial.Databits
-	DMOSetup.SerialOptions.StopBits = Config.Global.Hardware.Radio.Sa818.Serial.Stopbits
+	DMOSetup.SerialOptions.PortName = Config().Global.Hardware.Radio.Sa818.Serial.Port
+	DMOSetup.SerialOptions.BaudRate = Config().Global.Hardware.Radio.Sa818.Serial.Baud
+	DMOSetup.SerialOptions.DataBits = Config().Global.Hardware.Radio.Sa818.Serial.Databits
+	DMOSetup.SerialOptions.StopBits = Config().Global.Hardware.Radio.Sa818.Serial.Stopbits
 	DMOSetup.SerialOptions.MinimumReadSize = 2
 	DMOSetup.SerialOptions.InterCharacterTimeout = 200
 	RadioModuleSA818Channel(channelID, true, true)
 }
 
 func radioChannelIncrement(command string) {
-	DMOSetup.SerialOptions.PortName = Config.Global.Hardware.Radio.Sa818.Serial.Port
-	DMOSetup.SerialOptions.BaudRate = Config.Global.Hardware.Radio.Sa818.Serial.Baud
-	DMOSetup.SerialOptions.DataBits = Config.Global.Hardware.Radio.Sa818.Serial.Databits
-	DMOSetup.SerialOptions.StopBits = Config.Global.Hardware.Radio.Sa818.Serial.Stopbits
+	DMOSetup.SerialOptions.PortName = Config().Global.Hardware.Radio.Sa818.Serial.Port
+	DMOSetup.SerialOptions.BaudRate = Config().Global.Hardware.Radio.Sa818.Serial.Baud
+	DMOSetup.SerialOptions.DataBits = Config().Global.Hardware.Radio.Sa818.Serial.Databits
+	DMOSetup.SerialOptions.StopBits = Config().Global.Hardware.Radio.Sa818.Serial.Stopbits
 	DMOSetup.SerialOptions.MinimumReadSize = 2
 	DMOSetup.SerialOptions.InterCharacterTimeout = 200
 
 	if command == "up" {
-		if Config.Global.Hardware.Radio.Enabled {
+		if Config().Global.Hardware.Radio.Enabled {
 			if len(radioChannels)-1 < CurrentChannelIndex+1 {
 				MoveChannelIndex = 0
 				CurrentChannelIndex = 0
@@ -82,7 +82,7 @@ func radioChannelIncrement(command string) {
 	}
 
 	if command == "down" {
-		if Config.Global.Hardware.Radio.Enabled {
+		if Config().Global.Hardware.Radio.Enabled {
 			if CurrentChannelIndex-1 < 0 {
 				MoveChannelIndex = len(radioChannels) - 1
 				CurrentChannelIndex = len(radioChannels) - 1
@@ -105,10 +105,10 @@ func radioChannelIncrement(command string) {
 }
 
 func createEnabledRadioChannels() {
-	for _, channel := range Config.Global.Hardware.Radio.Sa818.Channels.Channel {
+	for _, channel := range Config().Global.Hardware.Radio.Sa818.Channels.Channel {
 		if channel.Enabled {
 			EnabledChannelCounter++
-			if channel.ID == Config.Global.Hardware.Radio.ConnectChannelID {
+			if channel.ID == Config().Global.Hardware.Radio.ConnectChannelID {
 				CurrentChannelIndex = EnabledChannelCounter - 1
 			}
 			radioChannels = append(radioChannels, radioChannelsStruct{channel.ID, channel.Name, channel.ItemInList, channel.Bandwidth, channel.Rxfreq, channel.Txfreq, channel.Squelch, channel.Ctcsstone, channel.Dcstone, channel.Predeemph, channel.Highpass, channel.Lowpass, channel.Volume})
@@ -134,28 +134,32 @@ func RadioModuleSA818Channel(useChannelID string, setVolumeToo bool, setFilterTo
 	}
 }
 
-func findChannelNameByID(findChannelID string) (bool, string) {
-	var EnabledItemInList int = 0
-	for Item, channel := range Config.Global.Hardware.Radio.Sa818.Channels.Channel {
-		if channel.Enabled {
-			EnabledItemInList++
-			Config.Global.Hardware.Radio.Sa818.Channels.Channel[Item].ItemInList = EnabledItemInList
-			if channel.ID == findChannelID {
-				DMOSetup.Band = channel.Bandwidth
-				DMOSetup.Rxfreq = channel.Rxfreq
-				DMOSetup.Txfreq = channel.Txfreq
-				DMOSetup.Ctsstone = channel.Ctcsstone
-				DMOSetup.Squelch = channel.Squelch
-				DMOSetup.Dcstone = channel.Dcstone
-				DMOSetup.Predeemph = channel.Predeemph
-				DMOSetup.Highpass = channel.Highpass
-				DMOSetup.Lowpass = channel.Lowpass
-				DMOSetup.Volume = channel.Volume
-				return true, channel.Name
+func findChannelNameByID(findChannelID string) (found bool, name string) {
+	changeConfig(func(config *ConfigStruct) {
+		var EnabledItemInList int = 0
+		for Item, channel := range config.Global.Hardware.Radio.Sa818.Channels.Channel {
+			if channel.Enabled {
+				EnabledItemInList++
+				config.Global.Hardware.Radio.Sa818.Channels.Channel[Item].ItemInList = EnabledItemInList
+				if channel.ID == findChannelID {
+					DMOSetup.Band = channel.Bandwidth
+					DMOSetup.Rxfreq = channel.Rxfreq
+					DMOSetup.Txfreq = channel.Txfreq
+					DMOSetup.Ctsstone = channel.Ctcsstone
+					DMOSetup.Squelch = channel.Squelch
+					DMOSetup.Dcstone = channel.Dcstone
+					DMOSetup.Predeemph = channel.Predeemph
+					DMOSetup.Highpass = channel.Highpass
+					DMOSetup.Lowpass = channel.Lowpass
+					DMOSetup.Volume = channel.Volume
+					found, name = true, channel.Name
+					return
+				}
 			}
 		}
-	}
-	return false, "not found channel"
+		name = "not found channel"
+	})
+	return found, name
 }
 
 //func checkVersion() {

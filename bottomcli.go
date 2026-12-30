@@ -87,7 +87,7 @@ func bottomCLIQueryRows() int {
 
 func bottomCLIPromptLabel() string {
 	if index := configAccountIndex(); index >= 0 {
-		if n := strings.TrimSpace(Config.Accounts.Account[index].Name); n != "" {
+		if n := strings.TrimSpace(Config().Accounts.Account[index].Name); n != "" {
 			return n
 		}
 	}
@@ -350,7 +350,7 @@ func bottomCLICompletionCandidates() []string {
 		seen[low] = struct{}{}
 		out = append(out, s)
 	}
-	for _, c := range Config.Global.Software.RemoteControl.HTTP.Command {
+	for _, c := range Config().Global.Software.RemoteControl.HTTP.Command {
 		if c.Enabled && c.Action != "" {
 			add(c.Action)
 		}

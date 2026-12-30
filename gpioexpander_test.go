@@ -26,8 +26,12 @@ func (f fakeExpander) DigitalWrite(pin uint8, level mcp23017.PinLevel) error {
 
 // expanderTest sets up the config with these chips and pins. Device 3 does not answer.
 func expanderTest(t *testing.T, chips, pins string) (calls *[]string) {
-	savedConfig, savedChips, savedOpen := Config, D, openExpander
-	t.Cleanup(func() { Config, D, openExpander = savedConfig, savedChips, savedOpen })
+	savedConfig := saveConfig()
+	savedChips, savedOpen := D, openExpander
+	t.Cleanup(func() {
+		setConfig(savedConfig)
+		D, openExpander = savedChips, savedOpen
+	})
 	calls = new([]string)
 	openExpander = func(bus, device uint8) (expanderChip, error) {
 		if device == 3 {
@@ -35,16 +39,16 @@ func expanderTest(t *testing.T, chips, pins string) (calls *[]string) {
 		}
 		return fakeExpander{fmt.Sprintf("dev%d", device), calls}, nil
 	}
-	Config = vtParse(t, `<document><accounts><account name="a" default="true"><serverandport>h:1</serverandport></account></accounts>
+	useConfig(t, `<document><accounts><account name="a" default="true"><serverandport>h:1</serverandport></account></accounts>
 		<global><hardware targetboard="rpi"><io><gpioexpander enabled="true">`+chips+`</gpioexpander><pins>`+pins+`</pins></io></hardware></global></document>`)
-	CheckConfigSanity(false)
+	CheckConfigSanity()
 	setupGPIOExpanders()
 	return calls
 }
 
 func enabledPins() string {
 	var names []string
-	for _, pin := range Config.Global.Hardware.IO.Pins.Pin {
+	for _, pin := range Config().Global.Hardware.IO.Pins.Pin {
 		if pin.Enabled {
 			names = append(names, pin.Name)
 		}

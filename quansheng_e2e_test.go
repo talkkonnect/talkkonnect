@@ -17,9 +17,9 @@ func TestQuanshengE2E(t *testing.T) {
 	if base == "" {
 		t.Skip("QUANSHENG_E2E_URL not set")
 	}
-	saved := Config.Global.Hardware.Quansheng
-	defer func() { Config.Global.Hardware.Quansheng = saved }()
-	q := &Config.Global.Hardware.Quansheng
+	saved := Config().Global.Hardware.Quansheng
+	defer func() { Config().Global.Hardware.Quansheng = saved }()
+	q := &Config().Global.Hardware.Quansheng
 	q.Enabled, q.URL, q.Token, q.TimeoutMsecs = true, base, os.Getenv("QUANSHENG_E2E_TOKEN"), 3000
 	q.MumbleToRadio.Enabled, q.MumbleToRadio.PTTTimeoutSecs, q.MumbleToRadio.HangTimeMsecs, q.MumbleToRadio.MaxTXSecs = true, 10, 200, 30
 	ctx, cancel := context.WithCancel(context.Background())

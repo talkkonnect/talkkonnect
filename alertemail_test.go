@@ -6,10 +6,14 @@ import (
 )
 
 func TestAlertEmailText(t *testing.T) {
-	savedConfig, savedGNSS := Config, GNSSData
-	defer func() { Config, GNSSData = savedConfig, savedGNSS }()
-	Config = ConfigStruct{}
-	smtp := &Config.Global.Software.SMTP
+	savedConfig := saveConfig()
+	savedGNSS := GNSSData
+	defer func() {
+		setConfig(savedConfig)
+		GNSSData = savedGNSS
+	}()
+	setConfig(&ConfigStruct{})
+	smtp := &Config().Global.Software.SMTP
 	smtp.Message, smtp.GpsLatLong, smtp.GoogleMapsURL = "Help", true, true
 	GNSSData.Lattitude, GNSSData.Longitude = 13.75, 100.5
 	b := &Talkkonnect{Username: "tk", Ident: "unit 7"}

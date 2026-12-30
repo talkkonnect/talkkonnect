@@ -22,7 +22,7 @@ func traccarTest(t *testing.T, protocol, address string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	traccar := &Config.Global.Hardware.Traccar
+	traccar := &Config().Global.Hardware.Traccar
 	traccar.Enabled, traccar.Track, traccar.ClientId, traccar.Protocol.Name = true, true, "unit 7&x", protocol
 	traccar.Protocol.Osmand.ServerURL, traccar.Protocol.Osmand.Port = "http://"+host, port
 	traccar.Protocol.Opengts.ServerURL, traccar.Protocol.Opengts.Port = "http://"+host, port
@@ -39,7 +39,7 @@ func TestTraccarTracksAtInterval(t *testing.T) {
 	defer server.Close()
 	traccarTest(t, "osmand", server.Listener.Addr().String())
 	receiver, port := testSerialPort(t)
-	Config.Global.Hardware.GPS.Port = port
+	Config().Global.Hardware.GPS.Port = port
 	sendBursts(t, receiver)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -132,9 +132,9 @@ func TestGPSSubscribers(t *testing.T) {
 func TestTrackIntervalMinimum(t *testing.T) {
 	gpsTest(t, "/dev/null")
 	for configured, want := range map[uint]uint{0: 0, 1: 10, 10: 10, 60: 60} {
-		Config.Global.Hardware.Traccar.TrackIntervalSecs = configured
-		CheckConfigSanity(false)
-		if got := Config.Global.Hardware.Traccar.TrackIntervalSecs; got != want {
+		Config().Global.Hardware.Traccar.TrackIntervalSecs = configured
+		CheckConfigSanity()
+		if got := Config().Global.Hardware.Traccar.TrackIntervalSecs; got != want {
 			t.Errorf("trackintervalsecs %d became %d, want %d", configured, got, want)
 		}
 	}
@@ -142,8 +142,8 @@ func TestTrackIntervalMinimum(t *testing.T) {
 
 // The current samples write the address as an attribute, the older ones as an element.
 func TestTraccarServerForms(t *testing.T) {
-	savedConfig := Config
-	defer func() { Config = savedConfig }()
+	savedConfig := saveConfig()
+	defer func() { setConfig(savedConfig) }()
 	for form, want := range map[string]string{
 		`<protocol name="osmand"><osmand port="5055" serverurl="http://a"/></protocol>`:                    "http://a 5055",
 		`<protocol name="osmand"><osmand port="5055"><serverurl>http://a/</serverurl></osmand></protocol>`: "http://a 5055",
@@ -152,7 +152,7 @@ func TestTraccarServerForms(t *testing.T) {
 		`<protocol name="t55"><t55 port="5001"><serverip>c</serverip></t55></protocol>`:                    "c 5001",
 		`<protocol name="gt06"/>`: " ",
 	} {
-		Config = vtParse(t, `<document><global><hardware><traccar enabled="true">`+form+`</traccar></hardware></global></document>`)
+		useConfig(t, `<document><global><hardware><traccar enabled="true">`+form+`</traccar></hardware></global></document>`)
 		if server, port := traccarServer(); server+" "+port != want {
 			t.Errorf("%s = %q, want %q", form, server+" "+port, want)
 		}

@@ -840,7 +840,6 @@ type rotaryFunctionsStruct struct {
 // }
 
 // Generic Global Config Variables
-var Config ConfigStruct
 var ConfigXMLFile string
 var radioChannels []radioChannelsStruct
 var RotaryFunctions []rotaryFunctionsStruct
@@ -1008,8 +1007,12 @@ var gpioPinNames = map[string]bool{
 	"internetradiovoldown": true,
 }
 
+// loadConfigMu lets one load or reload finish before the next, with all that follows from it.
+var loadConfigMu sync.Mutex
+
 func readxmlconfig(file string, reloadxml bool) error {
-	var ReConfig ConfigStruct
+	loadConfigMu.Lock()
+	defer loadConfigMu.Unlock()
 
 	xmlFile, err := os.Open(file)
 	if err != nil {
@@ -1020,61 +1023,11 @@ func readxmlconfig(file string, reloadxml bool) error {
 
 	byteValue, _ := io.ReadAll(xmlFile)
 
-	if !reloadxml {
-		// Not into Config itself: after autoprovisioning this is the second time, and the
-		// accounts and other lists would be added to those of the first file.
-		var loaded ConfigStruct
-		err = xml.Unmarshal(byteValue, &loaded)
-		if err != nil {
-			return errors.New(filepath.Base(file) + " " + err.Error())
-		}
-		Config = loaded
-	} else {
-		err = xml.Unmarshal(byteValue, &ReConfig)
-		if err != nil {
-			return errors.New(filepath.Base(file) + " " + err.Error())
-		}
-	}
-
-	if !reloadxml {
-		CheckConfigSanity(reloadxml)
-		buildKeyMaps()
-		Name, Server, Username, Password, Certificate, Channel, Ident = nil, nil, nil, nil, nil, nil, nil
-		Insecure, Register, Tokens, VT, AccountCount = nil, nil, nil, nil, 0
-		for _, account := range Config.Accounts.Account {
-			if account.Default {
-				Name = append(Name, account.Name)
-				Server = append(Server, account.ServerAndPort)
-				Username = append(Username, account.UserName)
-				Password = append(Password, account.Password)
-				Insecure = append(Insecure, account.Insecure)
-				Register = append(Register, account.Register)
-				Certificate = append(Certificate, account.Certificate)
-				Channel = append(Channel, account.Channel)
-				Ident = append(Ident, account.Ident)
-				if enabled := account.Tokens.Enabled; enabled == nil || *enabled {
-					Tokens = append(Tokens, account.Tokens.Token)
-				} else {
-					Tokens = append(Tokens, nil) // the index is that of the account
-				}
-				VT = append(VT, VTStruct(account.Voicetargets))
-				//ListenChannelNameList = append(ListenChannelNameList, account.Listentochannels.ChannelNames...)
-				AccountCount++
-			}
-		}
-	}
-	for _, memoryButtonCommands := range Config.Global.Software.MemoryChannels.Channel {
-		if memoryButtonCommands.Enabled {
-			log.Printf("debug: Populating %v With Channel %v\n", memoryButtonCommands.GPIOName, memoryButtonCommands.ChannelName)
-			GPIOMemoryMap[memoryButtonCommands.GPIOName] = MemoryChannelStruct{memoryButtonCommands.Enabled, memoryButtonCommands.ChannelName}
-		}
-	}
-
-	for _, voicetargetButtonCommands := range Config.Global.Software.PresetVoiceTargets.VoiceTargetSet {
-		if voicetargetButtonCommands.Enabled {
-			log.Printf("debug: Populating %v With VoiceTarget ID %v\n", voicetargetButtonCommands.GPIOName, voicetargetButtonCommands.ID)
-			GPIOVoiceTargetMap[voicetargetButtonCommands.GPIOName] = VoiceTargetStruct{voicetargetButtonCommands.Enabled, voicetargetButtonCommands.ID}
-		}
+	// Not into the config in use: after autoprovisioning this is the second time, and the
+	// accounts and other lists would be added to those of the first file.
+	loaded := &ConfigStruct{}
+	if err := xml.Unmarshal(byteValue, loaded); err != nil {
+		return errors.New(filepath.Base(file) + " " + err.Error())
 	}
 
 	exec, err := os.Executable()
@@ -1117,61 +1070,79 @@ func readxmlconfig(file string, reloadxml bool) error {
 		f.Close()
 	}
 
-	if len(Config.Global.Software.Settings.OutputDeviceShort) == 0 {
-		Config.Global.Software.Settings.OutputDeviceShort = Config.Global.Software.Settings.OutputDevice
+	// Whoever reads the config sees all of the old or all of the new one, already checked.
+	var fatal string
+	previousLoglevel := Config().Global.Software.Settings.Loglevel
+	if reloadxml {
+		changeConfig(func(config *ConfigStruct) {
+			takeReloadableSettings(config, loaded)
+			fatal = checkConfig(config)
+			setConfigDefaults(config, defaultLogPath)
+			applyUIStatusConfigDefaults(config, byteValue)
+		})
+	} else {
+		fatal = checkConfig(loaded)
+		setConfigDefaults(loaded, defaultLogPath)
+		setHardwareDefaults(loaded)
+		applyUIStatusConfigDefaults(loaded, byteValue)
+		setConfig(loaded)
 	}
-
-	if len(Config.Global.Software.Settings.OutputVolControlDevice) == 0 {
-		Config.Global.Software.Settings.OutputVolControlDevice = Config.Global.Software.Settings.OutputDevice
+	if fatal != "" {
+		FatalCleanUp(fatal)
 	}
-	if len(Config.Global.Software.Settings.OutputMuteControlDevice) == 0 {
-		Config.Global.Software.Settings.OutputMuteControlDevice = Config.Global.Software.Settings.OutputDevice
-	}
-
-	if strings.ToLower(Config.Global.Software.Settings.Logging) != "screen" && Config.Global.Software.Settings.LogFilenameAndPath == "" {
-		Config.Global.Software.Settings.LogFilenameAndPath = defaultLogPath
-	}
+	preloadEventSounds()
 
 	if !reloadxml {
-		LCDEnabled = Config.Global.Hardware.LCD.Enabled
-		LCDInterfaceType = Config.Global.Hardware.LCD.InterfaceType
-		LCDI2CAddress = Config.Global.Hardware.LCD.I2CAddress
-		LCDBackLightTimerEnabled = Config.Global.Hardware.LCD.Enabled
-		LCDBackLightTimeout = time.Duration(Config.Global.Hardware.LCD.BackLightTimeoutSecs)
-		LCDRSPin = Config.Global.Hardware.LCD.RsPin
-		LCDEPin = Config.Global.Hardware.LCD.EPin
-		LCDD4Pin = Config.Global.Hardware.LCD.D4Pin
-		LCDD5Pin = Config.Global.Hardware.LCD.D5Pin
-		LCDD6Pin = Config.Global.Hardware.LCD.D6Pin
-		LCDD7Pin = Config.Global.Hardware.LCD.D7Pin
+		Name, Server, Username, Password, Certificate, Channel, Ident = nil, nil, nil, nil, nil, nil, nil
+		Insecure, Register, Tokens, VT, AccountCount = nil, nil, nil, nil, 0
+		for _, account := range Config().Accounts.Account {
+			if account.Default {
+				Name = append(Name, account.Name)
+				Server = append(Server, account.ServerAndPort)
+				Username = append(Username, account.UserName)
+				Password = append(Password, account.Password)
+				Insecure = append(Insecure, account.Insecure)
+				Register = append(Register, account.Register)
+				Certificate = append(Certificate, account.Certificate)
+				Channel = append(Channel, account.Channel)
+				Ident = append(Ident, account.Ident)
+				if enabled := account.Tokens.Enabled; enabled == nil || *enabled {
+					Tokens = append(Tokens, account.Tokens.Token)
+				} else {
+					Tokens = append(Tokens, nil) // the index is that of the account
+				}
+				VT = append(VT, VTStruct(account.Voicetargets))
+				//ListenChannelNameList = append(ListenChannelNameList, account.Listentochannels.ChannelNames...)
+				AccountCount++
+			}
+		}
+		LCDEnabled = Config().Global.Hardware.LCD.Enabled
+		LCDInterfaceType = Config().Global.Hardware.LCD.InterfaceType
+		LCDI2CAddress = Config().Global.Hardware.LCD.I2CAddress
+		LCDBackLightTimerEnabled = Config().Global.Hardware.LCD.Enabled
+		LCDBackLightTimeout = time.Duration(Config().Global.Hardware.LCD.BackLightTimeoutSecs)
+		LCDRSPin = Config().Global.Hardware.LCD.RsPin
+		LCDEPin = Config().Global.Hardware.LCD.EPin
+		LCDD4Pin = Config().Global.Hardware.LCD.D4Pin
+		LCDD5Pin = Config().Global.Hardware.LCD.D5Pin
+		LCDD6Pin = Config().Global.Hardware.LCD.D6Pin
+		LCDD7Pin = Config().Global.Hardware.LCD.D7Pin
 
-		OLEDEnabled = Config.Global.Hardware.OLED.Enabled
-		OLEDInterfacetype = Config.Global.Hardware.OLED.InterfaceType
-		OLEDDisplayRows = Config.Global.Hardware.OLED.DisplayRows
-		OLEDDisplayColumns = Config.Global.Hardware.OLED.DisplayColumns
-		OLEDDefaultI2cBus = Config.Global.Hardware.OLED.DefaultI2CBus
-		OLEDDefaultI2cAddress = Config.Global.Hardware.OLED.DefaultI2CAddress
-		OLEDScreenWidth = Config.Global.Hardware.OLED.ScreenWidth
-		OLEDScreenHeight = Config.Global.Hardware.OLED.ScreenHeight
-		OLEDCommandColumnAddressing = Config.Global.Hardware.OLED.CommandColumnAddressing
-		OLEDAddressBasePageStart = Config.Global.Hardware.OLED.AddressBasePageStart
-		OLEDCharLength = Config.Global.Hardware.OLED.CharLength
-		OLEDStartColumn = Config.Global.Hardware.OLED.StartColumn
+		OLEDEnabled = Config().Global.Hardware.OLED.Enabled
+		OLEDInterfacetype = Config().Global.Hardware.OLED.InterfaceType
+		OLEDDisplayRows = Config().Global.Hardware.OLED.DisplayRows
+		OLEDDisplayColumns = Config().Global.Hardware.OLED.DisplayColumns
+		OLEDDefaultI2cBus = Config().Global.Hardware.OLED.DefaultI2CBus
+		OLEDDefaultI2cAddress = Config().Global.Hardware.OLED.DefaultI2CAddress
+		OLEDScreenWidth = Config().Global.Hardware.OLED.ScreenWidth
+		OLEDScreenHeight = Config().Global.Hardware.OLED.ScreenHeight
+		OLEDCommandColumnAddressing = Config().Global.Hardware.OLED.CommandColumnAddressing
+		OLEDAddressBasePageStart = Config().Global.Hardware.OLED.AddressBasePageStart
+		OLEDCharLength = Config().Global.Hardware.OLED.CharLength
+		OLEDStartColumn = Config().Global.Hardware.OLED.StartColumn
 
-		if Config.Global.Hardware.TargetBoard != "rpi" {
+		if Config().Global.Hardware.TargetBoard != "rpi" {
 			LCDBackLightTimerEnabled = false
-		}
-
-		if Config.Global.Hardware.VoiceActivityTimermsecs == 0 {
-			Config.Global.Hardware.VoiceActivityTimermsecs = 200
-		}
-
-		if Config.Global.Hardware.IO.VolumeButtonStep.VolUpStep == 0 {
-			Config.Global.Hardware.IO.VolumeButtonStep.VolUpStep = +1
-		}
-
-		if Config.Global.Hardware.IO.VolumeButtonStep.VolDownStep == 0 {
-			Config.Global.Hardware.IO.VolumeButtonStep.VolDownStep = -1
 		}
 
 		if OLEDEnabled {
@@ -1183,58 +1154,120 @@ func readxmlconfig(file string, reloadxml bool) error {
 		}
 	}
 	log.Println("info: Successfully loaded XML configuration file into memory")
-	if !reloadxml {
-		internetRadioConfigureFromXML()
-		multicastConfigureFromXML()
-	}
 
-	// Add Allowed Mutable Settings For talkkonnect upon live reloadxml config to the list below omit all other variables
+	buildKeyMaps()
+	buildGPIOMaps()
+	internetRadioConfigureFromXML()
 	if reloadxml {
-		if Config.Global.Software.Settings.Loglevel != ReConfig.Global.Software.Settings.Loglevel {
-			Config.Global.Software.Settings.Loglevel = ReConfig.Global.Software.Settings.Loglevel
+		if Config().Global.Software.Settings.Loglevel != previousLoglevel {
 			ApplyCologMinLevelFromConfig()
 		}
-
-		Config.Global.Software.Settings.CancellableStream = ReConfig.Global.Software.Settings.CancellableStream
-		Config.Global.Software.Settings.StreamSendMessage = ReConfig.Global.Software.Settings.StreamSendMessage
-		Config.Global.Software.Settings.RepeatTXTimes = ReConfig.Global.Software.Settings.RepeatTXTimes
-		Config.Global.Software.Settings.RepeatTXDelay = ReConfig.Global.Software.Settings.RepeatTXDelay
-		Config.Global.Software.Settings.SimplexWithMute = ReConfig.Global.Software.Settings.SimplexWithMute
-		Config.Global.Software.Settings.TXTimeoutSecs = ReConfig.Global.Software.Settings.TXTimeoutSecs
-		txAudioConfigMu.Lock()
-		Config.Global.Software.Settings.TXAudio = ReConfig.Global.Software.Settings.TXAudio
-		txAudioConfigMu.Unlock()
-		Config.Global.Software.Settings.Replay = ReConfig.Global.Software.Settings.Replay
-		Config.Global.Software.ChannelScan = ReConfig.Global.Software.ChannelScan
-		Config.Global.Software.Beacon = ReConfig.Global.Software.Beacon
-		Config.Global.Software.TTS = ReConfig.Global.Software.TTS
-		Config.Global.Software.Sounds = ReConfig.Global.Software.Sounds
-		Config.Global.Software.RemoteControl.HTTP.Enabled = ReConfig.Global.Software.RemoteControl.HTTP.Enabled
-		Config.Global.Software.RemoteControl.HTTP.Command = ReConfig.Global.Software.RemoteControl.HTTP.Command
-		Config.Global.Software.RemoteControl.ConfigEditor = ReConfig.Global.Software.RemoteControl.ConfigEditor
-		Config.Global.Software.RemoteControl.UIStatus = ReConfig.Global.Software.RemoteControl.UIStatus
-		Config.Global.Software.RemoteControl.NetworkACL = ReConfig.Global.Software.RemoteControl.NetworkACL
-		Config.Global.Software.RemoteControl.MQTT.Commands.Command = ReConfig.Global.Software.RemoteControl.MQTT.Commands.Command
-		Config.Global.Software.PrintVariables = ReConfig.Global.Software.PrintVariables
-		Config.Global.Software.TTSMessages = ReConfig.Global.Software.TTSMessages
-		Config.Global.Software.IgnoreUser = ReConfig.Global.Software.IgnoreUser
-		Config.Global.Software.Multicast = ReConfig.Global.Software.Multicast
-		Config.Global.Hardware.PanicFunction = ReConfig.Global.Hardware.PanicFunction
-		Config.Global.Hardware.Keyboard.Command = ReConfig.Global.Hardware.Keyboard.Command
-		Config.Global.Multimedia = ReConfig.Global.Multimedia
-		Config.Global.StreamingRadio = ReConfig.Global.StreamingRadio
-
-		// only now, these work on the settings in use
-		CheckConfigSanity(reloadxml)
-		buildKeyMaps()
-		internetRadioConfigureFromXML()
 		multicastApplyReload()
-		//ReConfig.Accounts.Account[0].Listentochannels
-
+	} else {
+		multicastConfigureFromXML()
 	}
-	applyUIStatusConfigDefaults(byteValue)
 	reloadRemoteControlNetworkACLFromConfig()
 	return nil
+}
+
+// takeReloadableSettings copies what may change on a live reload of the config. All other
+// settings stay as they were until a restart.
+func takeReloadableSettings(config, loaded *ConfigStruct) {
+	config.Global.Software.Settings.Loglevel = loaded.Global.Software.Settings.Loglevel
+	config.Global.Software.Settings.CancellableStream = loaded.Global.Software.Settings.CancellableStream
+	config.Global.Software.Settings.StreamSendMessage = loaded.Global.Software.Settings.StreamSendMessage
+	config.Global.Software.Settings.RepeatTXTimes = loaded.Global.Software.Settings.RepeatTXTimes
+	config.Global.Software.Settings.RepeatTXDelay = loaded.Global.Software.Settings.RepeatTXDelay
+	config.Global.Software.Settings.SimplexWithMute = loaded.Global.Software.Settings.SimplexWithMute
+	config.Global.Software.Settings.TXTimeoutSecs = loaded.Global.Software.Settings.TXTimeoutSecs
+	config.Global.Software.Settings.TXAudio = loaded.Global.Software.Settings.TXAudio
+	config.Global.Software.Settings.Replay = loaded.Global.Software.Settings.Replay
+	config.Global.Software.ChannelScan = loaded.Global.Software.ChannelScan
+	config.Global.Software.Beacon = loaded.Global.Software.Beacon
+	config.Global.Software.TTS = loaded.Global.Software.TTS
+	config.Global.Software.Sounds = loaded.Global.Software.Sounds
+	config.Global.Software.RemoteControl.HTTP.Enabled = loaded.Global.Software.RemoteControl.HTTP.Enabled
+	config.Global.Software.RemoteControl.HTTP.Command = loaded.Global.Software.RemoteControl.HTTP.Command
+	config.Global.Software.RemoteControl.ConfigEditor = loaded.Global.Software.RemoteControl.ConfigEditor
+	config.Global.Software.RemoteControl.UIStatus = loaded.Global.Software.RemoteControl.UIStatus
+	config.Global.Software.RemoteControl.NetworkACL = loaded.Global.Software.RemoteControl.NetworkACL
+	config.Global.Software.RemoteControl.MQTT.Commands.Command = loaded.Global.Software.RemoteControl.MQTT.Commands.Command
+	config.Global.Software.PrintVariables = loaded.Global.Software.PrintVariables
+	config.Global.Software.TTSMessages = loaded.Global.Software.TTSMessages
+	config.Global.Software.IgnoreUser = loaded.Global.Software.IgnoreUser
+	config.Global.Software.Multicast = loaded.Global.Software.Multicast
+	config.Global.Hardware.PanicFunction = loaded.Global.Hardware.PanicFunction
+	config.Global.Hardware.Keyboard.Command = loaded.Global.Hardware.Keyboard.Command
+	config.Global.Multimedia = loaded.Global.Multimedia
+	config.Global.StreamingRadio = loaded.Global.StreamingRadio
+}
+
+func setConfigDefaults(config *ConfigStruct, defaultLogPath string) {
+	if len(config.Global.Software.Settings.OutputDeviceShort) == 0 {
+		config.Global.Software.Settings.OutputDeviceShort = config.Global.Software.Settings.OutputDevice
+	}
+
+	if len(config.Global.Software.Settings.OutputVolControlDevice) == 0 {
+		config.Global.Software.Settings.OutputVolControlDevice = config.Global.Software.Settings.OutputDevice
+	}
+	if len(config.Global.Software.Settings.OutputMuteControlDevice) == 0 {
+		config.Global.Software.Settings.OutputMuteControlDevice = config.Global.Software.Settings.OutputDevice
+	}
+
+	if strings.ToLower(config.Global.Software.Settings.Logging) != "screen" && config.Global.Software.Settings.LogFilenameAndPath == "" {
+		config.Global.Software.Settings.LogFilenameAndPath = defaultLogPath
+	}
+}
+
+func setHardwareDefaults(config *ConfigStruct) {
+	if config.Global.Hardware.VoiceActivityTimermsecs == 0 {
+		config.Global.Hardware.VoiceActivityTimermsecs = 200
+	}
+
+	if config.Global.Hardware.IO.VolumeButtonStep.VolUpStep == 0 {
+		config.Global.Hardware.IO.VolumeButtonStep.VolUpStep = +1
+	}
+
+	if config.Global.Hardware.IO.VolumeButtonStep.VolDownStep == 0 {
+		config.Global.Hardware.IO.VolumeButtonStep.VolDownStep = -1
+	}
+}
+
+// buildGPIOMaps fills GPIOMemoryMap and GPIOVoiceTargetMap from the config.
+func buildGPIOMaps() {
+	channels, targets := make(map[string]MemoryChannelStruct), make(map[string]VoiceTargetStruct)
+	for _, channel := range Config().Global.Software.MemoryChannels.Channel {
+		if channel.Enabled {
+			log.Printf("debug: Populating %v With Channel %v\n", channel.GPIOName, channel.ChannelName)
+			channels[channel.GPIOName] = MemoryChannelStruct{channel.Enabled, channel.ChannelName}
+		}
+	}
+	for _, target := range Config().Global.Software.PresetVoiceTargets.VoiceTargetSet {
+		if target.Enabled {
+			log.Printf("debug: Populating %v With VoiceTarget ID %v\n", target.GPIOName, target.ID)
+			targets[target.GPIOName] = VoiceTargetStruct{target.Enabled, target.ID}
+		}
+	}
+	gpioMapMu.Lock()
+	defer gpioMapMu.Unlock()
+	GPIOMemoryMap, GPIOVoiceTargetMap = channels, targets
+}
+
+// gpioMapMu guards GPIOMemoryMap and GPIOVoiceTargetMap, which a config reload replaces.
+var gpioMapMu sync.RWMutex
+
+func memoryChannel(name string) (MemoryChannelStruct, bool) {
+	gpioMapMu.RLock()
+	defer gpioMapMu.RUnlock()
+	channel, found := GPIOMemoryMap[name]
+	return channel, found
+}
+
+func presetVoiceTarget(name string) (VoiceTargetStruct, bool) {
+	gpioMapMu.RLock()
+	defer gpioMapMu.RUnlock()
+	target, found := GPIOVoiceTargetMap[name]
+	return target, found
 }
 
 // keyMapMu guards USBKeyMap and TTYKeyMap, which a config reload replaces.
@@ -1257,7 +1290,7 @@ func ttyKey(scanID rune) (KBStruct, bool) {
 // buildKeyMaps fills USBKeyMap and TTYKeyMap from the keyboard commands.
 func buildKeyMaps() {
 	usbKeys, ttyKeys := make(map[rune]KBStruct), make(map[rune]KBStruct)
-	for _, command := range Config.Global.Hardware.Keyboard.Command {
+	for _, command := range Config().Global.Hardware.Keyboard.Command {
 		if !command.Enabled {
 			continue
 		}
@@ -1275,11 +1308,11 @@ func buildKeyMaps() {
 
 func printxmlconfig() {
 
-	if !Config.Global.Software.PrintVariables.PrintAccount {
+	if !Config().Global.Software.PrintVariables.PrintAccount {
 		log.Println("info: ---------- Account Information -------- SKIPPED ")
 	} else {
 		log.Println("info: ---------- Account Info ---------- ")
-		for index, account := range Config.Accounts.Account {
+		for index, account := range Config().Accounts.Account {
 			if account.Default {
 				var AcctIsDefault string = "x"
 				if Server[AccountIndex] == account.ServerAndPort && Username[AccountIndex] == account.UserName {
@@ -1299,291 +1332,291 @@ func printxmlconfig() {
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintSystemSettings {
+	if !Config().Global.Software.PrintVariables.PrintSystemSettings {
 		log.Println("info: -------- System Settings -------- SKIPPED ")
 	} else {
 		log.Println("info: -------- System Settings -------- ")
-		log.Println("info: Single Instance                  ", Config.Global.Software.Settings.SingleInstance)
-		log.Println("info: Output Device                    ", Config.Global.Software.Settings.OutputDevice)
-		log.Println("info: Output Device(Short)             ", Config.Global.Software.Settings.OutputDeviceShort)
-		log.Println("info: Output Vol Control Device        ", Config.Global.Software.Settings.OutputVolControlDevice)
-		log.Println("info: Output Mute Control Device       ", Config.Global.Software.Settings.OutputMuteControlDevice)
-		log.Println("info: Input Device                     ", Config.Global.Software.Settings.InputDevice)
-		log.Println("info: OpenAL Input Device              ", Config.Global.Software.Settings.OpenALInputDevice)
-		log.Println("info: OpenAL Output Device             ", Config.Global.Software.Settings.OpenALOutputDevice)
-		log.Println("info: Local Playback Device            ", Config.Global.Software.Settings.LocalPlaybackDevice)
+		log.Println("info: Single Instance                  ", Config().Global.Software.Settings.SingleInstance)
+		log.Println("info: Output Device                    ", Config().Global.Software.Settings.OutputDevice)
+		log.Println("info: Output Device(Short)             ", Config().Global.Software.Settings.OutputDeviceShort)
+		log.Println("info: Output Vol Control Device        ", Config().Global.Software.Settings.OutputVolControlDevice)
+		log.Println("info: Output Mute Control Device       ", Config().Global.Software.Settings.OutputMuteControlDevice)
+		log.Println("info: Input Device                     ", Config().Global.Software.Settings.InputDevice)
+		log.Println("info: OpenAL Input Device              ", Config().Global.Software.Settings.OpenALInputDevice)
+		log.Println("info: OpenAL Output Device             ", Config().Global.Software.Settings.OpenALOutputDevice)
+		log.Println("info: Local Playback Device            ", Config().Global.Software.Settings.LocalPlaybackDevice)
 		logRXALCConfig()
 		logTXAudioConfig()
 		logReplayConfig()
-		if strings.EqualFold(Config.Global.Software.Settings.Loglevel, "debug") {
+		if strings.EqualFold(Config().Global.Software.Settings.Loglevel, "debug") {
 			LogOpenALDevices()
 		}
-		log.Println("info: Log File                         ", Config.Global.Software.Settings.LogFilenameAndPath)
-		log.Println("info: Logging                          ", Config.Global.Software.Settings.Logging)
-		log.Println("info: Loglevel                         ", Config.Global.Software.Settings.Loglevel)
-		log.Println("info: CancellableStream                ", fmt.Sprintf("%t", Config.Global.Software.Settings.CancellableStream))
-		log.Println("info: StreamOnStart                    ", fmt.Sprintf("%t", Config.Global.Software.Settings.StreamOnStart))
-		log.Println("info: StreamOnStartAfter               ", fmt.Sprintf("%v", Config.Global.Software.Settings.StreamOnStartAfter))
-		log.Println("info: TXOnStart                        ", fmt.Sprintf("%t", Config.Global.Software.Settings.TXOnStart))
-		log.Println("info: TXOnStartAfter                   ", fmt.Sprintf("%v", Config.Global.Software.Settings.TXOnStartAfter))
-		log.Println("info: RepeatTXTimes                    ", fmt.Sprintf("%v", Config.Global.Software.Settings.RepeatTXTimes))
-		log.Println("info: RepeatTXDelay                    ", fmt.Sprintf("%v", Config.Global.Software.Settings.RepeatTXDelay))
-		log.Println("info: SimplexWithMute                  ", fmt.Sprintf("%t", Config.Global.Software.Settings.SimplexWithMute))
-		log.Println("info: TxCounter                        ", fmt.Sprintf("%t", Config.Global.Software.Settings.TxCounter))
-		log.Println("info: NextServerIndex                  ", fmt.Sprintf("%v", Config.Global.Software.Settings.NextServerIndex))
-		log.Println("info: TXLockOut                        ", fmt.Sprintf("%t", Config.Global.Software.Settings.TXLockOut))
-		log.Println("info: TX Timeout Secs (0 is Off)        ", Config.Global.Software.Settings.TXTimeoutSecs)
-		log.Println("info: ListenToChannelOnStart           ", fmt.Sprintf("%t", Config.Global.Software.Settings.ListenToChannelsOnStart))
+		log.Println("info: Log File                         ", Config().Global.Software.Settings.LogFilenameAndPath)
+		log.Println("info: Logging                          ", Config().Global.Software.Settings.Logging)
+		log.Println("info: Loglevel                         ", Config().Global.Software.Settings.Loglevel)
+		log.Println("info: CancellableStream                ", fmt.Sprintf("%t", Config().Global.Software.Settings.CancellableStream))
+		log.Println("info: StreamOnStart                    ", fmt.Sprintf("%t", Config().Global.Software.Settings.StreamOnStart))
+		log.Println("info: StreamOnStartAfter               ", fmt.Sprintf("%v", Config().Global.Software.Settings.StreamOnStartAfter))
+		log.Println("info: TXOnStart                        ", fmt.Sprintf("%t", Config().Global.Software.Settings.TXOnStart))
+		log.Println("info: TXOnStartAfter                   ", fmt.Sprintf("%v", Config().Global.Software.Settings.TXOnStartAfter))
+		log.Println("info: RepeatTXTimes                    ", fmt.Sprintf("%v", Config().Global.Software.Settings.RepeatTXTimes))
+		log.Println("info: RepeatTXDelay                    ", fmt.Sprintf("%v", Config().Global.Software.Settings.RepeatTXDelay))
+		log.Println("info: SimplexWithMute                  ", fmt.Sprintf("%t", Config().Global.Software.Settings.SimplexWithMute))
+		log.Println("info: TxCounter                        ", fmt.Sprintf("%t", Config().Global.Software.Settings.TxCounter))
+		log.Println("info: NextServerIndex                  ", fmt.Sprintf("%v", Config().Global.Software.Settings.NextServerIndex))
+		log.Println("info: TXLockOut                        ", fmt.Sprintf("%t", Config().Global.Software.Settings.TXLockOut))
+		log.Println("info: TX Timeout Secs (0 is Off)        ", Config().Global.Software.Settings.TXTimeoutSecs)
+		log.Println("info: ListenToChannelOnStart           ", fmt.Sprintf("%t", Config().Global.Software.Settings.ListenToChannelsOnStart))
 		log.Println("info: ChannelScan DwellTime           ", fmt.Sprintf("%v", scanDwellDuration()))
 		log.Println("info: ChannelScan HangTime            ", fmt.Sprintf("%v", scanHangDuration()))
-		log.Println("info: ChannelScan ReturnToStartChannel", fmt.Sprintf("%t", Config.Global.Software.ChannelScan.ReturnToStartChannel))
-		log.Println("info: ChannelScan SkipChannels        ", Config.Global.Software.ChannelScan.SkipChannels)
+		log.Println("info: ChannelScan ReturnToStartChannel", fmt.Sprintf("%t", Config().Global.Software.ChannelScan.ReturnToStartChannel))
+		log.Println("info: ChannelScan SkipChannels        ", Config().Global.Software.ChannelScan.SkipChannels)
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintRemoteSSHConsole {
+	if !Config().Global.Software.PrintVariables.PrintRemoteSSHConsole {
 		log.Println("info: -------- Remote SSH Console Settings -------- SKIPPED ")
 	} else {
 		log.Println("info: -------- Remote SSH Console Settings -------- ")
-		log.Println("info: Enabled      ", Config.Global.Software.RemoteSSHConsole.Enabled)
-		log.Println("info: Username     ", Config.Global.Software.RemoteSSHConsole.Username)
-		log.Println("info: Password     ", Config.Global.Software.RemoteSSHConsole.Password)
-		log.Println("info: IDRSAFile    ", Config.Global.Software.RemoteSSHConsole.IDRSAFile)
-		log.Println("info: Listen       ", Config.Global.Software.RemoteSSHConsole.Listen)
+		log.Println("info: Enabled      ", Config().Global.Software.RemoteSSHConsole.Enabled)
+		log.Println("info: Username     ", Config().Global.Software.RemoteSSHConsole.Username)
+		log.Println("info: Password     ", Config().Global.Software.RemoteSSHConsole.Password)
+		log.Println("info: IDRSAFile    ", Config().Global.Software.RemoteSSHConsole.IDRSAFile)
+		log.Println("info: Listen       ", Config().Global.Software.RemoteSSHConsole.Listen)
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintProvisioning {
+	if !Config().Global.Software.PrintVariables.PrintProvisioning {
 		log.Println("info: --------   AutoProvisioning   --------- SKIPPED ")
 	} else {
 		log.Println("info: --------   AutoProvisioning   --------- ")
-		log.Println("info: AutoProvisioning Enabled    " + fmt.Sprintf("%t", Config.Global.Software.AutoProvisioning.Enabled))
-		log.Println("info: Talkkonned ID (tkid)        " + Config.Global.Software.AutoProvisioning.TkID)
-		log.Println("info: AutoProvisioning Server URL " + Config.Global.Software.AutoProvisioning.URL)
-		log.Println("info: Config Local Path           " + Config.Global.Software.AutoProvisioning.SaveFilePath)
-		log.Println("info: Config Local Filename       " + Config.Global.Software.AutoProvisioning.SaveFilename)
+		log.Println("info: AutoProvisioning Enabled    " + fmt.Sprintf("%t", Config().Global.Software.AutoProvisioning.Enabled))
+		log.Println("info: Talkkonned ID (tkid)        " + Config().Global.Software.AutoProvisioning.TkID)
+		log.Println("info: AutoProvisioning Server URL " + Config().Global.Software.AutoProvisioning.URL)
+		log.Println("info: Config Local Path           " + Config().Global.Software.AutoProvisioning.SaveFilePath)
+		log.Println("info: Config Local Filename       " + Config().Global.Software.AutoProvisioning.SaveFilename)
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintBeacon {
+	if !Config().Global.Software.PrintVariables.PrintBeacon {
 		log.Println("info: --------   Beacon   --------- SKIPPED ")
 	} else {
 		log.Println("info: --------  Beacon   --------- ")
-		log.Println("info: Beacon Enabled            " + fmt.Sprintf("%t", Config.Global.Software.Beacon.Enabled))
-		log.Println("info: Beacon Filename & Path    " + Config.Global.Software.Beacon.BeaconFileAndPath)
-		log.Println("info: Beacon Time (Secs)        " + fmt.Sprintf("%v", Config.Global.Software.Beacon.BeaconTimerSecs))
-		log.Println("info: Beacon Volume Into Stream " + fmt.Sprintf("%v", Config.Global.Software.Beacon.BeaconVolumeIntoStream))
-		log.Println("info: Beacon GPIOName           " + fmt.Sprintf("%v", Config.Global.Software.Beacon.GPIOName))
-		log.Println("info: Local Volume              " + fmt.Sprintf("%v", Config.Global.Software.Beacon.LocalPlay))
-		log.Println("info: Beacon Play Into Stream   " + fmt.Sprintf("%v", Config.Global.Software.Beacon.Playintostream))
+		log.Println("info: Beacon Enabled            " + fmt.Sprintf("%t", Config().Global.Software.Beacon.Enabled))
+		log.Println("info: Beacon Filename & Path    " + Config().Global.Software.Beacon.BeaconFileAndPath)
+		log.Println("info: Beacon Time (Secs)        " + fmt.Sprintf("%v", Config().Global.Software.Beacon.BeaconTimerSecs))
+		log.Println("info: Beacon Volume Into Stream " + fmt.Sprintf("%v", Config().Global.Software.Beacon.BeaconVolumeIntoStream))
+		log.Println("info: Beacon GPIOName           " + fmt.Sprintf("%v", Config().Global.Software.Beacon.GPIOName))
+		log.Println("info: Local Volume              " + fmt.Sprintf("%v", Config().Global.Software.Beacon.LocalPlay))
+		log.Println("info: Beacon Play Into Stream   " + fmt.Sprintf("%v", Config().Global.Software.Beacon.Playintostream))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintTTS {
+	if !Config().Global.Software.PrintVariables.PrintTTS {
 		log.Println("info: --------   TTS  -------- SKIPPED ")
 	} else {
 		log.Println("info: -------- TTS  -------- ")
-		log.Println("info: Enabled      " + fmt.Sprintf("%t", Config.Global.Software.TTS.Enabled))
-		log.Println("info: Volume Level ", Config.Global.Software.TTS.Volumelevel)
-		log.Println("info: Language     ", Config.Global.Software.TTS.Language)
-		for _, tts := range Config.Global.Software.TTS.Sound {
+		log.Println("info: Enabled      " + fmt.Sprintf("%t", Config().Global.Software.TTS.Enabled))
+		log.Println("info: Volume Level ", Config().Global.Software.TTS.Volumelevel)
+		log.Println("info: Language     ", Config().Global.Software.TTS.Language)
+		for _, tts := range Config().Global.Software.TTS.Sound {
 			log.Printf("%+v\n", tts)
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintSMTP {
+	if !Config().Global.Software.PrintVariables.PrintSMTP {
 		log.Println("info: --------   Gmail SMTP Settings  -------- SKIPPED ")
 	} else {
 		log.Println("info: --------  Gmail SMTP Settings  -------- ")
-		log.Println("info: Email Enabled   " + fmt.Sprintf("%t", Config.Global.Software.SMTP.Enabled))
-		log.Println("info: Username        " + Config.Global.Software.SMTP.Username)
-		log.Println("info: Password        " + Config.Global.Software.SMTP.Password)
-		log.Println("info: Receiver        " + Config.Global.Software.SMTP.Receiver)
-		log.Println("info: Subject         " + Config.Global.Software.SMTP.Subject)
-		log.Println("info: Message         " + Config.Global.Software.SMTP.Message)
-		log.Println("info: GPS Date/Time   " + fmt.Sprintf("%t", Config.Global.Software.SMTP.GpsDateTime))
-		log.Println("info: GPS Lat/Long    " + fmt.Sprintf("%t", Config.Global.Software.SMTP.GpsLatLong))
-		log.Println("info: Google Maps URL " + fmt.Sprintf("%t", Config.Global.Software.SMTP.GoogleMapsURL))
+		log.Println("info: Email Enabled   " + fmt.Sprintf("%t", Config().Global.Software.SMTP.Enabled))
+		log.Println("info: Username        " + Config().Global.Software.SMTP.Username)
+		log.Println("info: Password        " + Config().Global.Software.SMTP.Password)
+		log.Println("info: Receiver        " + Config().Global.Software.SMTP.Receiver)
+		log.Println("info: Subject         " + Config().Global.Software.SMTP.Subject)
+		log.Println("info: Message         " + Config().Global.Software.SMTP.Message)
+		log.Println("info: GPS Date/Time   " + fmt.Sprintf("%t", Config().Global.Software.SMTP.GpsDateTime))
+		log.Println("info: GPS Lat/Long    " + fmt.Sprintf("%t", Config().Global.Software.SMTP.GpsLatLong))
+		log.Println("info: Google Maps URL " + fmt.Sprintf("%t", Config().Global.Software.SMTP.GoogleMapsURL))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintSounds {
+	if !Config().Global.Software.PrintVariables.PrintSounds {
 		log.Println("info: ------------ Sounds  ------------------ SKIPPED ")
 
 	} else {
 		log.Println("info: ------------- Sounds  ------------------ ")
-		for _, sounds := range Config.Global.Software.Sounds.Sound {
+		for _, sounds := range Config().Global.Software.Sounds.Sound {
 			log.Printf("info: |Event=%v |File=%v |Volume=%v |Blocking=%v |Enabled=%v\n", sounds.Event, sounds.File, sounds.Volume, sounds.Blocking, sounds.Enabled)
 		}
-		log.Println("info: Input Enabled         " + fmt.Sprintf("%t", Config.Global.Software.Sounds.Input.Enabled))
-		for _, input := range Config.Global.Software.Sounds.Input.Sound {
+		log.Println("info: Input Enabled         " + fmt.Sprintf("%t", Config().Global.Software.Sounds.Input.Enabled))
+		for _, input := range Config().Global.Software.Sounds.Input.Sound {
 			log.Printf("info: |Event=%v |File=%v |Enabled=%v\n", input.Event, input.File, input.Enabled)
 		}
-		log.Println("info: Repeater Tone Enabled      " + fmt.Sprintf("%t", Config.Global.Software.Sounds.Repeatertone.Enabled))
-		log.Println("info: Repeater Tone Volume       ", Config.Global.Software.Sounds.Repeatertone.Sound.Volume)
-		log.Println("info: Repeater Tone Freq (Hz)    ", Config.Global.Software.Sounds.Repeatertone.Sound.ToneFrequencyHz)
-		log.Println("info: Repeater Tone Duration (s) ", Config.Global.Software.Sounds.Repeatertone.Sound.ToneDurationSec)
-		log.Println("info: Repeater Tone Direction    ", Config.Global.Software.Sounds.Repeatertone.Sound.Direction)
+		log.Println("info: Repeater Tone Enabled      " + fmt.Sprintf("%t", Config().Global.Software.Sounds.Repeatertone.Enabled))
+		log.Println("info: Repeater Tone Volume       ", Config().Global.Software.Sounds.Repeatertone.Sound.Volume)
+		log.Println("info: Repeater Tone Freq (Hz)    ", Config().Global.Software.Sounds.Repeatertone.Sound.ToneFrequencyHz)
+		log.Println("info: Repeater Tone Duration (s) ", Config().Global.Software.Sounds.Repeatertone.Sound.ToneDurationSec)
+		log.Println("info: Repeater Tone Direction    ", Config().Global.Software.Sounds.Repeatertone.Sound.Direction)
 
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintHTTPAPI {
+	if !Config().Global.Software.PrintVariables.PrintHTTPAPI {
 		log.Println("info: ------------ HTTP API  ----------------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ HTTP API  ----------------- ")
-		log.Println("info: HTTP API Enabled ", Config.Global.Software.RemoteControl.HTTP.Enabled)
-		log.Println("info: HTTP API Listen Port ", Config.Global.Software.RemoteControl.HTTP.ListenPort)
-		log.Println("info: Config Editor Password Set ", Config.Global.Software.RemoteControl.ConfigEditor.Password != "")
-		log.Println("info: UIStatus Enabled ", Config.Global.Software.RemoteControl.UIStatus.Enabled)
-		log.Println("info: UIStatus Listen IP ", Config.Global.Software.RemoteControl.UIStatus.ListenIP)
-		log.Println("info: UIStatus Listen Port ", Config.Global.Software.RemoteControl.UIStatus.ListenPort)
-		log.Println("info: UIStatus URL Path ", Config.Global.Software.RemoteControl.UIStatus.URL)
+		log.Println("info: HTTP API Enabled ", Config().Global.Software.RemoteControl.HTTP.Enabled)
+		log.Println("info: HTTP API Listen Port ", Config().Global.Software.RemoteControl.HTTP.ListenPort)
+		log.Println("info: Config Editor Password Set ", Config().Global.Software.RemoteControl.ConfigEditor.Password != "")
+		log.Println("info: UIStatus Enabled ", Config().Global.Software.RemoteControl.UIStatus.Enabled)
+		log.Println("info: UIStatus Listen IP ", Config().Global.Software.RemoteControl.UIStatus.ListenIP)
+		log.Println("info: UIStatus Listen Port ", Config().Global.Software.RemoteControl.UIStatus.ListenPort)
+		log.Println("info: UIStatus URL Path ", Config().Global.Software.RemoteControl.UIStatus.URL)
 		log.Println("info: UIStatus URL ", UIStatusURL())
-		log.Println("info: Remote Control Network ACL Enabled ", Config.Global.Software.RemoteControl.NetworkACL.Enabled)
-		for _, n := range Config.Global.Software.RemoteControl.NetworkACL.Network {
+		log.Println("info: Remote Control Network ACL Enabled ", Config().Global.Software.RemoteControl.NetworkACL.Enabled)
+		for _, n := range Config().Global.Software.RemoteControl.NetworkACL.Network {
 			if strings.TrimSpace(n.CIDR) != "" {
 				log.Println("info: Remote Control Network ACL CIDR ", strings.TrimSpace(n.CIDR))
 			}
 		}
-		for _, command := range Config.Global.Software.RemoteControl.HTTP.Command {
+		for _, command := range Config().Global.Software.RemoteControl.HTTP.Command {
 			log.Printf("info: Enabled=%v Action=%v Name=%v Param=%v Message=%v\n", command.Enabled, command.Action, command.Funcname, command.Funcparamname, command.Message)
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintMQTT {
+	if !Config().Global.Software.PrintVariables.PrintMQTT {
 		log.Println("info: ------------ MQTT Function ------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ MQTT Function -------------- ")
-		log.Println("info: Enabled             " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Enabled))
-		log.Println("info: Subscibe Topic      " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic))
-		log.Println("info: Publish  Topic      " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic))
-		log.Println("info: Broker              " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
-		log.Println("info: Password            " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPassword))
-		log.Println("info: Id                  " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTId))
-		log.Println("info: Cleansess           " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTCleansess))
-		log.Println("info: Qos                 " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTQos))
-		log.Println("info: Num                 " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTNum))
-		log.Println("info: Payload             " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPayload))
-		log.Println("info: Action              " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTAction))
-		log.Println("info: Store               " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTStore))
-		log.Println("info: AttentionBlinkTimes " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkTimes))
-		log.Println("info: AttentionBlinkmsecs " + fmt.Sprintf("%v", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkmsecs))
-		for _, command := range Config.Global.Software.RemoteControl.MQTT.Commands.Command {
+		log.Println("info: Enabled             " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Enabled))
+		log.Println("info: Subscibe Topic      " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic))
+		log.Println("info: Publish  Topic      " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic))
+		log.Println("info: Broker              " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
+		log.Println("info: Password            " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword))
+		log.Println("info: Id                  " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId))
+		log.Println("info: Cleansess           " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTCleansess))
+		log.Println("info: Qos                 " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTQos))
+		log.Println("info: Num                 " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTNum))
+		log.Println("info: Payload             " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPayload))
+		log.Println("info: Action              " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTAction))
+		log.Println("info: Store               " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTStore))
+		log.Println("info: AttentionBlinkTimes " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkTimes))
+		log.Println("info: AttentionBlinkmsecs " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTAttentionBlinkmsecs))
+		for _, command := range Config().Global.Software.RemoteControl.MQTT.Commands.Command {
 			log.Printf("info: Enabled=%v Action=%v Message=%v\n", command.Enabled, command.Action, command.Message)
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintTTSMessages {
+	if !Config().Global.Software.PrintVariables.PrintTTSMessages {
 		log.Println("info: ------------ TTSMessages Function ------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ TTSMessages Function -------------- ")
-		log.Println("info: Enabled                      " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.Enabled))
-		log.Println("info: LocalPlay                    " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.LocalPlay))
-		log.Println("info: Play Into Stream             " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.PlayIntoStream))
-		log.Println("info: TTS Speak Volume Into Stream " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.SpeakVolumeIntoStream))
-		log.Println("info: TTS Play Volume Into Stream  " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.PlayVolumeIntoStream))
-		log.Println("info: TTSLanguage                  " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSLanguage))
-		log.Println("info: TTSLanguageThai              " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSLanguageThai))
-		log.Println("info: TTSSoundDirectory            " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSSoundDirectory))
-		log.Println("info: TTSAnnouncementTone Enabled  " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSTone.ToneEnabled))
-		log.Println("info: TTSAnnouncementTone File     " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSTone.ToneFile))
-		log.Println("info: TTSMessageFromTag            " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.TTSMessageFromTag))
-		log.Println("info: TTSGPIOEnabled               " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.GPIO.Enabled))
-		log.Println("info: TTSGPIOName                  " + fmt.Sprintf("%v", Config.Global.Software.TTSMessages.GPIO.Name))
-		log.Println("info: TTSPreDelay                  " + fmt.Sprintf("%v", ttsDelay(Config.Global.Software.TTSMessages.PreDelay.Value, Config.Global.Software.TTSMessages.PreDelay.Enabled)))
-		log.Println("info: TTSPostDelay                 " + fmt.Sprintf("%v", ttsDelay(Config.Global.Software.TTSMessages.PostDelay.Value, Config.Global.Software.TTSMessages.PostDelay.Enabled)))
+		log.Println("info: Enabled                      " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.Enabled))
+		log.Println("info: LocalPlay                    " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.LocalPlay))
+		log.Println("info: Play Into Stream             " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.PlayIntoStream))
+		log.Println("info: TTS Speak Volume Into Stream " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.SpeakVolumeIntoStream))
+		log.Println("info: TTS Play Volume Into Stream  " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.PlayVolumeIntoStream))
+		log.Println("info: TTSLanguage                  " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.TTSLanguage))
+		log.Println("info: TTSLanguageThai              " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.TTSLanguageThai))
+		log.Println("info: TTSSoundDirectory            " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.TTSSoundDirectory))
+		log.Println("info: TTSAnnouncementTone Enabled  " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.TTSTone.ToneEnabled))
+		log.Println("info: TTSAnnouncementTone File     " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.TTSTone.ToneFile))
+		log.Println("info: TTSMessageFromTag            " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.TTSMessageFromTag))
+		log.Println("info: TTSGPIOEnabled               " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.GPIO.Enabled))
+		log.Println("info: TTSGPIOName                  " + fmt.Sprintf("%v", Config().Global.Software.TTSMessages.GPIO.Name))
+		log.Println("info: TTSPreDelay                  " + fmt.Sprintf("%v", ttsDelay(Config().Global.Software.TTSMessages.PreDelay.Value, Config().Global.Software.TTSMessages.PreDelay.Enabled)))
+		log.Println("info: TTSPostDelay                 " + fmt.Sprintf("%v", ttsDelay(Config().Global.Software.TTSMessages.PostDelay.Value, Config().Global.Software.TTSMessages.PostDelay.Enabled)))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintIgnoreUser {
+	if !Config().Global.Software.PrintVariables.PrintIgnoreUser {
 		log.Println("info: ------------ IgnoreUserRegex Function ------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ IgnoreUserRegex Function -------------- ")
-		log.Println("info: Enabled             " + fmt.Sprintf("%v", Config.Global.Software.IgnoreUser.IgnoreUserEnabled))
-		log.Println("info: IgnoreUserRegex     " + fmt.Sprintf("%v", Config.Global.Software.IgnoreUser.IgnoreUserRegex))
+		log.Println("info: Enabled             " + fmt.Sprintf("%v", Config().Global.Software.IgnoreUser.IgnoreUserEnabled))
+		log.Println("info: IgnoreUserRegex     " + fmt.Sprintf("%v", Config().Global.Software.IgnoreUser.IgnoreUserRegex))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintHardware {
+	if !Config().Global.Software.PrintVariables.PrintHardware {
 		log.Println("info: ------------  Hardware Settings -------------- SKIPPED")
 	} else {
 		log.Println("info: ------------  Hardware Settings -------------- ")
-		log.Println("info: Target Board                 " + fmt.Sprintf("%v", Config.Global.Hardware.TargetBoard))
-		log.Println("info: LED Strip Enabled            " + fmt.Sprintf("%v", Config.Global.Hardware.LedStripEnabled))
-		log.Println("info: VoiceActivity LED Timer (ms) " + fmt.Sprintf("%v", Config.Global.Hardware.VoiceActivityTimermsecs))
+		log.Println("info: Target Board                 " + fmt.Sprintf("%v", Config().Global.Hardware.TargetBoard))
+		log.Println("info: LED Strip Enabled            " + fmt.Sprintf("%v", Config().Global.Hardware.LedStripEnabled))
+		log.Println("info: VoiceActivity LED Timer (ms) " + fmt.Sprintf("%v", Config().Global.Hardware.VoiceActivityTimermsecs))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintGPIOExpander {
+	if !Config().Global.Software.PrintVariables.PrintGPIOExpander {
 		log.Println("info: ------------  GPIO Expander -------------- SKIPPED")
 	} else {
 		log.Println("info: ------------  GPIO Expander -------------- ")
-		log.Println("info: GPIO Expander Enabled        " + fmt.Sprintf("%v", Config.Global.Hardware.IO.GPIOExpander.Enabled))
-		if Config.Global.Hardware.IO.GPIOExpander.Enabled {
-			for _, gpioexpander := range Config.Global.Hardware.IO.GPIOExpander.Chip {
+		log.Println("info: GPIO Expander Enabled        " + fmt.Sprintf("%v", Config().Global.Hardware.IO.GPIOExpander.Enabled))
+		if Config().Global.Hardware.IO.GPIOExpander.Enabled {
+			for _, gpioexpander := range Config().Global.Hardware.IO.GPIOExpander.Chip {
 				log.Printf("info: ID=%v I2CBus=%v MCP23017Device=%v Enabled=%v\n", gpioexpander.ID, gpioexpander.I2Cbus, gpioexpander.MCP23017Device, gpioexpander.Enabled)
 			}
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintMax7219 {
+	if !Config().Global.Software.PrintVariables.PrintMax7219 {
 		log.Println("info: ------------  Max7219 -------------- SKIPPPED")
 	} else {
 		log.Println("info: ------------  Max7219 -------------- ")
-		log.Println("info: Enabled    " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Max7219.Enabled))
-		log.Println("info: Cascaded   " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Max7219.Max7219Cascaded))
-		log.Println("info: SPIBus     " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Max7219.SPIBus))
-		log.Println("info: SPIDevice  " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Max7219.SPIDevice))
-		log.Println("info: Brightness " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Max7219.Brightness))
+		log.Println("info: Enabled    " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Max7219.Enabled))
+		log.Println("info: Cascaded   " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Max7219.Max7219Cascaded))
+		log.Println("info: SPIBus     " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Max7219.SPIBus))
+		log.Println("info: SPIDevice  " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Max7219.SPIDevice))
+		log.Println("info: Brightness " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Max7219.Brightness))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintPins {
+	if !Config().Global.Software.PrintVariables.PrintPins {
 		log.Println("info: ------------  PINS -------------- SKIPPED")
 	} else {
 		log.Println("info: ------------  PINS -------------- ")
-		for _, pins := range Config.Global.Hardware.IO.Pins.Pin {
+		for _, pins := range Config().Global.Hardware.IO.Pins.Pin {
 			log.Printf("info: Direction=%v Device%v Name=%v PinNo=%v Type=%v ID=%v Inverted=%v Enabled=%v\n", pins.Direction, pins.Device, pins.Name, pins.PinNo, pins.Type, pins.ID, pins.Inverted, pins.Enabled)
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintRotary {
+	if !Config().Global.Software.PrintVariables.PrintRotary {
 		log.Println("info: ------------  PINS -------------- SKIPPED")
 	} else {
 		log.Println("info: ------------  Rotary -------------- ")
-		for _, control := range Config.Global.Hardware.IO.RotaryEncoder.Control {
+		for _, control := range Config().Global.Hardware.IO.RotaryEncoder.Control {
 			log.Printf("info: Enabled=%v Fuction=%v\n", control.Enabled, control.Function)
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintPulse {
+	if !Config().Global.Software.PrintVariables.PrintPulse {
 		log.Println("info: ------------  Pulse -------------- SKIPPED")
 	} else {
 		log.Println("info: ------------  Pulse -------------- ")
-		log.Println("info: Leading  (ms) " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Pulse.Leading))
-		log.Println("info: Pulse    (ms) " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Pulse.Pulse))
-		log.Println("info: Trailing (ms) " + fmt.Sprintf("%v", Config.Global.Hardware.IO.Pulse.Trailing))
+		log.Println("info: Leading  (ms) " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Pulse.Leading))
+		log.Println("info: Pulse    (ms) " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Pulse.Pulse))
+		log.Println("info: Trailing (ms) " + fmt.Sprintf("%v", Config().Global.Hardware.IO.Pulse.Trailing))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintVolumeButtonStep {
+	if !Config().Global.Software.PrintVariables.PrintVolumeButtonStep {
 		log.Println("info: ------------  Volume Step -------------- SKIPPED")
 	} else {
 		log.Println("info: ------------  Volume Step -------------- ")
-		log.Println("info: Vol Up   Step " + fmt.Sprintf("%v", Config.Global.Hardware.IO.VolumeButtonStep.VolUpStep))
-		log.Println("info: Vol Down Step " + fmt.Sprintf("%v", Config.Global.Hardware.IO.VolumeButtonStep.VolDownStep))
+		log.Println("info: Vol Up   Step " + fmt.Sprintf("%v", Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep))
+		log.Println("info: Vol Down Step " + fmt.Sprintf("%v", Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintHeartBeat {
+	if !Config().Global.Software.PrintVariables.PrintHeartBeat {
 		log.Println("info: ---------- HEARTBEAT -------------------- SKIPPED ")
 	} else {
 		log.Println("info: ---------- HEARTBEAT -------------------- ")
-		log.Println("info: HeartBeat Enabled " + fmt.Sprintf("%v", Config.Global.Hardware.HeartBeat.Enabled))
-		log.Println("info: Period  mSecs     " + fmt.Sprintf("%v", Config.Global.Hardware.HeartBeat.Periodmsecs))
-		log.Println("info: Led On  mSecs     " + fmt.Sprintf("%v", Config.Global.Hardware.HeartBeat.LEDOnmsecs))
-		log.Println("info: Led Off mSecs     " + fmt.Sprintf("%v", Config.Global.Hardware.HeartBeat.LEDOffmsecs))
+		log.Println("info: HeartBeat Enabled " + fmt.Sprintf("%v", Config().Global.Hardware.HeartBeat.Enabled))
+		log.Println("info: Period  mSecs     " + fmt.Sprintf("%v", Config().Global.Hardware.HeartBeat.Periodmsecs))
+		log.Println("info: Led On  mSecs     " + fmt.Sprintf("%v", Config().Global.Hardware.HeartBeat.LEDOnmsecs))
+		log.Println("info: Led Off mSecs     " + fmt.Sprintf("%v", Config().Global.Hardware.HeartBeat.LEDOffmsecs))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintComment {
+	if !Config().Global.Software.PrintVariables.PrintComment {
 		log.Println("info: ------------ Comment  ------------------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ Comment  ------------------- ")
 		log.Println("info: Comment Button Pin            " + fmt.Sprintf("%v", CommentButtonPin))
-		log.Println("info: Comment Message State 1 (off) " + fmt.Sprintf("%v", Config.Global.Hardware.Comment.CommentMessageOff))
-		log.Println("info: Comment Message State 2 (on)  " + fmt.Sprintf("%v", Config.Global.Hardware.Comment.CommentMessageOn))
+		log.Println("info: Comment Message State 1 (off) " + fmt.Sprintf("%v", Config().Global.Hardware.Comment.CommentMessageOff))
+		log.Println("info: Comment Message State 2 (on)  " + fmt.Sprintf("%v", Config().Global.Hardware.Comment.CommentMessageOn))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintLCD {
+	if !Config().Global.Software.PrintVariables.PrintLCD {
 		log.Println("info: ------------ LCD  ----------------------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ LCD HD44780 ----------------------- ")
@@ -1600,7 +1633,7 @@ func printxmlconfig() {
 		log.Println("info: D7 Pin " + fmt.Sprintf("%v", LCDD7Pin))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintOLED {
+	if !Config().Global.Software.PrintVariables.PrintOLED {
 		log.Println("info: ------------ OLED ----------------------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ OLED ----------------------- ")
@@ -1618,91 +1651,91 @@ func printxmlconfig() {
 		log.Println("info: StartColumn             " + fmt.Sprintf("%v", OLEDStartColumn))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintGPS {
+	if !Config().Global.Software.PrintVariables.PrintGPS {
 		log.Println("info: ------------ GPS  ------------------------ SKIPPED ")
 	} else {
 		log.Println("info: ------------ GPS  ------------------------ ")
-		log.Println("info: Enabled                " + fmt.Sprintf("%t", Config.Global.Hardware.GPS.Enabled))
-		log.Println("info: Port                   ", Config.Global.Hardware.GPS.Port)
-		log.Println("info: Baud                   " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.Baud))
-		log.Println("info: TxData                 ", Config.Global.Hardware.GPS.TxData)
-		log.Println("info: Even                   " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.Even))
-		log.Println("info: Odd                    " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.Odd))
-		log.Println("info: RS485                  " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.Rs485))
-		log.Println("info: RS485 High During Send " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.Rs485HighDuringSend))
-		log.Println("info: RS485 High After Send  " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.Rs485HighAfterSend))
-		log.Println("info: Stop Bits              " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.StopBits))
-		log.Println("info: Data Bits              " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.DataBits))
-		log.Println("info: Char Time Out          " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.CharTimeOut))
-		log.Println("info: Min Read               " + fmt.Sprintf("%v", Config.Global.Hardware.GPS.MinRead))
-		log.Println("info: Rx                     " + fmt.Sprintf("%t", Config.Global.Hardware.GPS.Rx))
+		log.Println("info: Enabled                " + fmt.Sprintf("%t", Config().Global.Hardware.GPS.Enabled))
+		log.Println("info: Port                   ", Config().Global.Hardware.GPS.Port)
+		log.Println("info: Baud                   " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.Baud))
+		log.Println("info: TxData                 ", Config().Global.Hardware.GPS.TxData)
+		log.Println("info: Even                   " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.Even))
+		log.Println("info: Odd                    " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.Odd))
+		log.Println("info: RS485                  " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.Rs485))
+		log.Println("info: RS485 High During Send " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.Rs485HighDuringSend))
+		log.Println("info: RS485 High After Send  " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.Rs485HighAfterSend))
+		log.Println("info: Stop Bits              " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.StopBits))
+		log.Println("info: Data Bits              " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.DataBits))
+		log.Println("info: Char Time Out          " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.CharTimeOut))
+		log.Println("info: Min Read               " + fmt.Sprintf("%v", Config().Global.Hardware.GPS.MinRead))
+		log.Println("info: Rx                     " + fmt.Sprintf("%t", Config().Global.Hardware.GPS.Rx))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintTraccar {
+	if !Config().Global.Software.PrintVariables.PrintTraccar {
 		log.Println("info: ------------ Traccar  ------------------------ SKIPPED")
 
 	} else {
 		log.Println("info: ------------ Traccar  ------------------------ ")
-		log.Println("info: Enabled               " + fmt.Sprintf("%t", Config.Global.Hardware.Traccar.Enabled))
-		log.Println("info: Track                 ", Config.Global.Hardware.Traccar.Track)
-		log.Println("info: Track Interval (secs) ", Config.Global.Hardware.Traccar.TrackIntervalSecs)
-		log.Println("info: ClientID              ", Config.Global.Hardware.Traccar.ClientId)
-		log.Println("info: Device Screen Enabled " + fmt.Sprintf("%t", Config.Global.Hardware.Traccar.DeviceScreenEnabled))
+		log.Println("info: Enabled               " + fmt.Sprintf("%t", Config().Global.Hardware.Traccar.Enabled))
+		log.Println("info: Track                 ", Config().Global.Hardware.Traccar.Track)
+		log.Println("info: Track Interval (secs) ", Config().Global.Hardware.Traccar.TrackIntervalSecs)
+		log.Println("info: ClientID              ", Config().Global.Hardware.Traccar.ClientId)
+		log.Println("info: Device Screen Enabled " + fmt.Sprintf("%t", Config().Global.Hardware.Traccar.DeviceScreenEnabled))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintPanic {
+	if !Config().Global.Software.PrintVariables.PrintPanic {
 		log.Println("info: ------------ PANIC Function -------------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ PANIC Function -------------- ")
-		log.Println("info: Panic Function Enable          ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.Enabled))
-		log.Println("info: Panic Sound Filename and Path  ", Config.Global.Hardware.PanicFunction.FilenameAndPath)
-		log.Println("info: Panic Message                  ", Config.Global.Hardware.PanicFunction.Message)
-		log.Println("info: Panic Email Send               ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.PMailEnabled))
-		log.Println("info: Panic Message Send Recursively ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.RecursiveSendMessage))
-		log.Println("info: Panic Volume                   ", fmt.Sprintf("%v", Config.Global.Hardware.PanicFunction.Volume))
-		log.Println("info: Panic Send Ident               ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.SendIdent))
-		log.Println("info: Panic Send GPS Location        ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.SendGpsLocation))
-		log.Println("info: Panic TX Lock Enabled          ", fmt.Sprintf("%t", Config.Global.Hardware.PanicFunction.TxLockEnabled))
-		log.Println("info: Panic TX Lock Timeout Secs     ", fmt.Sprintf("%v", Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs))
-		log.Println("info: Panic Low Profile Lights Enable", fmt.Sprintf("%v", Config.Global.Hardware.PanicFunction.PLowProfile))
+		log.Println("info: Panic Function Enable          ", fmt.Sprintf("%t", Config().Global.Hardware.PanicFunction.Enabled))
+		log.Println("info: Panic Sound Filename and Path  ", Config().Global.Hardware.PanicFunction.FilenameAndPath)
+		log.Println("info: Panic Message                  ", Config().Global.Hardware.PanicFunction.Message)
+		log.Println("info: Panic Email Send               ", fmt.Sprintf("%t", Config().Global.Hardware.PanicFunction.PMailEnabled))
+		log.Println("info: Panic Message Send Recursively ", fmt.Sprintf("%t", Config().Global.Hardware.PanicFunction.RecursiveSendMessage))
+		log.Println("info: Panic Volume                   ", fmt.Sprintf("%v", Config().Global.Hardware.PanicFunction.Volume))
+		log.Println("info: Panic Send Ident               ", fmt.Sprintf("%t", Config().Global.Hardware.PanicFunction.SendIdent))
+		log.Println("info: Panic Send GPS Location        ", fmt.Sprintf("%t", Config().Global.Hardware.PanicFunction.SendGpsLocation))
+		log.Println("info: Panic TX Lock Enabled          ", fmt.Sprintf("%t", Config().Global.Hardware.PanicFunction.TxLockEnabled))
+		log.Println("info: Panic TX Lock Timeout Secs     ", fmt.Sprintf("%v", Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs))
+		log.Println("info: Panic Low Profile Lights Enable", fmt.Sprintf("%v", Config().Global.Hardware.PanicFunction.PLowProfile))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintUSBKeyboard {
+	if !Config().Global.Software.PrintVariables.PrintUSBKeyboard {
 		log.Println("info: ------------ USBKeyboard Function ------ SKIPPED ")
 	} else {
 		log.Println("info: ------------ USBKeyboard Function -------------- ")
-		log.Println("info: USBKeyboardEnabled", Config.Global.Hardware.USBKeyboard.Enabled)
-		log.Println("info: USBKeyboardPaths", Config.Global.Hardware.USBKeyboard.USBKeyboardPaths)
-		log.Println("info: NumLockScanID", Config.Global.Hardware.USBKeyboard.NumlockScanID)
+		log.Println("info: USBKeyboardEnabled", Config().Global.Hardware.USBKeyboard.Enabled)
+		log.Println("info: USBKeyboardPaths", Config().Global.Hardware.USBKeyboard.USBKeyboardPaths)
+		log.Println("info: NumLockScanID", Config().Global.Hardware.USBKeyboard.NumlockScanID)
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintAudioRecord {
+	if !Config().Global.Software.PrintVariables.PrintAudioRecord {
 		log.Println("info: ------------ AUDIO RECORDING Function ------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ AUDIO RECORDING Function -------------- ")
-		log.Println("info: Audio Recording Enabled " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.Enabled))
-		log.Println("info: Audio Recording On Start " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordOnStart))
-		log.Println("info: Audio Record Mode " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordMode))
-		log.Println("info: Audio Recording Save Path " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordSavePath))
-		log.Println("info: Audio Recording Base Name " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordBaseName))
-		log.Println("info: Audio Recording Max File Size " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.MaxFileSize))
-		log.Println("info: Audio Recording Index Log " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordIndexLog))
-		log.Println("info: Audio Recording Channel Buffer Size " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.ChannelBufferSize))
-		log.Println("info: Audio Recording Write Flush Interval " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.WriteFlushInterval))
-		log.Println("info: Audio Recording DB Enabled " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordDB.Enabled))
-		log.Println("info: Audio Recording DB Host " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordDB.Host))
-		log.Println("info: Audio Recording DB Port " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordDB.Port))
-		log.Println("info: Audio Recording DB User " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordDB.User))
-		log.Println("info: Audio Recording DB Password " + maskPassword(Config.Global.Hardware.AudioRecordFunction.RecordDB.Password))
-		log.Println("info: Audio Recording DB Database " + fmt.Sprintf("%v", Config.Global.Hardware.AudioRecordFunction.RecordDB.Database))
+		log.Println("info: Audio Recording Enabled " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.Enabled))
+		log.Println("info: Audio Recording On Start " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordOnStart))
+		log.Println("info: Audio Record Mode " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordMode))
+		log.Println("info: Audio Recording Save Path " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordSavePath))
+		log.Println("info: Audio Recording Base Name " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordBaseName))
+		log.Println("info: Audio Recording Max File Size " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.MaxFileSize))
+		log.Println("info: Audio Recording Index Log " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordIndexLog))
+		log.Println("info: Audio Recording Channel Buffer Size " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.ChannelBufferSize))
+		log.Println("info: Audio Recording Write Flush Interval " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.WriteFlushInterval))
+		log.Println("info: Audio Recording DB Enabled " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordDB.Enabled))
+		log.Println("info: Audio Recording DB Host " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordDB.Host))
+		log.Println("info: Audio Recording DB Port " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordDB.Port))
+		log.Println("info: Audio Recording DB User " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordDB.User))
+		log.Println("info: Audio Recording DB Password " + maskPassword(Config().Global.Hardware.AudioRecordFunction.RecordDB.Password))
+		log.Println("info: Audio Recording DB Database " + fmt.Sprintf("%v", Config().Global.Hardware.AudioRecordFunction.RecordDB.Database))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintKeyboardMap {
+	if !Config().Global.Software.PrintVariables.PrintKeyboardMap {
 		log.Println("info: ------------ KeyboardMap Function ------ SKIPPED ")
 	} else {
 		log.Println("info: ------------ KeyboardMap Function -------------- ")
 		counter := 1
-		for _, value := range Config.Global.Hardware.Keyboard.Command {
+		for _, value := range Config().Global.Hardware.Keyboard.Command {
 			if value.Enabled {
 				log.Printf("info: %v Enabled %v Command %v ParamValue %v\n", counter, value.Enabled, value.Action, value.Paramvalue)
 				counter++
@@ -1716,24 +1749,24 @@ func printxmlconfig() {
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintRadioModule {
+	if !Config().Global.Software.PrintVariables.PrintRadioModule {
 		log.Println("info: ------------ KeyboardMap Function ------ SKIPPED ")
 	} else {
 		log.Println("info: ------------ RadioModule Function -------------- ")
-		log.Println("info: Radio  Enabled     " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Enabled))
-		log.Println("info: SA818  Enabled     " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.Enabled))
-		log.Println("info: SA818  PD Enabled  " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.PDEnabled))
-		log.Println("info: Connect Channel ID " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.ConnectChannelID))
-		log.Println("info: Serial Enabled  " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.Serial.Enabled))
-		log.Println("info: Serial Port     " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.Serial.Port))
-		log.Println("info: Serial Baud     " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.Serial.Baud))
-		log.Println("info: Serial DataBits " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.Serial.Databits))
-		log.Println("info: Serial StopBits " + fmt.Sprintf("%v", Config.Global.Hardware.Radio.Sa818.Serial.Stopbits))
+		log.Println("info: Radio  Enabled     " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Enabled))
+		log.Println("info: SA818  Enabled     " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.Enabled))
+		log.Println("info: SA818  PD Enabled  " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.PDEnabled))
+		log.Println("info: Connect Channel ID " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.ConnectChannelID))
+		log.Println("info: Serial Enabled  " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.Serial.Enabled))
+		log.Println("info: Serial Port     " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.Serial.Port))
+		log.Println("info: Serial Baud     " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.Serial.Baud))
+		log.Println("info: Serial DataBits " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.Serial.Databits))
+		log.Println("info: Serial StopBits " + fmt.Sprintf("%v", Config().Global.Hardware.Radio.Sa818.Serial.Stopbits))
 		counter := 1
-		for _, channel := range Config.Global.Hardware.Radio.Sa818.Channels.Channel {
+		for _, channel := range Config().Global.Hardware.Radio.Sa818.Channels.Channel {
 			if channel.Enabled {
 				var ChannelIsCurrent string = "x"
-				if channel.ID == Config.Global.Hardware.Radio.ConnectChannelID {
+				if channel.ID == Config().Global.Hardware.Radio.ConnectChannelID {
 					ChannelIsCurrent = "✓"
 				}
 				log.Printf("info: %v %v. Bandwidth %v RXFreq %vMhz, TXFreq %vMhz Squelch %v CTSS Tone %v DCS Tone %v Pre/DeEmph %v Highpass %v Lowpass %v Volume %v TXPower %v\n", ChannelIsCurrent, counter, channel.Bandwidth, channel.Rxfreq, channel.Txfreq, channel.Squelch, channel.Ctcsstone, channel.Dcstone, channel.Predeemph, channel.Highpass, channel.Lowpass, channel.Volume, channel.TXPower)
@@ -1741,27 +1774,27 @@ func printxmlconfig() {
 			}
 		}
 		log.Println("info: ------------ Internet Streaming Radio (<Radio>) -------------- ")
-		log.Println("info: StreamingRadio Enabled          " + fmt.Sprintf("%v", Config.Global.StreamingRadio.Enabled))
-		log.Println("info: StreamingRadio AutoResumeDelay  " + fmt.Sprintf("%v", Config.Global.StreamingRadio.AutoResumeDelay))
-		log.Println("info: StreamingRadio InterruptionMode " + fmt.Sprintf("%v", Config.Global.StreamingRadio.InterruptionMode))
-		log.Println("info: StreamingRadio MasterVolume     " + fmt.Sprintf("%v", Config.Global.StreamingRadio.MasterVolume))
-		log.Println("info: StreamingRadio AlsaDevice       " + fmt.Sprintf("%v", Config.Global.StreamingRadio.AlsaDevice))
-		log.Println("info: StreamingRadio FFmpegPath       " + fmt.Sprintf("%v", Config.Global.StreamingRadio.FFmpegPath))
-		log.Println("info: StreamingRadio YoutubeMusicPlayback " + fmt.Sprintf("%v", Config.Global.StreamingRadio.YoutubeMusicPlayback))
-		log.Println("info: StreamingRadio YtDlpPath         " + fmt.Sprintf("%v", Config.Global.StreamingRadio.YtDlpPath))
-		log.Println("info: StreamingRadio YtDlpFormat      " + fmt.Sprintf("%v", Config.Global.StreamingRadio.YtDlpFormat))
-		log.Println("info: StreamingRadio AnnounceStationTTS " + fmt.Sprintf("%v", Config.Global.StreamingRadio.AnnounceStationTTS))
-		log.Println("info: StreamingRadio StreamRetrySecs  " + fmt.Sprintf("%v", Config.Global.StreamingRadio.StreamRetrySecs))
-		log.Println("info: StreamingRadio DuckVolumePercent " + fmt.Sprintf("%v", Config.Global.StreamingRadio.DuckVolumePercent))
-		for i, st := range Config.Global.StreamingRadio.Stations.Station {
+		log.Println("info: StreamingRadio Enabled          " + fmt.Sprintf("%v", Config().Global.StreamingRadio.Enabled))
+		log.Println("info: StreamingRadio AutoResumeDelay  " + fmt.Sprintf("%v", Config().Global.StreamingRadio.AutoResumeDelay))
+		log.Println("info: StreamingRadio InterruptionMode " + fmt.Sprintf("%v", Config().Global.StreamingRadio.InterruptionMode))
+		log.Println("info: StreamingRadio MasterVolume     " + fmt.Sprintf("%v", Config().Global.StreamingRadio.MasterVolume))
+		log.Println("info: StreamingRadio AlsaDevice       " + fmt.Sprintf("%v", Config().Global.StreamingRadio.AlsaDevice))
+		log.Println("info: StreamingRadio FFmpegPath       " + fmt.Sprintf("%v", Config().Global.StreamingRadio.FFmpegPath))
+		log.Println("info: StreamingRadio YoutubeMusicPlayback " + fmt.Sprintf("%v", Config().Global.StreamingRadio.YoutubeMusicPlayback))
+		log.Println("info: StreamingRadio YtDlpPath         " + fmt.Sprintf("%v", Config().Global.StreamingRadio.YtDlpPath))
+		log.Println("info: StreamingRadio YtDlpFormat      " + fmt.Sprintf("%v", Config().Global.StreamingRadio.YtDlpFormat))
+		log.Println("info: StreamingRadio AnnounceStationTTS " + fmt.Sprintf("%v", Config().Global.StreamingRadio.AnnounceStationTTS))
+		log.Println("info: StreamingRadio StreamRetrySecs  " + fmt.Sprintf("%v", Config().Global.StreamingRadio.StreamRetrySecs))
+		log.Println("info: StreamingRadio DuckVolumePercent " + fmt.Sprintf("%v", Config().Global.StreamingRadio.DuckVolumePercent))
+		for i, st := range Config().Global.StreamingRadio.Stations.Station {
 			log.Printf("info: StreamingRadio Station %v Name %q URL %q Vol %v Backend %q\n", i, st.Name, st.URL, st.Volume, st.Backend)
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintQuansheng {
+	if !Config().Global.Software.PrintVariables.PrintQuansheng {
 		log.Println("info: ------------ Quansheng Radio Function ------ SKIPPED ")
 	} else {
-		q := Config.Global.Hardware.Quansheng
+		q := Config().Global.Hardware.Quansheng
 		log.Println("info: ------------ Quansheng Radio Function (qdock) -------------- ")
 		log.Println("info: Quansheng Enabled            " + fmt.Sprintf("%v", q.Enabled))
 		log.Println("info: Quansheng qdock URL          " + fmt.Sprintf("%v", q.URL))
@@ -1772,11 +1805,11 @@ func printxmlconfig() {
 		log.Println("info: Quansheng Radio->Mumble      " + fmt.Sprintf("%v HangTime %vms", q.RadioToMumble.Enabled, q.RadioToMumble.HangTimeMsecs))
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintMultimedia {
+	if !Config().Global.Software.PrintVariables.PrintMultimedia {
 		log.Println("info: ------------ Multimedia Function ------ SKIPPED ")
 	} else {
 		log.Println("info: ------------ Multimedia Function -------------- ")
-		for _, value := range Config.Global.Multimedia.ID {
+		for _, value := range Config().Global.Multimedia.ID {
 			if value.Enabled {
 				log.Printf("info: Announcement Tone Enabled %v \n", value.Params.Announcementtone.Enabled)
 				log.Printf("info: Announcement Tone File %v \n", value.Params.Announcementtone.File)
@@ -1797,12 +1830,12 @@ func printxmlconfig() {
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintMemoryChannels {
+	if !Config().Global.Software.PrintVariables.PrintMemoryChannels {
 		log.Println("info: ------------ Memory Channels -------------- SKIPPED ")
 	} else {
 		log.Println("info: ------------ Memory Channels -------------- ")
-		if Config.Global.Software.MemoryChannels.Enabled {
-			for _, value := range Config.Global.Software.MemoryChannels.Channel {
+		if Config().Global.Software.MemoryChannels.Enabled {
+			for _, value := range Config().Global.Software.MemoryChannels.Channel {
 				if value.Enabled {
 					log.Printf("info: Memory Channel Enabled %v \n", value.Enabled)
 					log.Printf("info: Memory Channel Name    %v \n", value.ChannelName)
@@ -1812,12 +1845,12 @@ func printxmlconfig() {
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintPresetVoiceTargets {
+	if !Config().Global.Software.PrintVariables.PrintPresetVoiceTargets {
 		log.Println("info: ------------ Preset VoiceTargets --------------  SKIPPED ")
 	} else {
 		log.Println("info: ------------ Preset VoiceTargets -------------- ")
-		if Config.Global.Software.PresetVoiceTargets.Enabled {
-			for _, value := range Config.Global.Software.PresetVoiceTargets.VoiceTargetSet {
+		if Config().Global.Software.PresetVoiceTargets.Enabled {
+			for _, value := range Config().Global.Software.PresetVoiceTargets.VoiceTargetSet {
 				if value.Enabled {
 					log.Printf("info: VoiceTarget Enabled %v \n", value.Enabled)
 					log.Printf("info: VoiceTarget ID      %v \n", value.ID)
@@ -1827,11 +1860,11 @@ func printxmlconfig() {
 		}
 	}
 
-	if !Config.Global.Software.PrintVariables.PrintMulticast {
+	if !Config().Global.Software.PrintVariables.PrintMulticast {
 		log.Println("info: ------------ Multicast ----------------------  SKIPPED ")
 	} else {
 		log.Println("info: ------------ Multicast ---------------------- ")
-		multicast := Config.Global.Software.Multicast
+		multicast := Config().Global.Software.Multicast
 		log.Printf("info: Multicast Enabled  %v \n", multicast.Enabled)
 		if multicast.Enabled {
 			log.Printf("info: Group:Port        %v:%v \n", multicast.Group, multicast.Port)
@@ -1856,7 +1889,7 @@ func modifyXMLTagServerHopping(inputXMLFile string, newserverindex int) {
 		return
 	}
 
-	if Config.Global.Software.Settings.NextServerIndex == newserverindex {
+	if Config().Global.Software.Settings.NextServerIndex == newserverindex {
 		log.Println("error: Server Index is Not Changed")
 		return
 	}
@@ -1873,8 +1906,8 @@ func modifyXMLTagServerHopping(inputXMLFile string, newserverindex int) {
 	killSession()
 }
 
-func normalizeUSBKeyboardDevicePaths() {
-	hk := &Config.Global.Hardware.USBKeyboard
+func normalizeUSBKeyboardDevicePaths(config *ConfigStruct) {
+	hk := &config.Global.Hardware.USBKeyboard
 	var paths []string
 	for _, p := range hk.USBKeyboardDevs.Paths {
 		p = strings.TrimSpace(p)
@@ -1888,8 +1921,8 @@ func normalizeUSBKeyboardDevicePaths() {
 	hk.USBKeyboardPaths = paths
 }
 
-func normalizeTTYKeyboardDevicePaths() {
-	hk := &Config.Global.Hardware.TTYKeyboard
+func normalizeTTYKeyboardDevicePaths(config *ConfigStruct) {
+	hk := &config.Global.Hardware.TTYKeyboard
 	var paths []string
 	for _, p := range hk.TTYKeyboardDevs.Paths {
 		p = strings.TrimSpace(p)
@@ -1903,17 +1936,29 @@ func normalizeTTYKeyboardDevicePaths() {
 	hk.TTYKeyboardPaths = paths
 }
 
-func CheckConfigSanity(reloadxml bool) {
+// CheckConfigSanity checks the config in use.
+func CheckConfigSanity() {
+	var fatal string
+	changeConfig(func(config *ConfigStruct) { fatal = checkConfig(config) })
+	if fatal != "" {
+		FatalCleanUp(fatal)
+	}
+	preloadEventSounds()
+}
+
+// checkConfig disables or repairs what is wrong in a config that is not in use yet. It returns
+// why talkkonnect cannot run with it, if so.
+func checkConfig(config *ConfigStruct) (fatal string) {
 
 	Warnings := 0
 	Alerts := 0
 
 	log.Println("info: Starting XML Configuration Sanity and Logical Checks")
-	normalizeUSBKeyboardDevicePaths()
-	normalizeTTYKeyboardDevicePaths()
+	normalizeUSBKeyboardDevicePaths(config)
+	normalizeTTYKeyboardDevicePaths(config)
 
 	Counter := 0
-	for _, account := range Config.Accounts.Account {
+	for _, account := range config.Accounts.Account {
 		if account.Default {
 			if len(account.Name) == 0 {
 				log.Print("warn: Config Error [Section Accounts] Account Name Not Defined for Enabled Account")
@@ -1934,74 +1979,74 @@ func CheckConfigSanity(reloadxml bool) {
 		Alerts++
 	}
 
-	if index := Config.Global.Software.Settings.NextServerIndex; index > 0 && index >= Counter {
+	if index := config.Global.Software.Settings.NextServerIndex; index > 0 && index >= Counter {
 		if Counter > 0 {
 			log.Print("warn: Config Error [Section Settings] Next Server Index Invalid Defaulting back to 0")
-			Config.Global.Software.Settings.NextServerIndex = 0
+			config.Global.Software.Settings.NextServerIndex = 0
 			Warnings++
 		} else {
-			FatalCleanUp("alert: NextServerIndex is Not Correct Check NextServerIndex in Accounts Section of XML config file!, talkkonnect stopping now!")
+			fatal = "alert: NextServerIndex is Not Correct Check NextServerIndex in Accounts Section of XML config file!, talkkonnect stopping now!"
 		}
 	}
 
-	if Config.Global.Software.AutoProvisioning.Enabled {
+	if config.Global.Software.AutoProvisioning.Enabled {
 
-		if len(Config.Global.Software.AutoProvisioning.TkID) == 0 || len(Config.Global.Software.AutoProvisioning.URL) == 0 || len(Config.Global.Software.AutoProvisioning.SaveFilePath) == 0 || len(Config.Global.Software.AutoProvisioning.SaveFilename) == 0 {
+		if len(config.Global.Software.AutoProvisioning.TkID) == 0 || len(config.Global.Software.AutoProvisioning.URL) == 0 || len(config.Global.Software.AutoProvisioning.SaveFilePath) == 0 || len(config.Global.Software.AutoProvisioning.SaveFilename) == 0 {
 			log.Print("warn: Config Error [Section Autoprovisioning] Some Parameters Not Defined Disabling AutoProvisioning")
-			Config.Global.Software.AutoProvisioning.Enabled = false
+			config.Global.Software.AutoProvisioning.Enabled = false
 			Warnings++
 		}
 
 	}
 
-	if Config.Global.Software.ChannelScan.DwellTimeMsecs != 0 && Config.Global.Software.ChannelScan.DwellTimeMsecs < scanMinDwellMsecs {
-		log.Printf("warn: Config Error [Section ChannelScan] Dwell Time %v msecs Too Short, %v msecs Will Be Used\n", Config.Global.Software.ChannelScan.DwellTimeMsecs, scanMinDwellMsecs)
+	if config.Global.Software.ChannelScan.DwellTimeMsecs != 0 && config.Global.Software.ChannelScan.DwellTimeMsecs < scanMinDwellMsecs {
+		log.Printf("warn: Config Error [Section ChannelScan] Dwell Time %v msecs Too Short, %v msecs Will Be Used\n", config.Global.Software.ChannelScan.DwellTimeMsecs, scanMinDwellMsecs)
 		Warnings++
 	}
 
-	if Config.Global.Software.ChannelScan.HangTimeMsecs != 0 && Config.Global.Software.ChannelScan.HangTimeMsecs < scanMinHangMsecs {
-		log.Printf("warn: Config Error [Section ChannelScan] Hang Time %v msecs Too Short, %v msecs Will Be Used\n", Config.Global.Software.ChannelScan.HangTimeMsecs, scanMinHangMsecs)
+	if config.Global.Software.ChannelScan.HangTimeMsecs != 0 && config.Global.Software.ChannelScan.HangTimeMsecs < scanMinHangMsecs {
+		log.Printf("warn: Config Error [Section ChannelScan] Hang Time %v msecs Too Short, %v msecs Will Be Used\n", config.Global.Software.ChannelScan.HangTimeMsecs, scanMinHangMsecs)
 		Warnings++
 	}
 
-	if Config.Global.Software.Beacon.Enabled {
-		if len(Config.Global.Software.Beacon.BeaconFileAndPath) == 0 || Config.Global.Software.Beacon.BeaconTimerSecs == 0 || (!Config.Global.Software.Beacon.LocalPlay && !Config.Global.Software.Beacon.Playintostream) {
+	if config.Global.Software.Beacon.Enabled {
+		if len(config.Global.Software.Beacon.BeaconFileAndPath) == 0 || config.Global.Software.Beacon.BeaconTimerSecs == 0 || (!config.Global.Software.Beacon.LocalPlay && !config.Global.Software.Beacon.Playintostream) {
 			log.Print("warn: Config Error [Section Beacon] Some Parameters Not Defined Disabling Beacon")
-			Config.Global.Software.Beacon.Enabled = false
+			config.Global.Software.Beacon.Enabled = false
 			Warnings++
 		}
 	}
 
-	for index, profile := range Config.Global.Multimedia.ID {
+	for index, profile := range config.Global.Multimedia.ID {
 		if !profile.Enabled {
 			continue
 		}
 		if len(strings.TrimSpace(profile.Value)) == 0 {
 			log.Print("warn: Config Error [Section Multimedia] Profile enabled with empty id value")
-			Config.Global.Multimedia.ID[index].Enabled = false
+			config.Global.Multimedia.ID[index].Enabled = false
 			Warnings++
 			continue
 		}
 		if !profile.Params.Localplay && !profile.Params.Playintostream && !profile.Params.Multicast {
 			log.Printf("warn: Config Error [Section Multimedia] Profile %q has none of localplay, playintostream or multicast", profile.Value)
-			Config.Global.Multimedia.ID[index].Enabled = false
+			config.Global.Multimedia.ID[index].Enabled = false
 			Warnings++
 			continue
 		}
 		if profile.Schedule.Enabled && profile.Schedule.IntervalSecs <= 0 {
 			log.Printf("warn: Config Error [Section Multimedia] Profile %q schedule enabled with invalid intervalsecs", profile.Value)
-			Config.Global.Multimedia.ID[index].Schedule.Enabled = false
+			config.Global.Multimedia.ID[index].Schedule.Enabled = false
 			Warnings++
 		}
 		if multimediaVoicetargetEnabled(profile.Params.Voicetarget.Value) && profile.Params.Voicetarget.ID > voiceTargetMaxID {
 			log.Printf("warn: Config Error [Section Multimedia] Profile %q voicetarget id %v out of range (1-30), announcement will go to the current channel", profile.Value, profile.Params.Voicetarget.ID)
-			Config.Global.Multimedia.ID[index].Params.Voicetarget.ID = 0
+			config.Global.Multimedia.ID[index].Params.Voicetarget.ID = 0
 			Warnings++
 		}
 		if profile.Params.Announcementtone.Enabled && len(profile.Params.Announcementtone.File) > 0 {
 			if !FileExists(profile.Params.Announcementtone.File) && !checkRegex("(http|https|rtsp)", profile.Params.Announcementtone.File) {
 				log.Printf("warn: Config Error [Section Multimedia] Profile %q announcement tone file missing: %v", profile.Value, profile.Params.Announcementtone.File)
-				Config.Global.Multimedia.ID[index].Params.Announcementtone.Enabled = false
+				config.Global.Multimedia.ID[index].Params.Announcementtone.Enabled = false
 				Warnings++
 			}
 		}
@@ -2011,25 +2056,25 @@ func CheckConfigSanity(reloadxml bool) {
 			}
 			if !FileExists(source.File) && !checkRegex("(http|https|rtsp)", source.File) {
 				log.Printf("warn: Config Error [Section Multimedia] Profile %q source %q file missing: %v", profile.Value, source.Name, source.File)
-				Config.Global.Multimedia.ID[index].Media.Source[sourceIndex].Enabled = false
+				config.Global.Multimedia.ID[index].Media.Source[sourceIndex].Enabled = false
 				Warnings++
 				continue
 			}
 			if source.Loop > maxMediaSourceLoops {
 				log.Printf("warn: Config Error [Section Multimedia] Profile %q source %q loop %v exceeds the maximum of %v, clamping", profile.Value, source.Name, source.Loop, maxMediaSourceLoops)
-				Config.Global.Multimedia.ID[index].Media.Source[sourceIndex].Loop = maxMediaSourceLoops
+				config.Global.Multimedia.ID[index].Media.Source[sourceIndex].Loop = maxMediaSourceLoops
 				Warnings++
 			}
 		}
 	}
 
-	for index, sounds := range Config.Global.Software.Sounds.Sound {
+	for index, sounds := range config.Global.Software.Sounds.Sound {
 		if sounds.Enabled {
 			if len(sounds.File) > 0 {
 				if !FileExists(sounds.File) {
 					if !checkRegex("(http|rtsp)", sounds.File) {
 						log.Printf("warn: Config Error [Section Sounds] Enabled Sound Event %v File/Link Missing in Config\n", sounds.Event)
-						Config.Global.Software.Sounds.Sound[index].Enabled = false
+						config.Global.Software.Sounds.Sound[index].Enabled = false
 						Warnings++
 					}
 				}
@@ -2038,54 +2083,54 @@ func CheckConfigSanity(reloadxml bool) {
 			volume, _ := strconv.Atoi(sounds.Volume)
 			if volume == 0 {
 				log.Printf("warn: Config Error [Section Sounds] Enabled Sound Event %v Volume = 0 in Config\n", sounds.Event)
-				Config.Global.Software.Sounds.Sound[index].Enabled = false
+				config.Global.Software.Sounds.Sound[index].Enabled = false
 				Warnings++
 			}
 		}
 	}
 
-	if Config.Global.Software.RemoteSSHConsole.Enabled {
-		if len(Config.Global.Software.RemoteSSHConsole.Username) == 0 || len(Config.Global.Software.RemoteSSHConsole.Password) == 0 || len(Config.Global.Software.RemoteSSHConsole.IDRSAFile) == 0 || len(Config.Global.Software.RemoteSSHConsole.Listen) == 0 {
+	if config.Global.Software.RemoteSSHConsole.Enabled {
+		if len(config.Global.Software.RemoteSSHConsole.Username) == 0 || len(config.Global.Software.RemoteSSHConsole.Password) == 0 || len(config.Global.Software.RemoteSSHConsole.IDRSAFile) == 0 || len(config.Global.Software.RemoteSSHConsole.Listen) == 0 {
 			log.Print("warn: Config Error [Section RemoteConsole] Some Parameters Not Defined Disabling RemoteSSHConsole")
-			Config.Global.Software.RemoteSSHConsole.Enabled = false
+			config.Global.Software.RemoteSSHConsole.Enabled = false
 			Warnings++
 		}
 	}
-	if Config.Global.Software.SMTP.Enabled {
-		if len(Config.Global.Software.SMTP.Username) == 0 || len(Config.Global.Software.SMTP.Password) == 0 || len(Config.Global.Software.SMTP.Receiver) == 0 {
+	if config.Global.Software.SMTP.Enabled {
+		if len(config.Global.Software.SMTP.Username) == 0 || len(config.Global.Software.SMTP.Password) == 0 || len(config.Global.Software.SMTP.Receiver) == 0 {
 			log.Print("warn: Config Error [Section SMTP] Some Parameters Not Defined Disabling SMTP")
-			Config.Global.Software.SMTP.Enabled = false
+			config.Global.Software.SMTP.Enabled = false
 			Warnings++
 		}
 	}
 
-	if Config.Global.Software.MemoryChannels.Enabled {
-		for _, memorychannel := range Config.Global.Software.MemoryChannels.Channel {
+	if config.Global.Software.MemoryChannels.Enabled {
+		for _, memorychannel := range config.Global.Software.MemoryChannels.Channel {
 			if !(memorychannel.GPIOName == "memorychannel1" || memorychannel.GPIOName == "memorychannel2" || memorychannel.GPIOName == "memorychannel3" || memorychannel.GPIOName == "memorychannel4") {
 				log.Print("warn: Config Error [Section MEMORYCHANNELS] Some Parameters Not Defined CorrectlyDisabling Memory Channels")
-				Config.Global.Software.MemoryChannels.Enabled = false
+				config.Global.Software.MemoryChannels.Enabled = false
 				Warnings++
 			}
 		}
 	}
 
-	if Config.Global.Software.PresetVoiceTargets.Enabled {
-		for _, voicetarget := range Config.Global.Software.PresetVoiceTargets.VoiceTargetSet {
+	if config.Global.Software.PresetVoiceTargets.Enabled {
+		for _, voicetarget := range config.Global.Software.PresetVoiceTargets.VoiceTargetSet {
 			if !(voicetarget.GPIOName == "presetvoicetarget1" || voicetarget.GPIOName == "presetvoicetarget2" || voicetarget.GPIOName == "presetvoicetarget3" || voicetarget.GPIOName == "presetvoicetarget4" || voicetarget.GPIOName == "presetvoicetarget5") {
 				log.Print("warn: Config Error [Section MEMORYCHANNELS] Some Parameters Not Defined CorrectlyDisabling Memory Channels")
-				Config.Global.Software.PresetVoiceTargets.Enabled = false
+				config.Global.Software.PresetVoiceTargets.Enabled = false
 				Warnings++
 			}
 		}
 	}
 
-	if Config.Global.Software.Multicast.Enabled {
-		Warnings += checkMulticastConfigSanity()
+	if config.Global.Software.Multicast.Enabled {
+		Warnings += checkMulticastConfigSanity(config)
 	}
 
 	// Checked after the section, because the checks above may have just disabled it.
-	if !Config.Global.Software.Multicast.Enabled {
-		for _, profile := range Config.Global.Multimedia.ID {
+	if !config.Global.Software.Multicast.Enabled {
+		for _, profile := range config.Global.Multimedia.ID {
 			if profile.Enabled && profile.Params.Multicast {
 				log.Printf("warn: Config Error [Section Multimedia] Profile %q asks for multicast but the <multicast> section is not enabled", profile.Value)
 				Warnings++
@@ -2093,49 +2138,49 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 
-	if Config.Global.Hardware.VoiceActivityTimermsecs < 200 {
+	if config.Global.Hardware.VoiceActivityTimermsecs < 200 {
 		log.Print("warn: Config Error [Section Hardware] VoiceActivityTimersecs < 200 setting to 200")
-		Config.Global.Hardware.VoiceActivityTimermsecs = 200
+		config.Global.Hardware.VoiceActivityTimermsecs = 200
 		Warnings++
 	}
 
-	for index, gpio := range Config.Global.Hardware.IO.Pins.Pin {
+	for index, gpio := range config.Global.Hardware.IO.Pins.Pin {
 		if gpio.Enabled {
 			if !(gpio.Direction == "input" || gpio.Direction == "output") {
 				log.Printf("warn: Config Error [Section GPIO] Enabled GPIO Name %v Pin Number %v Direction %v Misconfiguired\n", gpio.Name, gpio.PinNo, gpio.Direction)
-				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 			if (gpio.Direction == "input") && !(gpio.Device == "pushbutton" || gpio.Device == "toggleswitch" || gpio.Device == "rotaryencoder") {
 				log.Printf("warn: Config Error [Section GPIO] Enabled Input GPIO Name %v Pin Number %v Name Mis-Configured\n", gpio.Name, gpio.PinNo)
-				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 			if (gpio.Direction == "output") && !(gpio.Device == "led/relay" || gpio.Device == "lcd") {
 				log.Printf("warn: Config Error [Section GPIO] Enabled Output GPIO Name %v Pin Number %v Name Mis-Configured\n", gpio.Name, gpio.PinNo)
-				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 
 			if !gpioPinNames[gpio.Name] {
 				log.Printf("warn: Config Error [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid Name\n", gpio.Name, gpio.PinNo)
-				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 
 			onExpander := gpio.Type == "mcp23017"
 			if onExpander && gpio.PinNo >= expanderPins || !onExpander && !((gpio.PinNo > 0 && gpio.PinNo < 28) || (gpio.PinNo > 512 && gpio.PinNo < 540)) {
 				log.Printf("warn: Config Error [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
-				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 
-			if (Config.Global.Hardware.OLED.Enabled || Config.Global.Hardware.IO.GPIOExpander.Enabled || Config.Global.Hardware.LCD.InterfaceType == "i2c") && !onExpander && (gpio.PinNo == 2 || gpio.PinNo == 3) {
+			if (config.Global.Hardware.OLED.Enabled || config.Global.Hardware.IO.GPIOExpander.Enabled || config.Global.Hardware.LCD.InterfaceType == "i2c") && !onExpander && (gpio.PinNo == 2 || gpio.PinNo == 3) {
 				log.Printf("warn: Config Possible Pins Clash with I2C Interface [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
 				Warnings++
 			}
 
-			if (Config.Global.Hardware.LedStripEnabled) && !onExpander && (gpio.PinNo == 7 || gpio.PinNo == 8 || gpio.PinNo == 9 || gpio.PinNo == 10 || gpio.PinNo == 11) {
+			if (config.Global.Hardware.LedStripEnabled) && !onExpander && (gpio.PinNo == 7 || gpio.PinNo == 8 || gpio.PinNo == 9 || gpio.PinNo == 10 || gpio.PinNo == 11) {
 				log.Printf("warn: Config Possible Pins Clash with SPI Interface [Section GPIO] Enabled GPIO Name %v Pin Number %v Invalid GPIO Number\n", gpio.Name, gpio.PinNo)
 				Warnings++
 			}
@@ -2147,15 +2192,15 @@ func CheckConfigSanity(reloadxml bool) {
 
 			if gpio.ID < 0 || gpio.ID >= len(D) {
 				log.Print("warn: Config Error [Section GPIO] Invalid ChipID Address")
-				Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+				config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 				Warnings++
 			}
 
 			if gpio.Name == "heartbeat" {
-				if Config.Global.Hardware.HeartBeat.Periodmsecs < 100 || Config.Global.Hardware.HeartBeat.LEDOnmsecs < 100 || Config.Global.Hardware.HeartBeat.LEDOffmsecs < 100 {
+				if config.Global.Hardware.HeartBeat.Periodmsecs < 100 || config.Global.Hardware.HeartBeat.LEDOnmsecs < 100 || config.Global.Hardware.HeartBeat.LEDOffmsecs < 100 {
 					if gpio.PinNo == 0 {
 						log.Printf("warn: Config Error [Section GPIO] Name %v Invalid GPIO Pin %v Value\n", gpio.Name, gpio.PinNo)
-						Config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
+						config.Global.Hardware.IO.Pins.Pin[index].Enabled = false
 						Warnings++
 					}
 				}
@@ -2164,118 +2209,118 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 
-	for name, delay := range map[string]time.Duration{"predelay": Config.Global.Software.TTSMessages.PreDelay.Value, "postdelay": Config.Global.Software.TTSMessages.PostDelay.Value} {
+	for name, delay := range map[string]time.Duration{"predelay": config.Global.Software.TTSMessages.PreDelay.Value, "postdelay": config.Global.Software.TTSMessages.PostDelay.Value} {
 		if delay < 0 || delay > maxTTSDelaySecs {
 			log.Printf("warn: Config Error [Section TTSMessages] Ignoring %v %v, It Is in Seconds and Can Be 0 to %v\n", name, int64(delay), maxTTSDelaySecs)
 			Warnings++
 		}
 	}
 
-	if Config.Global.Hardware.LCD.BacklightTimerEnabled && (!Config.Global.Hardware.OLED.Enabled && !Config.Global.Hardware.LCD.Enabled) {
+	if config.Global.Hardware.LCD.BacklightTimerEnabled && (!config.Global.Hardware.OLED.Enabled && !config.Global.Hardware.LCD.Enabled) {
 		log.Println("warn: Disabling Backlight Timer Since Neither LCD or OLED Displays Enabled")
-		Config.Global.Hardware.LCD.BacklightTimerEnabled = false
+		config.Global.Hardware.LCD.BacklightTimerEnabled = false
 		Warnings++
 	}
 
-	if Config.Global.Hardware.LCD.Enabled {
-		if !(Config.Global.Hardware.LCD.InterfaceType == "i2c" || Config.Global.Hardware.LCD.InterfaceType == "parallel") {
-			log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface Type %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType)
-			Config.Global.Hardware.LCD.Enabled = false
+	if config.Global.Hardware.LCD.Enabled {
+		if !(config.Global.Hardware.LCD.InterfaceType == "i2c" || config.Global.Hardware.LCD.InterfaceType == "parallel") {
+			log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface Type %v Invalid\n", config.Global.Hardware.LCD.InterfaceType)
+			config.Global.Hardware.LCD.Enabled = false
 			Warnings++
 		}
 
-		if Config.Global.Hardware.LCD.InterfaceType == "i2c" {
-			if Config.Global.Hardware.LCD.I2CAddress == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType)
-				Config.Global.Hardware.LCD.Enabled = false
+		if config.Global.Hardware.LCD.InterfaceType == "i2c" {
+			if config.Global.Hardware.LCD.I2CAddress == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v Invalid\n", config.Global.Hardware.LCD.InterfaceType)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
 		}
 
-		if Config.Global.Hardware.LCD.InterfaceType == "parallel" {
-			if Config.Global.Hardware.LCD.RsPin == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v RsPin %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType, Config.Global.Hardware.LCD.RsPin)
-				Config.Global.Hardware.LCD.Enabled = false
+		if config.Global.Hardware.LCD.InterfaceType == "parallel" {
+			if config.Global.Hardware.LCD.RsPin == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v RsPin %v Invalid\n", config.Global.Hardware.LCD.InterfaceType, config.Global.Hardware.LCD.RsPin)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
-			if Config.Global.Hardware.LCD.EPin == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v EPin %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType, Config.Global.Hardware.LCD.RsPin)
-				Config.Global.Hardware.LCD.Enabled = false
+			if config.Global.Hardware.LCD.EPin == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v EPin %v Invalid\n", config.Global.Hardware.LCD.InterfaceType, config.Global.Hardware.LCD.RsPin)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
-			if Config.Global.Hardware.LCD.D4Pin == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D4Pin %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType, Config.Global.Hardware.LCD.RsPin)
-				Config.Global.Hardware.LCD.Enabled = false
+			if config.Global.Hardware.LCD.D4Pin == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D4Pin %v Invalid\n", config.Global.Hardware.LCD.InterfaceType, config.Global.Hardware.LCD.RsPin)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
-			if Config.Global.Hardware.LCD.D5Pin == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D5Pin %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType, Config.Global.Hardware.LCD.RsPin)
-				Config.Global.Hardware.LCD.Enabled = false
+			if config.Global.Hardware.LCD.D5Pin == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D5Pin %v Invalid\n", config.Global.Hardware.LCD.InterfaceType, config.Global.Hardware.LCD.RsPin)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
-			if Config.Global.Hardware.LCD.D6Pin == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D6Pin %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType, Config.Global.Hardware.LCD.RsPin)
-				Config.Global.Hardware.LCD.Enabled = false
+			if config.Global.Hardware.LCD.D6Pin == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D6Pin %v Invalid\n", config.Global.Hardware.LCD.InterfaceType, config.Global.Hardware.LCD.RsPin)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
-			if Config.Global.Hardware.LCD.D7Pin == 0 {
-				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D7Pin %v Invalid\n", Config.Global.Hardware.LCD.InterfaceType, Config.Global.Hardware.LCD.RsPin)
-				Config.Global.Hardware.LCD.Enabled = false
+			if config.Global.Hardware.LCD.D7Pin == 0 {
+				log.Printf("warn: Config Error [Section LCD] Enabled LCD Interface %v D7Pin %v Invalid\n", config.Global.Hardware.LCD.InterfaceType, config.Global.Hardware.LCD.RsPin)
+				config.Global.Hardware.LCD.Enabled = false
 				Warnings++
 			}
 		}
 	}
-	if Config.Global.Hardware.LCD.BacklightTimerEnabled {
-		if Config.Global.Hardware.LCD.BackLightTimeoutSecs <= 0 {
+	if config.Global.Hardware.LCD.BacklightTimerEnabled {
+		if config.Global.Hardware.LCD.BackLightTimeoutSecs <= 0 {
 			log.Print("warn: Config Error [Section LCD] Disabling Invalid Backlight Timer")
-			Config.Global.Hardware.LCD.BacklightTimerEnabled = false
+			config.Global.Hardware.LCD.BacklightTimerEnabled = false
 			Warnings++
 		}
 	}
 
-	if Config.Global.Hardware.GPS.Enabled {
-		if Config.Global.Hardware.GPS.Port == "" {
+	if config.Global.Hardware.GPS.Enabled {
+		if config.Global.Hardware.GPS.Port == "" {
 			log.Print("warn: Config Error [Section GPS] Enabled GPS Without a Port\n")
-			Config.Global.Hardware.GPS.Enabled = false
+			config.Global.Hardware.GPS.Enabled = false
 			Warnings++
-		} else if !FileExists(Config.Global.Hardware.GPS.Port) {
+		} else if !FileExists(config.Global.Hardware.GPS.Port) {
 			// it may still be starting, or be plugged in later
-			log.Printf("warn: [Section GPS] GPS Port %v Is Not There Yet\n", Config.Global.Hardware.GPS.Port)
+			log.Printf("warn: [Section GPS] GPS Port %v Is Not There Yet\n", config.Global.Hardware.GPS.Port)
 			Warnings++
 		}
-		if !(Config.Global.Hardware.GPS.Baud == 2400 || Config.Global.Hardware.GPS.Baud == 4800 || Config.Global.Hardware.GPS.Baud == 9600 || Config.Global.Hardware.GPS.Baud == 14400 || Config.Global.Hardware.GPS.Baud == 19200 || Config.Global.Hardware.GPS.Baud == 38400 || Config.Global.Hardware.GPS.Baud == 57600 || Config.Global.Hardware.GPS.Baud == 115200) {
-			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Baud %v Setting\n", Config.Global.Hardware.GPS.Port, Config.Global.Hardware.GPS.Baud)
-			Config.Global.Hardware.GPS.Enabled = false
-			Warnings++
-		}
-
-		if Config.Global.Hardware.GPS.Even && Config.Global.Hardware.GPS.Odd {
-			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Parity Both Even & Odd Set\n", Config.Global.Hardware.GPS.Port)
-			Config.Global.Hardware.GPS.Enabled = false
+		if !(config.Global.Hardware.GPS.Baud == 2400 || config.Global.Hardware.GPS.Baud == 4800 || config.Global.Hardware.GPS.Baud == 9600 || config.Global.Hardware.GPS.Baud == 14400 || config.Global.Hardware.GPS.Baud == 19200 || config.Global.Hardware.GPS.Baud == 38400 || config.Global.Hardware.GPS.Baud == 57600 || config.Global.Hardware.GPS.Baud == 115200) {
+			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Baud %v Setting\n", config.Global.Hardware.GPS.Port, config.Global.Hardware.GPS.Baud)
+			config.Global.Hardware.GPS.Enabled = false
 			Warnings++
 		}
 
-		if Config.Global.Hardware.GPS.StopBits == 0 {
-			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Stop Bits\n", Config.Global.Hardware.GPS.Port)
-			Config.Global.Hardware.GPS.Enabled = false
+		if config.Global.Hardware.GPS.Even && config.Global.Hardware.GPS.Odd {
+			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Parity Both Even & Odd Set\n", config.Global.Hardware.GPS.Port)
+			config.Global.Hardware.GPS.Enabled = false
 			Warnings++
 		}
 
-		if Config.Global.Hardware.GPS.DataBits == 0 {
-			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Data Bits\n", Config.Global.Hardware.GPS.Port)
-			Config.Global.Hardware.GPS.Enabled = false
+		if config.Global.Hardware.GPS.StopBits == 0 {
+			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Stop Bits\n", config.Global.Hardware.GPS.Port)
+			config.Global.Hardware.GPS.Enabled = false
+			Warnings++
+		}
+
+		if config.Global.Hardware.GPS.DataBits == 0 {
+			log.Printf("warn: Config Error [Section GPS] Enabled GPS Port %v Invalid Data Bits\n", config.Global.Hardware.GPS.Port)
+			config.Global.Hardware.GPS.Enabled = false
 			Warnings++
 		}
 	}
 
-	if interval := &Config.Global.Hardware.Traccar.TrackIntervalSecs; *interval > 0 && *interval < minTrackInterval {
+	if interval := &config.Global.Hardware.Traccar.TrackIntervalSecs; *interval > 0 && *interval < minTrackInterval {
 		log.Printf("warn: Config Error [Section Traccar] trackintervalsecs %v Is Too Short, Using %v\n", *interval, minTrackInterval)
 		*interval = minTrackInterval
 		Warnings++
 	}
 
-	if traccar := Config.Global.Hardware.Traccar; !Config.Global.Hardware.GPS.Enabled || !traccar.Enabled || !traccar.Track || traccar.TrackIntervalSecs == 0 {
-		for _, pin := range Config.Global.Hardware.IO.Pins.Pin {
+	if traccar := config.Global.Hardware.Traccar; !config.Global.Hardware.GPS.Enabled || !traccar.Enabled || !traccar.Track || traccar.TrackIntervalSecs == 0 {
+		for _, pin := range config.Global.Hardware.IO.Pins.Pin {
 			if pin.Enabled && pin.Name == "tracking" {
 				log.Println("warn: Config Error [Section GPIO] The tracking Button Needs GPS, Traccar and track Enabled and trackintervalsecs Set, It Only Plays Its Sounds")
 				Warnings++
@@ -2283,38 +2328,38 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 
-	if Config.Global.Software.RemoteControl.MQTT.Enabled {
+	if config.Global.Software.RemoteControl.MQTT.Enabled {
 
-		if len(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic) == 0 {
+		if len(config.Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic) == 0 {
 			log.Println("warn: Config Error [Section MQTT] Enabled MQTT With Empty Sub Topic")
-			Config.Global.Software.RemoteControl.MQTT.Enabled = false
+			config.Global.Software.RemoteControl.MQTT.Enabled = false
 			Warnings++
 		}
-		if len(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic) == 0 {
+		if len(config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic) == 0 {
 			log.Println("warn: Config Error [Section MQTT] Enabled MQTT With Empty Pub Topic")
-			Config.Global.Software.RemoteControl.MQTT.Enabled = false
+			config.Global.Software.RemoteControl.MQTT.Enabled = false
 			Warnings++
 		}
-		if len(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker) == 0 {
+		if len(config.Global.Software.RemoteControl.MQTT.Settings.MQTTBroker) == 0 {
 			log.Println("warn: Config Error [Section MQTT] Enabled MQTT With Empty Broker")
-			Config.Global.Software.RemoteControl.MQTT.Enabled = false
+			config.Global.Software.RemoteControl.MQTT.Enabled = false
 			Warnings++
 		}
-		if len(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPassword) == 0 {
+		if len(config.Global.Software.RemoteControl.MQTT.Settings.MQTTPassword) == 0 {
 			log.Println("warn: Config Error [Section MQTT] Enabled MQTT With Empty MQTTPassword")
-			Config.Global.Software.RemoteControl.MQTT.Enabled = false
+			config.Global.Software.RemoteControl.MQTT.Enabled = false
 			Warnings++
 		}
-		if len(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTId) == 0 {
+		if len(config.Global.Software.RemoteControl.MQTT.Settings.MQTTId) == 0 {
 			log.Println("warn: Config Error [Section MQTT] Enabled MQTT With Empty MQTTID")
-			Config.Global.Software.RemoteControl.MQTT.Enabled = false
+			config.Global.Software.RemoteControl.MQTT.Enabled = false
 			Warnings++
 		}
 
 	}
 
-	if Config.Global.Hardware.Quansheng.Enabled {
-		q := &Config.Global.Hardware.Quansheng
+	if config.Global.Hardware.Quansheng.Enabled {
+		q := &config.Global.Hardware.Quansheng
 		if q.URL == "" {
 			q.URL = "http://127.0.0.1:8099"
 		}
@@ -2340,51 +2385,51 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 
-	if Config.Global.Software.IgnoreUser.IgnoreUserEnabled {
-		if len(Config.Global.Software.IgnoreUser.IgnoreUserRegex) < 4 {
-			log.Printf("warn: Config Error [Section ignoreuser]  %v Invalid Regex\n", Config.Global.Software.IgnoreUser.IgnoreUserRegex)
-			Config.Global.Software.IgnoreUser.IgnoreUserEnabled = false
+	if config.Global.Software.IgnoreUser.IgnoreUserEnabled {
+		if len(config.Global.Software.IgnoreUser.IgnoreUserRegex) < 4 {
+			log.Printf("warn: Config Error [Section ignoreuser]  %v Invalid Regex\n", config.Global.Software.IgnoreUser.IgnoreUserRegex)
+			config.Global.Software.IgnoreUser.IgnoreUserEnabled = false
 		}
 	}
 
-	if Config.Global.StreamingRadio.Enabled {
-		if strings.TrimSpace(Config.Global.StreamingRadio.InterruptionMode) == "" {
-			Config.Global.StreamingRadio.InterruptionMode = "stop"
+	if config.Global.StreamingRadio.Enabled {
+		if strings.TrimSpace(config.Global.StreamingRadio.InterruptionMode) == "" {
+			config.Global.StreamingRadio.InterruptionMode = "stop"
 		}
-		mode := strings.ToLower(strings.TrimSpace(Config.Global.StreamingRadio.InterruptionMode))
+		mode := strings.ToLower(strings.TrimSpace(config.Global.StreamingRadio.InterruptionMode))
 		if mode != "stop" && mode != "pause" && mode != "duck" {
-			log.Printf("warn: Config Error [Section Radio] InterruptionMode %q invalid (use stop, pause, duck); defaulting to stop\n", Config.Global.StreamingRadio.InterruptionMode)
-			Config.Global.StreamingRadio.InterruptionMode = "stop"
+			log.Printf("warn: Config Error [Section Radio] InterruptionMode %q invalid (use stop, pause, duck); defaulting to stop\n", config.Global.StreamingRadio.InterruptionMode)
+			config.Global.StreamingRadio.InterruptionMode = "stop"
 			Warnings++
 		}
-		if Config.Global.StreamingRadio.MasterVolume <= 0 || Config.Global.StreamingRadio.MasterVolume > 100 {
-			if Config.Global.StreamingRadio.MasterVolume != 0 {
-				log.Printf("warn: Config Error [Section Radio] MasterVolume %v out of range 1-100; defaulting to 50\n", Config.Global.StreamingRadio.MasterVolume)
+		if config.Global.StreamingRadio.MasterVolume <= 0 || config.Global.StreamingRadio.MasterVolume > 100 {
+			if config.Global.StreamingRadio.MasterVolume != 0 {
+				log.Printf("warn: Config Error [Section Radio] MasterVolume %v out of range 1-100; defaulting to 50\n", config.Global.StreamingRadio.MasterVolume)
 				Warnings++
 			}
-			Config.Global.StreamingRadio.MasterVolume = 50
+			config.Global.StreamingRadio.MasterVolume = 50
 		}
-		if Config.Global.StreamingRadio.AutoResumeDelay < 0 {
-			Config.Global.StreamingRadio.AutoResumeDelay = 15
+		if config.Global.StreamingRadio.AutoResumeDelay < 0 {
+			config.Global.StreamingRadio.AutoResumeDelay = 15
 		}
-		if Config.Global.StreamingRadio.AutoResumeDelay == 0 {
-			Config.Global.StreamingRadio.AutoResumeDelay = 15
+		if config.Global.StreamingRadio.AutoResumeDelay == 0 {
+			config.Global.StreamingRadio.AutoResumeDelay = 15
 		}
-		if Config.Global.StreamingRadio.StreamRetrySecs < 0 {
-			Config.Global.StreamingRadio.StreamRetrySecs = 5
+		if config.Global.StreamingRadio.StreamRetrySecs < 0 {
+			config.Global.StreamingRadio.StreamRetrySecs = 5
 		}
-		if Config.Global.StreamingRadio.StreamRetrySecs == 0 {
-			Config.Global.StreamingRadio.StreamRetrySecs = 5
+		if config.Global.StreamingRadio.StreamRetrySecs == 0 {
+			config.Global.StreamingRadio.StreamRetrySecs = 5
 		}
-		if Config.Global.StreamingRadio.DuckVolumePercent <= 0 || Config.Global.StreamingRadio.DuckVolumePercent > 100 {
-			Config.Global.StreamingRadio.DuckVolumePercent = 10
+		if config.Global.StreamingRadio.DuckVolumePercent <= 0 || config.Global.StreamingRadio.DuckVolumePercent > 100 {
+			config.Global.StreamingRadio.DuckVolumePercent = 10
 		}
-		if len(Config.Global.StreamingRadio.Stations.Station) == 0 {
+		if len(config.Global.StreamingRadio.Stations.Station) == 0 {
 			log.Println("warn: Config [Section Radio] Enabled but no stations defined; built-in demo stations will be used until URLs are added")
 			Warnings++
 		}
-		if Config.Global.StreamingRadio.YoutubeMusicPlayback {
-			yp := strings.TrimSpace(Config.Global.StreamingRadio.YtDlpPath)
+		if config.Global.StreamingRadio.YoutubeMusicPlayback {
+			yp := strings.TrimSpace(config.Global.StreamingRadio.YtDlpPath)
 			if yp == "" {
 				yp = "/usr/bin/yt-dlp"
 			}
@@ -2403,25 +2448,25 @@ func CheckConfigSanity(reloadxml bool) {
 		}
 	}
 
-	for index, keyboard := range Config.Global.Hardware.Keyboard.Command {
+	for index, keyboard := range config.Global.Hardware.Keyboard.Command {
 		if keyboard.Enabled {
 			if !(keyboard.Action == "channelup" || keyboard.Action == "channeldown" || keyboard.Action == "serverup" || keyboard.Action == "serverdown" || keyboard.Action == "mute" || keyboard.Action == "unmute" || keyboard.Action == "mute-toggle" || keyboard.Action == "stream-toggle" || keyboard.Action == "volumeup" || keyboard.Action == "volumedown" || keyboard.Action == "volumerxup" || keyboard.Action == "volumerxdown" || keyboard.Action == "setcomment" || keyboard.Action == "transmitstart" || keyboard.Action == "transmitstop" || keyboard.Action == "pttkey" || keyboard.Action == "soundinterfacepttkey" || keyboard.Action == "record" || keyboard.Action == "voicetargetset" || keyboard.Action == "volup" || keyboard.Action == "voldown" || keyboard.Action == "mqttpubpayloadset" || keyboard.Action == "changechannel" || keyboard.Action == "memorychannel" || keyboard.Action == "listentochannelon" || keyboard.Action == "listentochanneloff" || keyboard.Action == "gpioinput" || keyboard.Action == "gpiooutput" || keyboard.Action == "volumetxup" || keyboard.Action == "volumetxdown" || keyboard.Action == "radiotoggle" || keyboard.Action == "radionext" || keyboard.Action == "radioprev" || keyboard.Action == "radiovolup" || keyboard.Action == "radiovoldown" || keyboard.Action == "voxon" || keyboard.Action == "voxoff" || keyboard.Action == "voxtoggle" || keyboard.Action == "replaylast" || keyboard.Action == "replaymissed" || keyboard.Action == "replaystop") {
 				log.Printf("warn: Config Error [Section Keyboard] Enabled Keyboard Action %v Invalid\n", keyboard.Action)
-				Config.Global.Hardware.Keyboard.Command[index].Enabled = false
+				config.Global.Hardware.Keyboard.Command[index].Enabled = false
 				Warnings++
 
 			}
 			if keyboard.Usbkeyboard.Enabled {
 				if keyboard.Usbkeyboard.Scanid == 0 || keyboard.Usbkeyboard.Scanid > 255 {
 					log.Printf("warn: Config Error [Section Keyboard] Enabled USBKeyboard ScanID %v Invalid\n", keyboard.Usbkeyboard.Scanid)
-					Config.Global.Hardware.Keyboard.Command[index].Usbkeyboard.Enabled = false
+					config.Global.Hardware.Keyboard.Command[index].Usbkeyboard.Enabled = false
 					Warnings++
 				}
 			}
 			if keyboard.Ttykeyboard.Enabled {
 				if keyboard.Ttykeyboard.Scanid == 0 || keyboard.Ttykeyboard.Scanid > 255 {
 					log.Printf("warn: Config Error [Section Keyboard] Enabled TTYKeyboard ScanID %v Invalid\n", keyboard.Ttykeyboard.Scanid)
-					Config.Global.Hardware.Keyboard.Command[index].Ttykeyboard.Enabled = false
+					config.Global.Hardware.Keyboard.Command[index].Ttykeyboard.Enabled = false
 					Warnings++
 				}
 			}
@@ -2429,7 +2474,7 @@ func CheckConfigSanity(reloadxml bool) {
 				slot := strings.ToLower(strings.TrimSpace(keyboard.Paramvalue))
 				if !(slot == "memorychannel1" || slot == "memorychannel2" || slot == "memorychannel3" || slot == "memorychannel4") {
 					log.Printf("warn: Config Error [Section Keyboard] memorychannel paramvalue %q must be memorychannel1..memorychannel4\n", keyboard.Paramvalue)
-					Config.Global.Hardware.Keyboard.Command[index].Enabled = false
+					config.Global.Hardware.Keyboard.Command[index].Enabled = false
 					Warnings++
 				}
 			}
@@ -2438,7 +2483,7 @@ func CheckConfigSanity(reloadxml bool) {
 
 	if Warnings+Alerts > 0 {
 		if Alerts > 0 {
-			FatalCleanUp("alert: Fatal Errors Found In talkkonnect.xml config file please fix errors, talkkonnect stopping now!")
+			fatal = "alert: Fatal Errors Found In talkkonnect.xml config file please fix errors, talkkonnect stopping now!"
 		}
 
 		if Warnings > 0 {
@@ -2447,7 +2492,7 @@ func CheckConfigSanity(reloadxml bool) {
 	} else {
 		log.Println("info: Finished XML Configuration Sanity and Logical Checks Without Any Alerts/Errors/Warnings")
 	}
-	preloadEventSounds()
+	return fatal
 }
 
 func maskPassword(password string) string {

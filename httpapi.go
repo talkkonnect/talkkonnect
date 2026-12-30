@@ -254,7 +254,7 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 	}
 
 	APIDefined := false
-	for _, apicommand := range Config.Global.Software.RemoteControl.HTTP.Command {
+	for _, apicommand := range Config().Global.Software.RemoteControl.HTTP.Command {
 		if APICommand == "listapi" && apicommand.Enabled {
 			fmt.Fprintf(w, "200 OK: API Command %v for %v Control Available\n", apicommand.Action, apicommand.Message)
 		}
@@ -290,7 +290,7 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 		}()
 	}
 
-	for _, apicommand := range Config.Global.Software.RemoteControl.HTTP.Command {
+	for _, apicommand := range Config().Global.Software.RemoteControl.HTTP.Command {
 		if apicommand.Action != APICommand {
 			continue
 		}
@@ -447,7 +447,7 @@ func (b *Talkkonnect) Call(m map[string]interface{}, name string, params ...inte
 }
 
 func listAPI() {
-	for _, apicommand := range Config.Global.Software.RemoteControl.HTTP.Command {
+	for _, apicommand := range Config().Global.Software.RemoteControl.HTTP.Command {
 		msg := fmt.Sprintf("info: API Command %v for %v Control Available\n", apicommand.Action, apicommand.Message)
 		log.Print(msg)
 		sshRemoteReplyF(msg, "")

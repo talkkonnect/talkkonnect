@@ -21,8 +21,8 @@ func irTestSetup(t *testing.T, body string) func() (alive, started int) {
 		t.Fatal(err)
 	}
 
-	savedConfig, savedQuit := Config.Global.StreamingRadio, irQuitTimeout
-	radio := &Config.Global.StreamingRadio
+	savedConfig, savedQuit := Config().Global.StreamingRadio, irQuitTimeout
+	radio := &Config().Global.StreamingRadio
 	radio.Enabled, radio.FFmpegPath, radio.MasterVolume, radio.StreamRetrySecs = true, script, 50, 1
 	radio.InterruptionMode, radio.AutoResumeDelay = "duck", 60
 	ir.mu.Lock()
@@ -37,7 +37,7 @@ func irTestSetup(t *testing.T, body string) func() (alive, started int) {
 		ir.mu.Lock()
 		ir.stations, ir.inhibitRetries = savedStations, false
 		ir.mu.Unlock()
-		Config.Global.StreamingRadio, irQuitTimeout = savedConfig, savedQuit
+		Config().Global.StreamingRadio, irQuitTimeout = savedConfig, savedQuit
 	})
 
 	return func() (alive, started int) {

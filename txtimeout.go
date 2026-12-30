@@ -34,7 +34,7 @@ var (
 // startTXTimeout limits the transmission that has just started.
 func (b *Talkkonnect) startTXTimeout() {
 	stopTXTimeout()
-	seconds := Config.Global.Software.Settings.TXTimeoutSecs
+	seconds := Config().Global.Software.Settings.TXTimeoutSecs
 	if seconds <= 0 || txLocked.Load() {
 		return
 	}

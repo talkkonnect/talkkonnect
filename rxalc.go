@@ -251,8 +251,8 @@ func (b *Talkkonnect) httpRXALC(w http.ResponseWriter, r *http.Request) {
 			Target  float64           `json:"targetDbfs"`
 			Users   []RXALCUserStatus `json:"users"`
 		}{
-			Enabled: Config.Global.Software.Settings.RXALC.Enabled,
-			Target:  round1(20 * math.Log10(Config.Global.Software.Settings.RXALC.params().target/rxALCFullScale)),
+			Enabled: Config().Global.Software.Settings.RXALC.Enabled,
+			Target:  round1(20 * math.Log10(Config().Global.Software.Settings.RXALC.params().target/rxALCFullScale)),
 			Users:   RXALCStatusSnapshot(),
 		})
 		return
@@ -304,7 +304,7 @@ tick();setInterval(tick,500);
 </script></body></html>`
 
 func logRXALCConfig() {
-	c := Config.Global.Software.Settings.RXALC
+	c := Config().Global.Software.Settings.RXALC
 	if !c.Enabled {
 		log.Println("info: RX ALC                           ", false)
 		return

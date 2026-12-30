@@ -255,6 +255,7 @@ func Init(file string, ServerIndex string) int {
 
 	IsConnected = false
 
+	waitForCleanUp()
 	performCleanup(false)
 	return int(atomic.LoadInt32(&shutdownExitCode))
 }
@@ -605,7 +606,7 @@ func (b *Talkkonnect) ClientStart() {
 
 	for {
 		select {
-		case <-b.MasterCtx.Done():
+		case <-parentCtx.Done(): // MasterCtx is nil once the clean up has started
 			log.Println("info: Lifecycle context canceled; exiting ClientStart control loop")
 			return
 		case <-ticker.C:

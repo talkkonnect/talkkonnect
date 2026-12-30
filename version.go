@@ -31,11 +31,22 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.10"
+	talkkonnectVersion  string = "4.24.11"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.11
+only users who really enter or leave the channel are announced, no longer those of other channels or talkkonnect itself
+join and leave sounds play once and one after the other, and several users who come or go together are announced together
+the tts sound leftjoinedchannel plays its own file
+messages and names keep their spaces, capitals, punctuation and thai letters when spoken and on the screens. The lcd
+and oled show ? for letters they do not have, such as thai
+long messages no longer lose a character on the oled
+the oled is written in the background, it held up the received voice
+a permission denied answer that does not name a channel no longer ends talkkonnect
+the log shows who kicked or banned a user or talkkonnect, and the reason
 
 version 4.24.10
 passwords and mumble access tokens are no longer written to the log, also not those inside the addresses of the mqtt

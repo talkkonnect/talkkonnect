@@ -1376,7 +1376,7 @@ per [`<heartbeat>`](#the-heartbeat-section-output)), `backlight` (LCD backlight 
 >
 > `radiomodule` is not a valid `device` value.
 
-Only `type="gpio"` inputs are polled as buttons — MCP23017 pins are configured as inputs but the
+Only `type="gpio"` inputs are read as buttons — MCP23017 pins are configured as inputs but the
 button-press paths run on SoC pins.
 
 #### rotaryencoder

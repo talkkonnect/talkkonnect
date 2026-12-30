@@ -31,11 +31,16 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.07"
+	talkkonnectVersion  string = "4.24.08"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.08
+push-to-talk and the other gpio buttons react after about 15 ms instead of up to 150 ms, which cut off the first word
+the rotary encoder is no longer read every 2 ms all the time, and contact bounce no longer counts as a step
+boards that cannot report changes of a gpio pin still work, their buttons are checked every 40 ms
 
 version 4.24.07
 talkkonnect no longer ends when the mqtt broker cannot be reached at startup, it runs without it and keeps trying

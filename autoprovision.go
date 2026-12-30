@@ -69,7 +69,7 @@ func autoProvision() (string, error) {
 	}
 
 	fileURL := strings.TrimSuffix(config.URL, "/") + "/" + name
-	log.Println("info: Trying to Autoprovision with URL: ", fileURL)
+	log.Println("info: Trying to Autoprovision with URL: ", hideURLPassword(fileURL))
 	path := filepath.Join(config.SaveFilePath, config.SaveFilename)
 	if err := downloadConfig(path, fileURL); err != nil {
 		return "", fmt.Errorf("error: DownloadFile Module Returned an Error: %q", err.Error())

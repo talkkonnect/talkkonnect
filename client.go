@@ -208,7 +208,7 @@ func Init(file string, ServerIndex string) int {
 
 	if Config().Global.Software.RemoteControl.MQTT.Enabled {
 		log.Printf("info: Attempting to Contact MQTT Server")
-		log.Printf("info: MQTT Broker      : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker)
+		log.Printf("info: MQTT Broker      : %s\n", hideURLPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
 		log.Printf("info: Subscribed topic : %s\n", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic)
 		go b.mqttsubscribe()
 	} else {
@@ -573,15 +573,7 @@ func (b *Talkkonnect) ClientStart() {
 	}
 
 	if Config().Global.Hardware.IO.RotaryEncoder.Enabled {
-		createEnabledRotaryEncoderFunctions()
-		if len(RotaryFunctions) > 0 {
-			RotaryFunction.Item = RotaryFunctions[0].Item
-			RotaryFunction.Function = RotaryFunctions[0].Function
-		} else {
-			RotaryFunction.Item = 0
-			RotaryFunction.Function = "undefined"
-		}
-		log.Printf("info: Current Rotary Item %v Function %v\n", RotaryFunction.Item, RotaryFunction.Function)
+		startRotaryFunctions()
 	}
 
 	b.ListChannels(true)

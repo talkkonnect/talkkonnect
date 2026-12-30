@@ -458,6 +458,17 @@ func UIStatusURL() string {
 	return "http://" + listenIP + ":" + listenPort + path
 }
 
+// newHTTPServer limits how long a client that stalls can keep a connection.
+func newHTTPServer(addr string) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		WriteTimeout:      5 * time.Minute, // includes running the command, pingservers can take long
+		IdleTimeout:       2 * time.Minute,
+	}
+}
+
 // startRemoteControlHTTP starts the HTTP API and/or UIStatus listeners from talkkonnect.xml.
 func (b *Talkkonnect) startRemoteControlHTTP() {
 	httpEnabled := Config().Global.Software.RemoteControl.HTTP.Enabled
@@ -477,7 +488,7 @@ func (b *Talkkonnect) startRemoteControlHTTP() {
 				http.HandleFunc(uiPath, b.httpUIStatus)
 			}
 			log.Println("info: Starting HTTP API Server on port ", httpPort)
-			if err := http.ListenAndServe(":"+httpPort, nil); err != nil {
+			if err := newHTTPServer(":" + httpPort).ListenAndServe(); err != nil {
 				FatalCleanUp("Problem Starting HTTP API Server " + err.Error())
 			}
 		})
@@ -488,7 +499,7 @@ func (b *Talkkonnect) startRemoteControlHTTP() {
 			http.HandleFunc(uiPath, b.httpUIStatus)
 			addr := uiStatusListenAddr(uiIP, uiPort)
 			log.Println("info: Starting UIStatus Server on ", addr, " path ", uiPath)
-			if err := http.ListenAndServe(addr, nil); err != nil {
+			if err := newHTTPServer(addr).ListenAndServe(); err != nil {
 				FatalCleanUp("Problem Starting UIStatus Server " + err.Error())
 			}
 		})

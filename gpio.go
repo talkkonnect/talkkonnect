@@ -1728,7 +1728,7 @@ func (b *Talkkonnect) rotaryAction(direction string) {
 	if Config().Global.Hardware.IO.RotaryEncoder.Enabled {
 		if direction == "cw" {
 			log.Println("debug: Rotating Clockwise")
-			switch RotaryFunction.Function {
+			switch currentRotaryFunction() {
 			case "mumblechannel":
 				if b.findEnabledRotaryEncoderFunction("mumblechannel") {
 					b.ChannelUp()
@@ -1753,7 +1753,7 @@ func (b *Talkkonnect) rotaryAction(direction string) {
 		}
 		if direction == "ccw" {
 			log.Println("debug: Rotating CounterClockwise")
-			switch RotaryFunction.Function {
+			switch currentRotaryFunction() {
 			case "mumblechannel":
 				if b.findEnabledRotaryEncoderFunction("mumblechannel") {
 					b.ChannelDown()
@@ -1779,76 +1779,28 @@ func (b *Talkkonnect) rotaryAction(direction string) {
 	}
 }
 
-func createEnabledRotaryEncoderFunctions() {
-	for item, control := range Config().Global.Hardware.IO.RotaryEncoder.Control {
-		if control.Enabled {
-			RotaryFunctions = append(RotaryFunctions, rotaryFunctionsStruct{item, control.Function})
-		}
-	}
-}
-
-// here
 func (b *Talkkonnect) nextEnabledRotaryEncoderFunction() {
-	if len(RotaryFunctions) > RotaryFunction.Item+1 {
-		RotaryFunction.Item++
-		RotaryFunction.Function = RotaryFunctions[RotaryFunction.Item].Function
-		log.Printf("info: Current Rotary Item %v Function %v\n", RotaryFunction.Item, RotaryFunction.Function)
-		if RotaryFunction.Function == "mumblechannel" {
-			b.sevenSegment("mumblechannel", strconv.Itoa(int(b.currentChannel().id)))
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Channel Mode]      ")
-			}
+	switch nextRotaryFunction() {
+	case "mumblechannel":
+		b.sevenSegment("mumblechannel", strconv.Itoa(int(b.currentChannel().id)))
+		if OLEDEnabled {
+			oledDisplay(false, 6, OLEDStartColumn, "[Channel Mode]      ")
 		}
-		if RotaryFunction.Function == "localvolume" {
-			b.cmdCurrentRXVolume()
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Volume Mode]       ")
-			}
+	case "localvolume":
+		b.cmdCurrentRXVolume()
+		if OLEDEnabled {
+			oledDisplay(false, 6, OLEDStartColumn, "[Volume Mode]       ")
 		}
-		if RotaryFunction.Function == "radiochannel" {
-			b.sevenSegment("radiochannel", "")
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Radio Channel Mode]")
-			}
+	case "radiochannel":
+		b.sevenSegment("radiochannel", "")
+		if OLEDEnabled {
+			oledDisplay(false, 6, OLEDStartColumn, "[Radio Channel Mode]")
 		}
-		if RotaryFunction.Function == "voicetarget" {
-			b.sevenSegment("voicetarget", "")
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Voice Target Mode] ")
-			}
+	case "voicetarget":
+		b.sevenSegment("voicetarget", "")
+		if OLEDEnabled {
+			oledDisplay(false, 6, OLEDStartColumn, "[Voice Target Mode] ")
 		}
-		return
-	}
-
-	if len(RotaryFunctions) == RotaryFunction.Item+1 {
-		RotaryFunction.Item = 0
-		RotaryFunction.Function = RotaryFunctions[0].Function
-		log.Printf("info: Current Rotary Item %v Function %v\n", RotaryFunction.Item, RotaryFunction.Function)
-		if RotaryFunction.Function == "mumblechannel" {
-			b.sevenSegment("mumblechannel", strconv.Itoa(int(b.currentChannel().id)))
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Channel Mode]      ")
-			}
-		}
-		if RotaryFunction.Function == "localvolume" {
-			b.cmdCurrentRXVolume()
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Volume Mode]       ")
-			}
-		}
-		if RotaryFunction.Function == "radiochannel" {
-			b.sevenSegment("radiochannel", "")
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Radio Channel Mode]")
-			}
-		}
-		if RotaryFunction.Function == "voicetarget" {
-			b.sevenSegment("voicetarget", "")
-			if OLEDEnabled {
-				oledDisplay(false, 6, OLEDStartColumn, "[Voice Target Mode] ")
-			}
-		}
-		return
 	}
 }
 

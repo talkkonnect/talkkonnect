@@ -62,11 +62,8 @@ func loginRefused(err error) bool {
 }
 
 func (b *Talkkonnect) tryDialMumbleOnce() error {
-	_, err := gumble.Ping(b.Address, time.Second*1, time.Second*5)
-	if err != nil {
-		return fmt.Errorf("ping: %w", err)
-	}
-	_, err = gumble.DialWithDialer(&net.Dialer{Timeout: mumbleDialTimeout}, b.Address, b.Config, &b.TLSConfig)
+	// No ping first: that is UDP, which a firewall may block while the connection works.
+	_, err := gumble.DialWithDialer(&net.Dialer{Timeout: mumbleDialTimeout}, b.Address, b.Config, &b.TLSConfig)
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
 	}

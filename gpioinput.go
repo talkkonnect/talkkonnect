@@ -132,6 +132,48 @@ func newPullupInput(pin uint, consumer string) *tkInputLine {
 	return newInputLine(value, changed)
 }
 
+// The functions of the rotary encoder that are enabled, and which of them it has now. The
+// knob and its push button use them at the same time.
+var (
+	rotaryFunctionsMu sync.Mutex
+	rotaryFunctions   []string
+	rotarySelected    int // index in rotaryFunctions
+)
+
+func startRotaryFunctions() {
+	rotaryFunctionsMu.Lock()
+	rotaryFunctions, rotarySelected = nil, 0
+	for _, control := range Config().Global.Hardware.IO.RotaryEncoder.Control {
+		if control.Enabled {
+			rotaryFunctions = append(rotaryFunctions, control.Function)
+		}
+	}
+	rotaryFunctionsMu.Unlock()
+	log.Printf("info: Current Rotary Function %v\n", currentRotaryFunction())
+}
+
+// currentRotaryFunction is what turning the knob does, "undefined" when nothing is enabled.
+func currentRotaryFunction() string {
+	rotaryFunctionsMu.Lock()
+	defer rotaryFunctionsMu.Unlock()
+	if len(rotaryFunctions) == 0 {
+		return "undefined"
+	}
+	return rotaryFunctions[rotarySelected]
+}
+
+// nextRotaryFunction selects the next one and returns it.
+func nextRotaryFunction() string {
+	rotaryFunctionsMu.Lock()
+	if len(rotaryFunctions) > 0 {
+		rotarySelected = (rotarySelected + 1) % len(rotaryFunctions)
+	}
+	rotaryFunctionsMu.Unlock()
+	function := currentRotaryFunction()
+	log.Printf("info: Current Rotary Function %v\n", function)
+	return function
+}
+
 // rotaryDecoder turns the levels of the two contacts of a rotary encoder into steps. A step
 // is half a cycle of the contacts. Bounce goes back and forth between two neighbouring
 // positions and so never adds up to one.

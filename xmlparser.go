@@ -830,11 +830,6 @@ type radioChannelsStruct struct {
 	Volume     int
 }
 
-type rotaryFunctionsStruct struct {
-	Item     int
-	Function string
-}
-
 // type analogZoneStruct struct {
 // 	oneShot     bool
 // 	lastChannel string
@@ -843,7 +838,6 @@ type rotaryFunctionsStruct struct {
 // Generic Global Config Variables
 var ConfigXMLFile string
 var radioChannels []radioChannelsStruct
-var RotaryFunctions []rotaryFunctionsStruct
 
 // Generic Global State Variables
 var (
@@ -945,7 +939,6 @@ var (
 	pstream        atomic.Pointer[gumbleffmpeg.Stream] // the file last played into the channel
 	LastSpeaker    sharedString
 	ReceivingVoice atomic.Bool
-	RotaryFunction rotaryFunctionsStruct
 )
 
 var StreamTracker = map[uint32]streamTrackerStruct{}
@@ -1321,13 +1314,13 @@ func printxmlconfig() {
 				}
 				log.Printf("info: %v Account %v Name %v Enabled %v \n", AcctIsDefault, index, account.Name, account.Default)
 				log.Printf("info: %v Server:Port     %v \n", AcctIsDefault, account.ServerAndPort)
-				log.Printf("info: %v Username %v Password %v \n", AcctIsDefault, account.UserName, account.Password)
+				log.Printf("info: %v Username %v Password %v \n", AcctIsDefault, account.UserName, maskPassword(account.Password))
 				log.Printf("info: %v Insecure %v Register %v \n", AcctIsDefault, account.Insecure, account.Register)
 				log.Printf("info: %v Certificate      %v \n", AcctIsDefault, account.Certificate)
 				log.Printf("info: %v Channel          %v \n", AcctIsDefault, account.Channel)
 				log.Printf("info: %v Ident            %v \n", AcctIsDefault, account.Ident)
 				log.Printf("info: %v ListentoChannels %v \n", AcctIsDefault, account.Listentochannels)
-				log.Printf("info: %v Tokens           %v \n", AcctIsDefault, account.Tokens.Token)
+				log.Printf("info: %v Tokens           %v \n", AcctIsDefault, maskPassword(strings.Join(account.Tokens.Token, "")))
 				log.Printf("info: %v VoiceTargets     %v \n", AcctIsDefault, account.Voicetargets)
 			}
 		}
@@ -1381,7 +1374,7 @@ func printxmlconfig() {
 		log.Println("info: -------- Remote SSH Console Settings -------- ")
 		log.Println("info: Enabled      ", Config().Global.Software.RemoteSSHConsole.Enabled)
 		log.Println("info: Username     ", Config().Global.Software.RemoteSSHConsole.Username)
-		log.Println("info: Password     ", Config().Global.Software.RemoteSSHConsole.Password)
+		log.Println("info: Password     ", maskPassword(Config().Global.Software.RemoteSSHConsole.Password))
 		log.Println("info: IDRSAFile    ", Config().Global.Software.RemoteSSHConsole.IDRSAFile)
 		log.Println("info: Listen       ", Config().Global.Software.RemoteSSHConsole.Listen)
 	}
@@ -1392,7 +1385,7 @@ func printxmlconfig() {
 		log.Println("info: --------   AutoProvisioning   --------- ")
 		log.Println("info: AutoProvisioning Enabled    " + fmt.Sprintf("%t", Config().Global.Software.AutoProvisioning.Enabled))
 		log.Println("info: Talkkonned ID (tkid)        " + Config().Global.Software.AutoProvisioning.TkID)
-		log.Println("info: AutoProvisioning Server URL " + Config().Global.Software.AutoProvisioning.URL)
+		log.Println("info: AutoProvisioning Server URL " + hideURLPassword(Config().Global.Software.AutoProvisioning.URL))
 		log.Println("info: Config Local Path           " + Config().Global.Software.AutoProvisioning.SaveFilePath)
 		log.Println("info: Config Local Filename       " + Config().Global.Software.AutoProvisioning.SaveFilename)
 	}
@@ -1428,7 +1421,7 @@ func printxmlconfig() {
 		log.Println("info: --------  Gmail SMTP Settings  -------- ")
 		log.Println("info: Email Enabled   " + fmt.Sprintf("%t", Config().Global.Software.SMTP.Enabled))
 		log.Println("info: Username        " + Config().Global.Software.SMTP.Username)
-		log.Println("info: Password        " + Config().Global.Software.SMTP.Password)
+		log.Println("info: Password        " + maskPassword(Config().Global.Software.SMTP.Password))
 		log.Println("info: Receiver        " + Config().Global.Software.SMTP.Receiver)
 		log.Println("info: Subject         " + Config().Global.Software.SMTP.Subject)
 		log.Println("info: Message         " + Config().Global.Software.SMTP.Message)
@@ -1487,8 +1480,8 @@ func printxmlconfig() {
 		log.Println("info: Enabled             " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Enabled))
 		log.Println("info: Subscibe Topic      " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTSubTopic))
 		log.Println("info: Publish  Topic      " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic))
-		log.Println("info: Broker              " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
-		log.Println("info: Password            " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword))
+		log.Println("info: Broker              " + hideURLPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTBroker))
+		log.Println("info: Password            " + maskPassword(Config().Global.Software.RemoteControl.MQTT.Settings.MQTTPassword))
 		log.Println("info: Id                  " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTId))
 		log.Println("info: Cleansess           " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTCleansess))
 		log.Println("info: Qos                 " + fmt.Sprintf("%v", Config().Global.Software.RemoteControl.MQTT.Settings.MQTTQos))
@@ -1789,7 +1782,7 @@ func printxmlconfig() {
 		log.Println("info: StreamingRadio StreamRetrySecs  " + fmt.Sprintf("%v", Config().Global.StreamingRadio.StreamRetrySecs))
 		log.Println("info: StreamingRadio DuckVolumePercent " + fmt.Sprintf("%v", Config().Global.StreamingRadio.DuckVolumePercent))
 		for i, st := range Config().Global.StreamingRadio.Stations.Station {
-			log.Printf("info: StreamingRadio Station %v Name %q URL %q Vol %v Backend %q\n", i, st.Name, st.URL, st.Volume, st.Backend)
+			log.Printf("info: StreamingRadio Station %v Name %q URL %q Vol %v Backend %q\n", i, st.Name, hideURLPassword(st.URL), st.Volume, st.Backend)
 		}
 	}
 
@@ -1799,7 +1792,7 @@ func printxmlconfig() {
 		q := Config().Global.Hardware.Quansheng
 		log.Println("info: ------------ Quansheng Radio Function (qdock) -------------- ")
 		log.Println("info: Quansheng Enabled            " + fmt.Sprintf("%v", q.Enabled))
-		log.Println("info: Quansheng qdock URL          " + fmt.Sprintf("%v", q.URL))
+		log.Println("info: Quansheng qdock URL          " + hideURLPassword(q.URL))
 		log.Println("info: Quansheng Token Set          " + fmt.Sprintf("%v", q.Token != ""))
 		log.Println("info: Quansheng Timeout msecs      " + fmt.Sprintf("%v", q.TimeoutMsecs))
 		log.Println("info: Quansheng Startup Keys       " + fmt.Sprintf("%q", q.StartupKeys))
@@ -2366,7 +2359,7 @@ func checkConfig(config *ConfigStruct) (fatal string) {
 			q.URL = "http://127.0.0.1:8099"
 		}
 		if u, err := url.Parse(q.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			log.Printf("warn: Config Error [Section Quansheng] Invalid qdock URL %q, Disabling Quansheng\n", q.URL)
+			log.Printf("warn: Config Error [Section Quansheng] Invalid qdock URL %q, Disabling Quansheng\n", hideURLPassword(q.URL))
 			q.Enabled = false
 			Warnings++
 		}
@@ -2503,6 +2496,20 @@ func checkConfig(config *ConfigStruct) (fatal string) {
 	return fatal
 }
 
+// hideURLPassword is for logging an address that may have a user and password in it.
+func hideURLPassword(address string) string {
+	at := strings.LastIndex(address, "@")
+	if at < 0 {
+		return address
+	}
+	start := strings.Index(address, "://")
+	if start < 0 {
+		return "****" + address[at:]
+	}
+	return address[:start+3] + "****" + address[at:]
+}
+
+// maskPassword only tells if there is a password.
 func maskPassword(password string) string {
 	if password == "" {
 		return ""

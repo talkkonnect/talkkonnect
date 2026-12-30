@@ -31,11 +31,18 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.02"
+	talkkonnectVersion  string = "4.24.03"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.03
+fixed a memory leak for every user who spoke and then left, which could end in no received audio on a busy server
+fixed the same leak after a lost connection and after recording or multicast was switched off
+the last words of a user who disconnects are still played
+fixed the shutdown button ending talkkonnect without powering off. The disks are now synchronized before the
+power goes off, and a failure to power off is logged
 
 version 4.24.02
 fixed the unit staying offline until it was restarted when the server closed the connection during login.

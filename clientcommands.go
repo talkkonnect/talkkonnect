@@ -48,7 +48,6 @@ import (
 )
 
 var (
-	prevChannelID    uint32
 	maxchannelid     uint32
 	shutdownExitCode int32 // set to 1 on abnormal termination
 	mainLoopRunning  atomic.Bool
@@ -99,12 +98,11 @@ func performCleanup(withShutdown bool) {
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		t := time.Now()
 		if LCDEnabled {
-			LcdText = [4]string{"talkkonnect stopped", t.Format("02-01-2006 15:04:05"), "Please Visit", "www.talkkonnect.com"}
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("talkkonnect stopped", t.Format("02-01-2006 15:04:05"), "Please Visit", "www.talkkonnect.com")
 		}
 		if OLEDEnabled {
 			Oled.DisplayOn()
-			LCDIsDark = false
+			LCDIsDark.Store(false)
 			oledDisplay(true, 0, OLEDStartColumn, "talkkonnect stopped")
 			oledDisplay(false, 1, OLEDStartColumn, t.Format("02-01-2006 15:04:05"))
 			oledDisplay(false, 1, OLEDStartColumn, "version "+talkkonnectVersion)
@@ -144,7 +142,7 @@ func waitForCleanUp() {
 // TransmitStart opens the microphone to the channel, unless <txlockout> is set and somebody
 // else is speaking.
 func (b *Talkkonnect) TransmitStart() {
-	if IsConnected && !b.IsTransmitting && Config.Global.Software.Settings.TXLockOut && TXLockOut.Load() {
+	if IsConnected.Load() && !b.IsTransmitting.Load() && Config.Global.Software.Settings.TXLockOut && TXLockOut.Load() {
 		txRefused()
 		return
 	}
@@ -180,10 +178,10 @@ var txMu sync.Mutex
 func (b *Talkkonnect) startTransmitting() {
 	txMu.Lock()
 	defer txMu.Unlock()
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		log.Println("debug: Ignoring PTT start while still transmitting or playing roger beep")
 		return
 	}
@@ -192,7 +190,7 @@ func (b *Talkkonnect) startTransmitting() {
 	interruptReplay()
 
 	b.BackLightTimer()
-	LastSpeaker = ""
+	LastSpeaker.Store("")
 	ClearUILastMessage()
 	if Config.Global.Software.Settings.SimplexWithMute {
 		err := volume.Mute(Config.Global.Software.Settings.OutputDevice)
@@ -203,9 +201,8 @@ func (b *Talkkonnect) startTransmitting() {
 		}
 	}
 
-	if IsPlayStream {
-		IsPlayStream = false
-		NowStreaming = false
+	if IsPlayStream.Swap(false) {
+		NowStreaming.Store(false)
 
 		for _, sound := range Config.Global.Software.Sounds.Sound {
 			if sound.Enabled {
@@ -224,17 +221,17 @@ func (b *Talkkonnect) startTransmitting() {
 		go txScreen()
 	}
 
-	b.IsTransmitting = true
+	b.IsTransmitting.Store(true)
 
-	if pstream != nil && pstream.State() == gumbleffmpeg.StatePlaying {
-		pstream.Stop()
+	if playing := pstream.Load(); playing != nil && playing.State() == gumbleffmpeg.StatePlaying {
+		playing.Stop()
 	}
 
 	// With no microphone there is nothing to send, so undo the transmit state
 	// instead of leaving the unit stuck showing TX.
 	if err := b.StartSource(); err != nil {
 		log.Println("error: Cannot Start Transmitting ", err)
-		b.IsTransmitting = false
+		b.IsTransmitting.Store(false)
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			GPIOOutPin("transmit", "off")
 		}
@@ -253,11 +250,11 @@ func (b *Talkkonnect) startTransmitting() {
 func (b *Talkkonnect) abandonTransmit() {
 	stopTXTimeout()
 	txLocked.Store(false)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		return
 	}
 	log.Println("info: Transmission Ended by Disconnect")
-	b.IsTransmitting = false
+	b.IsTransmitting.Store(false)
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("transmit", "off")
 	}
@@ -270,7 +267,7 @@ func (b *Talkkonnect) abandonTransmit() {
 
 // TransmitStop ends the transmission, unless a panic alert holds it.
 func (b *Talkkonnect) TransmitStop(withBeep bool) {
-	if IsConnected && txLocked.Load() {
+	if IsConnected.Load() && txLocked.Load() {
 		log.Println("info: Still Transmitting, TX is Locked by the Panic Alert")
 		sshRemoteReplyF("Still transmitting, locked by the panic alert.\n")
 		return
@@ -282,7 +279,7 @@ func (b *Talkkonnect) stopTransmitting() {
 	txMu.Lock()
 	defer txMu.Unlock()
 	stopTXTimeout()
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		b.abandonTransmit()
 		return
 	}
@@ -293,8 +290,7 @@ func (b *Talkkonnect) stopTransmitting() {
 		GPIOOutPin("transmit", "off")
 		//MyLedStripTransmitLEDOff()
 		if LCDEnabled {
-			LcdText[0] = "Online/RX" // b.Name
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("Online/RX", "nil", "nil", "nil")
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 0, OLEDStartColumn, "Online/RX") //b.Name
@@ -302,7 +298,7 @@ func (b *Talkkonnect) stopTransmitting() {
 	}
 
 	b.StopSource()
-	b.IsTransmitting = false
+	b.IsTransmitting.Store(false)
 
 	if Config.Global.Software.Settings.SimplexWithMute {
 		err := volume.Unmute(Config.Global.Software.Settings.OutputDevice)
@@ -315,7 +311,7 @@ func (b *Talkkonnect) stopTransmitting() {
 }
 
 func (b *Talkkonnect) ChangeChannel(ChannelName string) {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
 
@@ -323,16 +319,14 @@ func (b *Talkkonnect) ChangeChannel(ChannelName string) {
 
 	b.BackLightTimer()
 	channelPath := strings.Split(ChannelName, ",")
-	channel := findMumbleChannel(b.Client, channelPath...)
+	channel := findMumbleChannel(b.Client.Load(), channelPath...)
 	if channel != nil {
 
-		b.Client.Self.Move(channel)
+		b.Client.Load().Self.Move(channel)
 
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText[1] = "Joined " + ChannelName
-				LcdText[2] = Username[AccountIndex]
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "Joined "+ChannelName, Username[AccountIndex], "nil")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 0, OLEDStartColumn, "Joined "+ChannelName)
@@ -341,23 +335,22 @@ func (b *Talkkonnect) ChangeChannel(ChannelName string) {
 		}
 
 		log.Println("info: Joined Channel Name: ", channel.Name, " ID ", channel.ID)
-		prevChannelID = b.Client.Self.Channel.ID
 	} else {
 		log.Println("warn: Unable to Find Channel Name: ", ChannelName)
-		prevChannelID = 0
 	}
 }
 
 func (b *Talkkonnect) ListUsers() {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		sshRemoteReplyF("Not connected to Mumble; cannot list online users.\n")
 		return
 	}
 
 	var online []gumble.User
-	b.Client.Do(func() {
-		for _, usr := range b.Client.Users {
-			if usr.Channel.ID == b.Client.Self.Channel.ID {
+	client := b.Client.Load()
+	client.Do(func() {
+		for _, usr := range client.Users {
+			if usr.Channel.ID == client.Self.Channel.ID {
 				online = append(online, gumble.User{Name: usr.Name, Comment: usr.Comment})
 			}
 		}
@@ -374,13 +367,14 @@ func (b *Talkkonnect) ListUsers() {
 // ListChannels refreshes ChannelsList, in channel ID order.
 func (b *Talkkonnect) ListChannels(verbose bool) {
 
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
 
 	var list []ChannelsListStruct
-	b.Client.Do(func() {
-		for _, ch := range b.Client.Channels {
+	client := b.Client.Load()
+	client.Do(func() {
+		for _, ch := range client.Channels {
 			list = append(list, ChannelsListStruct{
 				chanID:     int(ch.ID),
 				chanName:   ch.Name,
@@ -393,7 +387,7 @@ func (b *Talkkonnect) ListChannels(verbose bool) {
 	for i := range list {
 		list[i].chanIndex = i
 	}
-	ChannelsList = list
+	ChannelsList.Store(&list)
 
 	if verbose {
 		for _, ch := range list {
@@ -411,17 +405,16 @@ func (b *Talkkonnect) ChannelDown() {
 }
 
 func (b *Talkkonnect) channelStep(action string, up bool) {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		sshRemoteReplyF("Not connected to Mumble; channel change ignored.\n")
 		return
 	}
 
 	b.ScanStopForChannelChange()
 
-	ChannelAction = action
 	TTSEvent(action)
 
-	channel := nextAccessableChannel(b.Client, up)
+	channel := nextAccessableChannel(b.Client.Load(), up)
 	if channel == nil {
 		log.Println("alert: No Other Accessable Channel to Move to")
 		sshRemoteReplyF("No other accessable channel to move to.\n")
@@ -429,7 +422,7 @@ func (b *Talkkonnect) channelStep(action string, up bool) {
 	}
 	log.Printf("info: Moving to Accessable Channel (ID %v Name %v)\n", channel.ID, channel.Name)
 	sshRemoteReplyF("Moving to channel ID %v name %v\n", channel.ID, channel.Name)
-	b.Client.Self.Move(channel)
+	b.Client.Load().Self.Move(channel)
 }
 
 // nextAccessableChannel returns the accessable channel with the next higher (up) or
@@ -468,47 +461,45 @@ func nextAccessableChannel(client *gumble.Client, up bool) *gumble.Channel {
 }
 
 func (b *Talkkonnect) SendMessage(textmessage string, PRecursive bool) {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
-	b.Client.Self.Channel.Send(textmessage, PRecursive)
+	if channel := b.currentChannel().channel; channel != nil {
+		channel.Send(textmessage, PRecursive)
+	}
 }
 
 func (b *Talkkonnect) AddListeningChannelID(channelid []uint32) {
-	if IsConnected {
-		b.Client.Self.AddListeningChannel(channelid)
+	if IsConnected.Load() {
+		b.Client.Load().Self.AddListeningChannel(channelid)
 	}
 }
 
 func (b *Talkkonnect) RemoveListeningChannelID(channelid []uint32) {
-	if IsConnected {
-		b.Client.Self.RemoveListeningChannel(channelid)
+	if IsConnected.Load() {
+		b.Client.Load().Self.RemoveListeningChannel(channelid)
 	}
 }
 
 func (b *Talkkonnect) SetComment(comment string) {
-	if IsConnected {
+	if IsConnected.Load() {
 		b.BackLightTimer()
-		b.Client.Self.SetComment(comment)
+		b.Client.Load().Self.SetComment(comment)
 		t := time.Now()
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText[2] = "Status at " + t.Format("15:04:05")
 				time.Sleep(500 * time.Millisecond)
-				LcdText[3] = b.Client.Self.Comment
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "Status at "+t.Format("15:04:05"), ownComment(b.Client.Load()))
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 1, OLEDStartColumn, "Status at "+t.Format("15:04:05"))
-				oledDisplay(false, 4, OLEDStartColumn, b.Client.Self.Comment)
+				oledDisplay(false, 4, OLEDStartColumn, ownComment(b.Client.Load()))
 			}
 		}
 	}
 }
 
 func (b *Talkkonnect) BackLightTimer() {
-	BackLightTime = *BackLightTimePtr
-
 	if Config.Global.Hardware.TargetBoard != "rpi" || (!LCDBackLightTimerEnabled && !OLEDEnabled && !LCDEnabled) {
 		return
 	}
@@ -578,12 +569,12 @@ func (b *Talkkonnect) repeatTx() {
 		time.Sleep(Config.Global.Software.Settings.RepeatTXDelay * time.Second)
 		if i > 0 {
 			log.Println("info: TX Cycle ", i)
-			if isrepeattx {
+			if isrepeattx.Load() {
 				log.Println("info: Repeat Tx Loop Text Forcefully Stopped")
 			}
 		}
 
-		if isrepeattx {
+		if isrepeattx.Load() {
 			break
 		}
 	}
@@ -602,7 +593,7 @@ func (b *Talkkonnect) cmdJoinChannel(channelName string) {
 	channelName = strings.TrimSpace(channelName)
 	log.Printf("debug: Join Channel %v Requested\n", channelName)
 
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		sshRemoteReplyF("Not connected to Mumble; cannot join a channel.\n")
 		return
 	}
@@ -612,7 +603,7 @@ func (b *Talkkonnect) cmdJoinChannel(channelName string) {
 	}
 	// ChangeChannel only logs a warning when the name is unknown, so look it up
 	// first to give the caller a real answer.
-	if findMumbleChannel(b.Client, strings.Split(channelName, ",")...) == nil {
+	if findMumbleChannel(b.Client.Load(), strings.Split(channelName, ",")...) == nil {
 		log.Println("warn: Unable to Find Channel Name: ", channelName)
 		sshRemoteReplyF("Channel %s not found on this server.\n", channelName)
 		return
@@ -629,7 +620,7 @@ func (b *Talkkonnect) cmdWhisperUser(userName string) {
 	userName = strings.TrimSpace(userName)
 	log.Printf("debug: Whisper To User %v Requested\n", userName)
 
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		sshRemoteReplyF("Not connected to Mumble; cannot set a whisper target.\n")
 		return
 	}
@@ -637,7 +628,7 @@ func (b *Talkkonnect) cmdWhisperUser(userName string) {
 		sshRemoteReplyF("Whisper requires a user name.\n")
 		return
 	}
-	if findMumbleUser(b.Client, userName) == nil {
+	if findMumbleUser(b.Client.Load(), userName) == nil {
 		sshRemoteReplyF("User %s is not online; whisper target unchanged.\n", userName)
 		return
 	}
@@ -651,7 +642,7 @@ func (b *Talkkonnect) cmdWhisperUser(userName string) {
 func (b *Talkkonnect) cmdWhisperClear() {
 	log.Println("debug: Clear Whisper Target Requested")
 
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		sshRemoteReplyF("Not connected to Mumble; no whisper target to clear.\n")
 		return
 	}
@@ -687,8 +678,7 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText = [4]string{"nil", "nil", "nil", "Volume " + strconv.Itoa(current)}
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("nil", "nil", "nil", "Volume "+strconv.Itoa(current))
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(current))
@@ -698,7 +688,7 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 }
 
 func (b *Talkkonnect) listeningToChannels(command string) {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
 
@@ -710,7 +700,7 @@ func (b *Talkkonnect) listeningToChannels(command string) {
 		return
 	}
 	for _, ChannelNames := range Config.Accounts.Account[accountIndex].Listentochannels.ChannelNames {
-		channel := findMumbleChannel(b.Client, ChannelNames)
+		channel := findMumbleChannel(b.Client.Load(), ChannelNames)
 		if channel == nil {
 			log.Printf("warn: Channel %v to Listen to Not Found on This Server\n", ChannelNames)
 		} else {
@@ -732,14 +722,14 @@ func (b *Talkkonnect) listeningToChannels(command string) {
 }
 
 func (b *Talkkonnect) cmdListeningStart() {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
 	b.listeningToChannels("start")
 }
 
 func (b *Talkkonnect) cmdListeningStop() {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		return
 	}
 	b.listeningToChannels("stop")

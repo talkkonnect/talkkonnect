@@ -185,11 +185,11 @@ func TestTXAGC(t *testing.T) {
 func voxTest(t *testing.T) (*Talkkonnect, *fakeMic) {
 	b := txTest(t)
 	mic := &fakeMic{}
-	b.Stream.deviceSource = mic
-	savedReceiving := ReceivingVoice
-	ReceivingVoice = false
+	b.Stream.Load().deviceSource = mic
+	savedReceiving := ReceivingVoice.Load()
+	ReceivingVoice.Store(false)
 	vox.keyed.Store(false)
-	t.Cleanup(func() { ReceivingVoice = savedReceiving; vox.keyed.Store(false) })
+	t.Cleanup(func() { ReceivingVoice.Store(savedReceiving); vox.keyed.Store(false) })
 	c := &Config.Global.Software.Settings.TXAudio.VOX
 	c.Enabled, c.HangTimeMs = true, 200
 	return b, mic
@@ -205,29 +205,29 @@ func TestVOXTransmitsWhileSomebodySpeaks(t *testing.T) {
 	b, mic := voxTest(t)
 	monitor := &voxMonitor{b: b}
 	runVOX(monitor, 300*time.Millisecond)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Fatal("transmits silence")
 	}
 	mic.set(8000)
 	runVOX(monitor, 150*time.Millisecond)
-	if !b.IsTransmitting || !vox.keyed.Load() {
+	if !b.IsTransmitting.Load() || !vox.keyed.Load() {
 		t.Fatal("does not transmit speech")
 	}
-	if got := b.Stream.micBehind; got < 20 || got > 31 {
+	if got := b.Stream.Load().micBehind; got < 20 || got > 31 {
 		t.Errorf("%d frames from before the transmission, want about 29", got)
 	}
 	runVOX(monitor, 400*time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Fatal("stopped in mid-sentence")
 	}
 	mic.set(0)
 	runVOX(monitor, 400*time.Millisecond)
-	if b.IsTransmitting || vox.keyed.Load() {
+	if b.IsTransmitting.Load() || vox.keyed.Load() {
 		t.Fatal("still transmitting")
 	}
 	mic.set(8000)
 	runVOX(monitor, 150*time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("does not transmit a second time")
 	}
 }
@@ -235,8 +235,8 @@ func TestVOXTransmitsWhileSomebodySpeaks(t *testing.T) {
 func TestVOXStaysQuiet(t *testing.T) {
 	for name, set := range map[string]func(){
 		"disabled":     func() { Config.Global.Software.Settings.TXAudio.VOX.Enabled = false },
-		"receiving":    func() { ReceivingVoice = true },
-		"disconnected": func() { IsConnected = false },
+		"receiving":    func() { ReceivingVoice.Store(true) },
+		"disconnected": func() { IsConnected.Store(false) },
 		"panic":        func() { txLocked.Store(true) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -244,7 +244,7 @@ func TestVOXStaysQuiet(t *testing.T) {
 			set()
 			mic.set(8000)
 			runVOX(&voxMonitor{b: b}, 200*time.Millisecond)
-			if b.IsTransmitting {
+			if b.IsTransmitting.Load() {
 				t.Error("transmits")
 			}
 		})
@@ -257,13 +257,13 @@ func TestVOXLeavesPTTAlone(t *testing.T) {
 	runVOX(monitor, 100*time.Millisecond)
 	b.TransmitStart()
 	runVOX(monitor, 400*time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Fatal("VOX ended a PTT transmission")
 	}
 	b.TransmitStop(false)
 	mic.set(8000)
 	runVOX(monitor, 250*time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("VOX does not work after PTT")
 	}
 }
@@ -273,19 +273,19 @@ func TestVOXStoppedByHandWaitsForQuiet(t *testing.T) {
 	monitor := &voxMonitor{b: b}
 	mic.set(8000)
 	runVOX(monitor, 250*time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Fatal("does not transmit")
 	}
 	b.TransmitStop(false)
 	runVOX(monitor, 300*time.Millisecond)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Fatal("started again in mid-sentence")
 	}
 	mic.set(0)
 	runVOX(monitor, 300*time.Millisecond)
 	mic.set(8000)
 	runVOX(monitor, 200*time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("does not transmit after the pause")
 	}
 }
@@ -295,7 +295,7 @@ func TestVOXTimeLimit(t *testing.T) {
 	Config.Global.Software.Settings.TXAudio.VOX.MaxTXSecs = 1
 	mic.set(8000)
 	runVOX(&voxMonitor{b: b}, 1600*time.Millisecond)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("transmits for ever")
 	}
 }
@@ -307,7 +307,7 @@ func TestVOXSwitchedOff(t *testing.T) {
 	runVOX(monitor, 250*time.Millisecond)
 	b.cmdVOXToggle()
 	runVOX(monitor, 150*time.Millisecond)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("still transmitting")
 	}
 	if mic.isRunning() {
@@ -342,7 +342,7 @@ func BenchmarkNoiseSuppressor10ms(b *testing.B) {
 // The words that started VOX go out first, one frame per tick, and what follows keeps its place.
 func TestVOXPrerollIsSentFirst(t *testing.T) {
 	b, mic := voxTest(t)
-	s := b.Stream
+	s := b.Stream.Load()
 	for i := int16(1); i <= 5; i++ {
 		s.micPending = append(s.micPending, []int16{i})
 	}

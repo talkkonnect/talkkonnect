@@ -222,13 +222,14 @@ func voiceTargetConfiguredIDs() []string {
 // tokenizes back to one name.
 func voiceTargetOnlineUserNames() []string {
 	b := appTalkkonnect
-	if !IsConnected || b == nil || b.Client == nil {
+	if !IsConnected.Load() || b == nil || b.Client.Load() == nil {
 		return nil
 	}
 	var out []string
-	b.Client.Do(func() {
-		for _, user := range b.Client.Users {
-			if user == nil || user.Name == "" || (b.Client.Self != nil && user.Name == b.Client.Self.Name) {
+	client := b.Client.Load()
+	client.Do(func() {
+		for _, user := range client.Users {
+			if user == nil || user.Name == "" || (client.Self != nil && user.Name == client.Self.Name) {
 				continue
 			}
 			if strings.ContainsAny(user.Name, " \t") {
@@ -289,7 +290,7 @@ func (b *Talkkonnect) voiceTargetCLISet(w io.Writer, args []string) {
 	}
 	targetID := uint32(id)
 
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		fmt.Fprintln(w, "Not connected to Mumble; cannot change the voice target.")
 		return
 	}
@@ -328,7 +329,7 @@ func voiceTargetConfigured(targetID uint32) bool {
 
 // voiceTargetCLIStep walks the configured targets the way the rotary encoder does.
 func (b *Talkkonnect) voiceTargetCLIStep(w io.Writer, sub string) {
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		fmt.Fprintln(w, "Not connected to Mumble; cannot change the voice target.")
 		return
 	}
@@ -359,11 +360,11 @@ func (b *Talkkonnect) voiceTargetCLIWhisper(w io.Writer, args []string) {
 		fmt.Fprintln(w, "vt whisper: give the name of an online user")
 		return
 	}
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		fmt.Fprintln(w, "Not connected to Mumble; cannot set a whisper target.")
 		return
 	}
-	if findMumbleUser(b.Client, name) == nil {
+	if findMumbleUser(b.Client.Load(), name) == nil {
 		fmt.Fprintf(w, "vt whisper: %q is not on the server right now, whisper target unchanged\n", name)
 		return
 	}
@@ -384,7 +385,7 @@ func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
 	}
 
 	activeIdx := configAccountIndex()
-	connected := IsConnected && b.Client != nil
+	connected := IsConnected.Load() && b.Client.Load() != nil
 
 	for i, account := range Config.Accounts.Account {
 		marker := ""
@@ -402,14 +403,14 @@ func (b *Talkkonnect) voiceTargetCLIList(w io.Writer) {
 			fmt.Fprintf(w, "  id %d\n", target.Value)
 			for _, user := range target.Users.User {
 				note := ""
-				if connected && findMumbleUser(b.Client, user) == nil {
+				if connected && findMumbleUser(b.Client.Load(), user) == nil {
 					note = "   (not on the server right now)"
 				}
 				fmt.Fprintf(w, "    user    %s%s\n", user, note)
 			}
 			for _, channel := range target.Channels.Channel {
 				note := ""
-				if connected && findVoiceTargetChannel(b.Client, channel.Name) == nil {
+				if connected && findVoiceTargetChannel(b.Client.Load(), channel.Name) == nil {
 					note = "   (no such channel on the server)"
 				}
 				fmt.Fprintf(w, "    channel %s recursive=%v links=%v group=%q%s\n",
@@ -516,14 +517,14 @@ func (b *Talkkonnect) voiceTargetCLIAdd(w io.Writer, args []string) {
 
 	for _, user := range users {
 		fmt.Fprintf(w, "Added user %q to voice target %d of account %q.\n", user, targetID, Config.Accounts.Account[accountIndex].Name)
-		if IsConnected && b.Client != nil && findMumbleUser(b.Client, user) == nil {
+		if IsConnected.Load() && b.Client.Load() != nil && findMumbleUser(b.Client.Load(), user) == nil {
 			fmt.Fprintf(w, "Note: %q is not on the server right now, they are added when they connect.\n", user)
 		}
 	}
 	for _, channel := range channels {
 		fmt.Fprintf(w, "Added channel %q (recursive=%v links=%v group=%q) to voice target %d of account %q.\n",
 			channel.Name, channel.Recursive, channel.Links, channel.Group, targetID, Config.Accounts.Account[accountIndex].Name)
-		if IsConnected && b.Client != nil && findVoiceTargetChannel(b.Client, channel.Name) == nil {
+		if IsConnected.Load() && b.Client.Load() != nil && findVoiceTargetChannel(b.Client.Load(), channel.Name) == nil {
 			fmt.Fprintf(w, "Note: there is no channel %q on the server, so selecting this target will fall back to plain channel speech.\n", channel.Name)
 		}
 	}

@@ -42,7 +42,7 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 	}
 	defer panicRunning.Store(false)
 
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		log.Println("alert: Panic Alert Cannot Reach Mumble, Not Connected")
 		sshRemoteReplyF("Not connected to Mumble; the panic alert cannot reach the channel.\n")
 		if config.PMailEnabled {
@@ -63,8 +63,9 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 			defer panicBackground.Done()
 			if config.SendGpsLocation && readGPSPosition(gpsReadTimeout) {
 				log.Println("info: Sending GPS Info My Message")
+				position := lastPosition()
 				b.SendMessage(fmt.Sprintf("My GPS Coordinates are Latitude %s Longitude %s",
-					strconv.FormatFloat(GNSSData.Lattitude, 'f', 6, 64), strconv.FormatFloat(GNSSData.Longitude, 'f', 6, 64)), config.RecursiveSendMessage)
+					strconv.FormatFloat(position.Lattitude, 'f', 6, 64), strconv.FormatFloat(position.Longitude, 'f', 6, 64)), config.RecursiveSendMessage)
 			}
 			if config.PMailEnabled {
 				b.sendAlertEmail()
@@ -86,8 +87,7 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 		})
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Panic Message Sent!"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Panic Message Sent!")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Panic Message Sent!")
@@ -95,7 +95,7 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 		}
 	}
 
-	if b.Stream != nil {
+	if b.Stream.Load() != nil {
 		b.playPanicAlarm(config.FilenameAndPath, config.Volume)
 		if config.TxLockEnabled && config.TxLockTimeOutSecs > 0 {
 			b.TxLockTimer()
@@ -106,8 +106,7 @@ func (b *Talkkonnect) cmdPanicSimulation() {
 		log.Println("info: Low Profile is Enabled. Turning Off Lights and Display During Panic Event")
 		GPIOOutAll("led/relay", "off")
 		if LCDEnabled {
-			LcdText = [4]string{"", "", "", ""}
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("", "", "", "")
 		}
 		if OLEDEnabled {
 			oledDisplay(true, 0, 0, "")
@@ -127,22 +126,23 @@ func (b *Talkkonnect) playPanicAlarm(file string, volume float32) {
 	txLockMu.Unlock()
 	defer txLocked.Store(false)
 
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		b.stopTransmitting()
 	}
-	IsPlayStream, NowStreaming = false, false
-	if pstream != nil && pstream.State() == gumbleffmpeg.StatePlaying {
-		pstream.Stop()
+	IsPlayStream.Store(false)
+	NowStreaming.Store(false)
+	if playing := pstream.Load(); playing != nil && playing.State() == gumbleffmpeg.StatePlaying {
+		playing.Stop()
 	}
 	if file == "" {
 		return
 	}
 
-	b.IsTransmitting = true // PTT must not cut in
+	b.IsTransmitting.Store(true) // PTT must not cut in
 	GPIOOutPin("transmit", "on")
 	b.splayIntoStream(file, volume)
 	GPIOOutPin("transmit", "off")
-	b.IsTransmitting = false
+	b.IsTransmitting.Store(false)
 }
 
 // TxLockTimer opens the microphone to the channel for the configured time. Only the end of
@@ -151,7 +151,7 @@ func (b *Talkkonnect) TxLockTimer() {
 	seconds := Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs
 	txLocked.Store(true)
 	b.startTransmitting()
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		txLocked.Store(false)
 		return // no microphone, already logged
 	}
@@ -173,7 +173,7 @@ func (b *Talkkonnect) TxLockTimer() {
 		if !txLocked.CompareAndSwap(true, false) {
 			return // the connection was lost, what is transmitted now is not the alert
 		}
-		if b.IsTransmitting {
+		if b.IsTransmitting.Load() {
 			b.stopTransmitting()
 		}
 		log.Println("info: TX UnLocked After ", seconds, " seconds")
@@ -248,10 +248,11 @@ func (b *Talkkonnect) alertEmailText(gpsGood bool) string {
 		}
 		return text
 	}
-	latitude := strconv.FormatFloat(GNSSData.Lattitude, 'f', 6, 64)
-	longitude := strconv.FormatFloat(GNSSData.Longitude, 'f', 6, 64)
+	position := lastPosition()
+	latitude := strconv.FormatFloat(position.Lattitude, 'f', 6, 64)
+	longitude := strconv.FormatFloat(position.Longitude, 'f', 6, 64)
 	if config.GpsDateTime {
-		text += "Date " + GNSSData.Date + " UTC Time " + GNSSData.Time + "\n"
+		text += "Date " + position.Date + " UTC Time " + position.Time + "\n"
 	}
 	if config.GpsLatLong {
 		text += "Latitude " + latitude + " Longitude " + longitude + "\n"

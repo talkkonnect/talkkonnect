@@ -212,8 +212,8 @@ func (b *Talkkonnect) pingconnectedserver() {
 	major, minor, patch := resp.Version.SemanticVersion()
 
 	log.Println("info: Server Address:         ", resp.Address)
-	if IsConnected {
-		log.Println("info: Current Channel:        ", b.Client.Self.Channel.Name)
+	if IsConnected.Load() {
+		log.Println("info: Current Channel:        ", b.currentChannel().name)
 	}
 	log.Println("info: Server Ping:            ", resp.Ping)
 	log.Println("info: Server Version:         ", major, ".", minor, ".", patch)
@@ -230,8 +230,7 @@ func sendviagmail(username string, password string, receiver string, subject str
 
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText = [4]string{"nil", "nil", "nil", "Sending Email"}
-			go LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("nil", "nil", "nil", "Sending Email")
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 6, OLEDStartColumn, "Sending Email")
@@ -524,13 +523,11 @@ func findMQTTButton(findMQTTButton string) mqttPubButtonStruct {
 
 func txScreen() {
 	if LCDEnabled {
-		LcdText[0] = "Online/TX"
-		LcdText[3] = "TX at " + time.Now().Format("15:04:05")
-		LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("Online/TX", "nil", "nil", "TX at "+time.Now().Format("15:04:05"))
 	}
 	if OLEDEnabled {
 		Oled.DisplayOn()
-		LCDIsDark = false
+		LCDIsDark.Store(false)
 		oledDisplay(false, 0, OLEDStartColumn, "Online/TX")
 		oledDisplay(false, 3, OLEDStartColumn, "TX at "+time.Now().Format("15:04:05"))
 		oledDisplay(false, 4, OLEDStartColumn, "")
@@ -543,8 +540,7 @@ func txScreen() {
 func rxScreen(LastSpeaker string) {
 	if LCDEnabled && Config.Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("backlight", "on")
-		lcdtext = [4]string{"nil", "", "", LastSpeaker + " " + time.Now().Format("15:04:05")}
-		LcdDisplay(lcdtext, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("nil", "nil", "nil", "nil")
 		resetBackLightTime()
 	}
 	if OLEDEnabled && Config.Global.Hardware.TargetBoard == "rpi" {
@@ -564,14 +560,11 @@ func rxScreen(LastSpeaker string) {
 
 func joinedLeftScreen(user string, info string) {
 	if LCDEnabled {
-		LcdText[0] = "Online/RX"
-		LcdText[2] = user
-		LcdText[3] = info
-		LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("Online/RX", "nil", user, info)
 	}
 	if OLEDEnabled {
 		Oled.DisplayOn()
-		LCDIsDark = false
+		LCDIsDark.Store(false)
 		oledDisplay(false, 0, OLEDStartColumn, "Online/RX")
 		oledDisplay(false, 3, OLEDStartColumn, user)
 		oledDisplay(false, 4, OLEDStartColumn, info)

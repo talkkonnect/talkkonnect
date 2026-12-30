@@ -77,21 +77,16 @@ func (b *Talkkonnect) tryDialMumbleOnce() error {
 	log.Printf("info: Connected to Server Successfully\n")
 	b.startConnectionContext()
 	b.OpenStream()
-	pstream = gumbleffmpeg.New(b.Client, gumbleffmpeg.SourceFile(""), 0)
-	IsConnected = true
+	pstream.Store(gumbleffmpeg.New(b.Client.Load(), gumbleffmpeg.SourceFile(""), 0))
+	IsConnected.Store(true)
 	return nil
 }
 
 func (b *Talkkonnect) destroyMumbleStreamIfPresent() {
-	if pstream != nil {
-		_ = pstream.Stop()
-		pstream = nil
-	}
-	if b.Stream == nil {
-		return
+	if playing := pstream.Swap(nil); playing != nil {
+		_ = playing.Stop()
 	}
 	b.Destroy()
-	b.Stream = nil
 }
 
 func (b *Talkkonnect) scheduleMumbleReconnect(reason string) {
@@ -105,15 +100,15 @@ func (b *Talkkonnect) scheduleMumbleReconnect(reason string) {
 			ctx = context.Background()
 		}
 		b.destroyMumbleStreamIfPresent()
-		IsConnected = false
+		IsConnected.Store(false)
 
 		if err := b.connectMumbleWithBackoff(ctx); err != nil {
 			log.Printf("alert: Mumble reconnect failed: %v\n", err)
 			FatalCleanUp("Unable to reconnect to Mumble after backoff: " + err.Error())
 			return
 		}
-		if Register[AccountIndex] && b.Client != nil && !b.Client.Self.IsRegistered() {
-			b.Client.Self.Register()
+		if Register[AccountIndex] && b.Client.Load() != nil && !b.Client.Load().Self.IsRegistered() {
+			b.Client.Load().Self.Register()
 			log.Println("alert: Client Is Now Registered")
 		}
 		log.Println("info: Mumble session restored after disconnect")

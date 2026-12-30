@@ -56,9 +56,9 @@ func TestInputPinsStayEnabled(t *testing.T) {
 }
 
 func TestMQTTPublishWithoutMQTT(t *testing.T) {
-	saved := MQTTClient
-	defer func() { MQTTClient = saved }()
-	MQTTClient = nil
+	saved := MQTTClient.Load()
+	defer func() { MQTTClient.Store(saved) }()
+	MQTTClient.Store(nil)
 	MQTTPublish("on")
 }
 

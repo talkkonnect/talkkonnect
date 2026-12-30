@@ -422,7 +422,7 @@ func (b *Talkkonnect) quanshengRadioToMumbleWorker(ctx context.Context, rx <-cha
 		hangTimer *time.Timer
 	)
 	stop := func(why string) {
-		if quansheng.txByRadio.Swap(false) && b.IsTransmitting {
+		if quansheng.txByRadio.Swap(false) && b.IsTransmitting.Load() {
 			b.TransmitStop(false)
 			log.Printf("info: Quansheng radio -> mumble transmit stopped (%v)\n", why)
 		}
@@ -443,11 +443,11 @@ func (b *Talkkonnect) quanshengRadioToMumbleWorker(ctx context.Context, rx <-cha
 				hangTimer.Stop()
 				hangC = nil
 			case on && !quansheng.txByRadio.Load():
-				if quansheng.radioKeyed.Load() || b.IsTransmitting {
+				if quansheng.radioKeyed.Load() || b.IsTransmitting.Load() {
 					continue // the radio is relaying mumble, or someone is already transmitting
 				}
 				b.TransmitStart()
-				if b.IsTransmitting {
+				if b.IsTransmitting.Load() {
 					quansheng.txByRadio.Store(true)
 					log.Println("info: Quansheng radio -> mumble transmit started (radio squelch open)")
 				}

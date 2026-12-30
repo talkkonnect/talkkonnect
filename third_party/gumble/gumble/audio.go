@@ -65,7 +65,7 @@ func (a AudioBuffer) writeAudio(client *Client, seq int64, final bool) error {
 	}
 
 	var targetID byte
-	if target := client.VoiceTarget; target != nil {
+	if target := client.VoiceTarget.Load(); target != nil {
 		targetID = byte(target.ID)
 	}
 	// TODO: re-enable positional audio

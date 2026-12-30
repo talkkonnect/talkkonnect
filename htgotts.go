@@ -124,21 +124,21 @@ func (b *Talkkonnect) Speak(text string, destination string, playBackVolume int,
 		if txLockedAgainst("Speech") {
 			return
 		}
-		if b.IsTransmitting {
+		if b.IsTransmitting.Load() {
 			log.Println("alert: talkkonnect was already transmitting will now stop transmitting and start the stream")
 			b.TransmitStop(false)
 		}
 
-		IsPlayStream = true
-		NowStreaming = IsPlayStream
+		IsPlayStream.Store(true)
+		NowStreaming.Store(true)
 
 		log.Println("info: Playing Recieved Text Message Into Stream as ", fileNameWithPath)
 		if Config.Global.Software.TTSMessages.TTSTone.ToneEnabled && FileExists(Config.Global.Software.TTSMessages.TTSTone.ToneFile) {
 			b.playIntoStream(Config.Global.Software.TTSMessages.TTSTone.ToneFile, float32(Config.Global.Software.TTSMessages.TTSTone.ToneVolume))
 		}
 		b.playIntoStream(fileNameWithPath, Config.Global.Software.TTSMessages.PlayVolumeIntoStream)
-		IsPlayStream = false
-		NowStreaming = IsPlayStream
+		IsPlayStream.Store(false)
+		NowStreaming.Store(false)
 	}
 
 }

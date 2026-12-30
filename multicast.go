@@ -708,17 +708,14 @@ func (m *multicastSender) OnAudioStream(e *gumble.AudioStreamEvent) {
 			if user == nil {
 				user = e.User
 			}
-			channelName := ""
-			if user.Channel != nil {
-				channelName = user.Channel.Name
-			}
-			if !multicastAllowsUser(user.Name, channelName) {
+			userName, channelName := userAndChannel(e.Client, user)
+			if !multicastAllowsUser(userName, channelName) {
 				continue
 			}
 
 			// Every listener is handed the same packet pointer, so the buffer is
 			// read-only here; feed copies what it keeps.
-			m.feed48k(key, user.Name, packet.AudioBuffer)
+			m.feed48k(key, userName, packet.AudioBuffer)
 		}
 	})
 }
@@ -753,11 +750,8 @@ func multicastAllowsUser(userName, channelName string) bool {
 // joined to. Audio heard through <listentochannels> or an incoming whisper comes
 // from elsewhere and stays off the group unless <allchannels> is set.
 func multicastIsOwnChannel(channelName string) bool {
-	b := appTalkkonnect
-	if b == nil || b.Client == nil || b.Client.Self == nil || b.Client.Self.Channel == nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(channelName), b.Client.Self.Channel.Name)
+	own := appTalkkonnect.currentChannel()
+	return own.channel != nil && strings.EqualFold(strings.TrimSpace(channelName), own.name)
 }
 
 func multicastSortedNames(set map[string]bool) []string {

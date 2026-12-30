@@ -701,8 +701,7 @@ func internetRadioLCDStatus(status string) {
 		oledDisplay(false, 7, OLEDStartColumn, s)
 	}
 	if LCDEnabled && s != "" {
-		LcdText[3] = s
-		LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("nil", "nil", "nil", s)
 	}
 }
 
@@ -718,8 +717,7 @@ func internetRadioLCDNowPlaying(name string) {
 		oledDisplay(false, 6, OLEDStartColumn, "[FM] "+line)
 	}
 	if LCDEnabled {
-		LcdText[3] = "[FM] " + line
-		LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("nil", "nil", "nil", "[FM] "+line)
 	}
 }
 

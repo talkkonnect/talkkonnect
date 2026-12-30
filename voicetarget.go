@@ -29,7 +29,7 @@ func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) {
 		return
 	}
 
-	if !IsConnected || b.Client == nil {
+	if !IsConnected.Load() || b.Client.Load() == nil {
 		log.Println("warn: Not Connected, Cannot Set Voice Target")
 		sshRemoteReplyF("Not connected to Mumble; cannot set a voice target.\n")
 		return
@@ -173,7 +173,7 @@ func (b *Talkkonnect) applyVoiceTarget(targetID uint32, users []string, channels
 	defer voiceTargetMu.Unlock()
 
 	request := voiceTargetRequest{targetID, users, channels}
-	resolved := resolveVoiceTarget(b.Client, request)
+	resolved := resolveVoiceTarget(b.Client.Load(), request)
 
 	if len(resolved.missing) > 0 {
 		missing := strings.Join(resolved.missing, ", ")
@@ -184,7 +184,7 @@ func (b *Talkkonnect) applyVoiceTarget(targetID uint32, users []string, channels
 	if len(resolved.names) == 0 {
 		// Staying on the target selected before would send this to the wrong people. It
 		// is not released on the server, an announcement may only be borrowing it.
-		b.Client.VoiceTarget = nil
+		b.Client.Load().VoiceTarget.Store(nil)
 		activeVoiceTarget = voiceTargetRequest{}
 		ClearUIVoiceTarget()
 		GPIOOutPin("voicetarget", "off")
@@ -194,8 +194,8 @@ func (b *Talkkonnect) applyVoiceTarget(targetID uint32, users []string, channels
 		return
 	}
 
-	b.Client.Send(resolved.target)
-	b.Client.VoiceTarget = resolved.target
+	b.Client.Load().Send(resolved.target)
+	b.Client.Load().VoiceTarget.Store(resolved.target)
 	activeVoiceTarget = request
 	log.Printf("debug: Voice Target %v Set to %v\n", targetID, strings.Join(resolved.names, ", "))
 
@@ -219,11 +219,11 @@ func (b *Talkkonnect) refreshVoiceTarget() {
 }
 
 func (b *Talkkonnect) refreshVoiceTargetLocked() {
-	if b.Client == nil || b.Client.VoiceTarget == nil || b.Client.VoiceTarget.ID != activeVoiceTarget.ID {
+	if b.Client.Load() == nil || b.Client.Load().VoiceTarget.Load() == nil || b.Client.Load().VoiceTarget.Load().ID != activeVoiceTarget.ID {
 		return
 	}
-	resolved := resolveVoiceTarget(b.Client, activeVoiceTarget)
-	b.Client.Send(resolved.target)
+	resolved := resolveVoiceTarget(b.Client.Load(), activeVoiceTarget)
+	b.Client.Load().Send(resolved.target)
 	RecordUIVoiceTarget(activeVoiceTarget.ID, resolved.kind, resolved.names...)
 	if len(resolved.names) == 0 {
 		log.Printf("warn: Nobody of Voice Target %v Is on the Server Anymore\n", activeVoiceTarget.ID)
@@ -266,15 +266,15 @@ func (b *Talkkonnect) voiceTargetChannelChanged(e *gumble.ChannelChangeEvent) {
 func (b *Talkkonnect) borrowVoiceTarget() (restore func()) {
 	voiceTargetMu.Lock()
 	defer voiceTargetMu.Unlock()
-	client, target, request, ui := b.Client, b.Client.VoiceTarget, activeVoiceTarget, uiVoiceTargetSnapshot()
+	client, target, request, ui := b.Client.Load(), b.Client.Load().VoiceTarget.Load(), activeVoiceTarget, uiVoiceTargetSnapshot()
 
 	return func() {
 		voiceTargetMu.Lock()
 		defer voiceTargetMu.Unlock()
-		if b.Client != client {
+		if b.Client.Load() != client {
 			return // reconnected meanwhile, the server has forgotten the target
 		}
-		client.VoiceTarget = target
+		client.VoiceTarget.Store(target)
 		activeVoiceTarget = request
 		restoreUIVoiceTarget(ui)
 		if target == nil {
@@ -290,7 +290,7 @@ func (b *Talkkonnect) borrowVoiceTarget() (restore func()) {
 func (b *Talkkonnect) useJoinedChannel() {
 	voiceTargetMu.Lock()
 	defer voiceTargetMu.Unlock()
-	b.Client.VoiceTarget = nil
+	b.Client.Load().VoiceTarget.Store(nil)
 }
 
 // clearVoiceTarget drops whatever voice target is selected so transmitted audio
@@ -302,15 +302,15 @@ func (b *Talkkonnect) clearVoiceTarget(message string) {
 	voiceTargetMu.Lock()
 	defer voiceTargetMu.Unlock()
 	activeVoiceTarget = voiceTargetRequest{}
-	if IsConnected && b.Client != nil {
+	if IsConnected.Load() && b.Client.Load() != nil {
 		// Re-registering the slot with no entries releases it on the server, so a
 		// stale registration cannot come back to life. IDs outside 1..30 are not
 		// real slots (31 is gumble's loopback target) and must not be sent.
-		if vt := b.Client.VoiceTarget; vt != nil && vt.ID >= 1 && vt.ID <= 30 {
-			b.Client.Send(&gumble.VoiceTarget{ID: vt.ID})
+		if vt := b.Client.Load().VoiceTarget.Load(); vt != nil && vt.ID >= 1 && vt.ID <= 30 {
+			b.Client.Load().Send(&gumble.VoiceTarget{ID: vt.ID})
 		}
 		// A nil client target makes gumble transmit on target 0, normal talking.
-		b.Client.VoiceTarget = nil
+		b.Client.Load().VoiceTarget.Store(nil)
 	}
 
 	ClearUIVoiceTarget()

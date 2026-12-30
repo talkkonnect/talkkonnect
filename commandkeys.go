@@ -38,9 +38,9 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
-	hd44780 "github.com/talkkonnect/go-hd44780"
 	"github.com/talkkonnect/volume-go"
 )
 
@@ -103,8 +103,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 			sshRemoteReplyF("Output device unmuted.\n")
 			if Config.Global.Hardware.TargetBoard == "rpi" {
 				if LCDEnabled {
-					LcdText = [4]string{"nil", "nil", "nil", "UnMuted"}
-					LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+					showLCD("nil", "nil", "nil", "UnMuted")
 				}
 				if OLEDEnabled {
 					oledDisplay(false, 6, OLEDStartColumn, "Unmuted")
@@ -121,8 +120,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 			sshRemoteReplyF("Output device muted.\n")
 			if Config.Global.Hardware.TargetBoard == "rpi" {
 				if LCDEnabled {
-					LcdText = [4]string{"nil", "nil", "nil", "Muted"}
-					LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+					showLCD("nil", "nil", "nil", "Muted")
 				}
 				if OLEDEnabled {
 					oledDisplay(false, 6, OLEDStartColumn, "Muted")
@@ -144,8 +142,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 		sshRemoteReplyF("Output device muted.\n")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Muted"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Muted")
 
 				if OLEDEnabled {
 					oledDisplay(false, 6, OLEDStartColumn, "Muted")
@@ -166,8 +163,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 		sshRemoteReplyF("Output device unmuted.\n")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "UnMuted"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "UnMuted")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Unmuted")
@@ -189,8 +185,7 @@ func (b *Talkkonnect) cmdCurrentRXVolume() {
 	TTSEvent("currentrxvolumelevel")
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText = [4]string{"nil", "nil", "nil", "Volume " + strconv.Itoa(OrigVolume)}
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("nil", "nil", "nil", "Volume "+strconv.Itoa(OrigVolume))
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(OrigVolume))
@@ -217,8 +212,7 @@ func (b *Talkkonnect) cmdVolumeRXUp() {
 		sshRemoteReplyF("Volume UP (+) now at %d%%\n", origVolume)
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Volume + " + strconv.Itoa(origVolume)}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Volume + "+strconv.Itoa(origVolume))
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(origVolume))
@@ -231,8 +225,7 @@ func (b *Talkkonnect) cmdVolumeRXUp() {
 		sshRemoteReplyF("Already at maximum volume.\n")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Max Vol"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Max Vol")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Max Vol")
@@ -261,8 +254,7 @@ func (b *Talkkonnect) cmdVolumeRXDown() {
 		sshRemoteReplyF("Volume DOWN (-) now at %d%%\n", origVolume)
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Volume - " + strconv.Itoa(origVolume)}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Volume - "+strconv.Itoa(origVolume))
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(origVolume))
@@ -275,8 +267,7 @@ func (b *Talkkonnect) cmdVolumeRXDown() {
 		sshRemoteReplyF("Already at minimum volume.\n")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Min Vol"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Min Vol")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Min Vol")
@@ -300,8 +291,7 @@ func (b *Talkkonnect) cmdCurrentTXVolume() {
 	TTSEvent("currenttxvolumelevel")
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText = [4]string{"nil", "nil", "nil", "Volume " + strconv.Itoa(OrigVolume)}
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("nil", "nil", "nil", "Volume "+strconv.Itoa(OrigVolume))
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(OrigVolume))
@@ -327,8 +317,7 @@ func (b *Talkkonnect) cmdVolumeTXUp() {
 		log.Println("info: Volume UP (+) Now At ", origVolume, "%")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Volume + " + strconv.Itoa(origVolume)}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Volume + "+strconv.Itoa(origVolume))
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(origVolume))
@@ -340,8 +329,7 @@ func (b *Talkkonnect) cmdVolumeTXUp() {
 		log.Println("info: Already at Maximum Possible Volume")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Max Vol"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Max Vol")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Max Vol")
@@ -369,8 +357,7 @@ func (b *Talkkonnect) cmdVolumeTXDown() {
 		log.Println("info: Volume Down (-) Now At ", origVolume, "%")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Volume - " + strconv.Itoa(origVolume)}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Volume - "+strconv.Itoa(origVolume))
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Volume "+strconv.Itoa(origVolume))
@@ -382,8 +369,7 @@ func (b *Talkkonnect) cmdVolumeTXDown() {
 		log.Println("info: Already at Maximum Possible Volume")
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"nil", "nil", "nil", "Min Vol"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "nil", "nil", "Min Vol")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 6, OLEDStartColumn, "Min Vol")
@@ -409,9 +395,8 @@ func (b *Talkkonnect) cmdStartTransmitting() {
 
 	TTSEvent("starttransmitting")
 
-	if IsPlayStream {
-		IsPlayStream = false
-		NowStreaming = false
+	if IsPlayStream.Swap(false) {
+		NowStreaming.Store(false)
 
 		var eventSound EventSoundStruct = findEventSound("stream")
 		if eventSound.Enabled {
@@ -421,7 +406,7 @@ func (b *Talkkonnect) cmdStartTransmitting() {
 		}
 	}
 
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		time.Sleep(100 * time.Millisecond)
 		b.TransmitStart()
 	} else {
@@ -437,9 +422,8 @@ func (b *Talkkonnect) cmdStopTransmitting() {
 
 	TTSEvent("stoptransmitting")
 
-	if IsPlayStream {
-		IsPlayStream = false
-		NowStreaming = false
+	if IsPlayStream.Swap(false) {
+		NowStreaming.Store(false)
 
 		var eventSound EventSoundStruct = findEventSound("stream")
 		if eventSound.Enabled {
@@ -449,7 +433,7 @@ func (b *Talkkonnect) cmdStopTransmitting() {
 		}
 	}
 
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		time.Sleep(100 * time.Millisecond)
 		b.TransmitStop(true)
 	} else {
@@ -463,9 +447,10 @@ func (b *Talkkonnect) cmdListOnlineUsers() {
 
 	TTSEvent("listonlineusers")
 
-	if IsConnected {
-		log.Printf("info: Channel %#v Has %d Online User(s)", b.Client.Self.Channel.Name, len(b.Client.Self.Channel.Users))
-		sshRemoteReplyF("Channel %q has %d online user(s)\n", b.Client.Self.Channel.Name, len(b.Client.Self.Channel.Users))
+	if IsConnected.Load() {
+		channel := b.currentChannel()
+		log.Printf("info: Channel %#v Has %d Online User(s)", channel.name, channel.users)
+		sshRemoteReplyF("Channel %q has %d online user(s)\n", channel.name, channel.users)
 	}
 	b.ListUsers()
 	// b.ParticipantLEDUpdate(true)
@@ -484,15 +469,15 @@ func (b *Talkkonnect) cmdPlayback() {
 		return
 	}
 
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		log.Println("alert: talkkonnect was already transmitting will now stop transmitting and start the stream")
 		b.TransmitStop(false)
 	}
 
-	IsPlayStream = !IsPlayStream
-	NowStreaming = IsPlayStream
+	play := toggle(&IsPlayStream)
+	NowStreaming.Store(play)
 
-	if IsPlayStream && Config.Global.Software.Settings.StreamSendMessage {
+	if play && Config.Global.Software.Settings.StreamSendMessage {
 		b.SendMessage(fmt.Sprintf("%s Streaming", b.Username), false)
 	}
 
@@ -531,8 +516,7 @@ func (b *Talkkonnect) cmdGPSPosition() {
 
 			if Config.Global.Hardware.GPS.Enabled {
 				if Config.Global.Hardware.LCD.Enabled && (Config.Global.Hardware.GPS.GpsDisplayShow || Config.Global.Hardware.Traccar.DeviceScreenEnabled) {
-					LcdText = [4]string{"nil", "GPS ERR1", "GPS Device Error", ""}
-					go hd44780.LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+					showLCD("nil", "GPS ERR1", "GPS Device Error", "")
 				}
 				if Config.Global.Hardware.OLED.Enabled {
 					oledDisplay(false, 4, OLEDStartColumn, "GPS ERR1 "+time.Now().Format("15:04:05"))
@@ -567,8 +551,7 @@ func (b *Talkkonnect) cmdGPSPosition() {
 
 		if Config.Global.Hardware.GPS.Enabled {
 			if Config.Global.Hardware.LCD.Enabled && (Config.Global.Hardware.GPS.GpsDisplayShow || Config.Global.Hardware.Traccar.DeviceScreenEnabled) {
-				LcdText = [4]string{"nil", "GPS ERR2", "No Good GPS Reading", ""}
-				go hd44780.LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("nil", "GPS ERR2", "No Good GPS Reading", "")
 			}
 			if Config.Global.Hardware.OLED.Enabled {
 				oledDisplay(false, 4, OLEDStartColumn, "GPS ERR2 "+time.Now().Format("15:04:05"))
@@ -618,14 +601,7 @@ func (b *Talkkonnect) cmdConnPreviousServer() {
 
 	TTSEvent("previousserver")
 
-	if AccountCount > 1 {
-		if AccountIndex > 0 {
-			AccountIndex--
-		} else {
-			AccountIndex = AccountCount - 1
-		}
-		modifyXMLTagServerHopping(ConfigXMLFile, AccountIndex)
-	}
+	hopServer(-1)
 }
 
 func (b *Talkkonnect) cmdClearScreen() {
@@ -633,13 +609,12 @@ func (b *Talkkonnect) cmdClearScreen() {
 	log.Printf("debug: Ctrl-L Pressed Cleared Screen \n")
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText = [4]string{"nil", "nil", "nil", "nil"}
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("nil", "nil", "nil", "nil")
 		}
 
 		if OLEDEnabled {
 			Oled.DisplayOn()
-			LCDIsDark = false
+			LCDIsDark.Store(false)
 			oledDisplay(true, 0, 0, "")
 		}
 	}
@@ -693,25 +668,33 @@ func (b *Talkkonnect) cmdPingServers() {
 	b.pingServers()
 }
 
+var serverHops atomic.Int64 // asked for so far, up minus down
+
+// hopServer restarts talkkonnect with another account. AccountIndex stays as it is: this
+// connection is in use until then, and for good when the config cannot be changed.
+func hopServer(step int64) {
+	if AccountCount < 2 {
+		return
+	}
+	next := (int64(AccountIndex) + serverHops.Add(step)) % int64(AccountCount)
+	if next < 0 {
+		next += int64(AccountCount)
+	}
+	modifyXMLTagServerHopping(ConfigXMLFile, int(next))
+}
+
 func (b *Talkkonnect) cmdConnNextServer() {
 	log.Println("info: Next Server Requested Killing This Session, talkkonnect should be restarted by systemd")
 
 	TTSEvent("nextserver")
 
-	if AccountCount > 1 {
-		if AccountIndex < AccountCount-1 {
-			AccountIndex++
-		} else {
-			AccountIndex = 0
-		}
-		modifyXMLTagServerHopping(ConfigXMLFile, AccountIndex)
-	}
+	hopServer(1)
 }
 
 func (b *Talkkonnect) cmdRepeatTxLoop() {
 	log.Printf("debug: Ctrl-R Pressed \n")
 	log.Println("info: Repeat TX Test Requested")
-	isrepeattx = !isrepeattx
+	toggle(&isrepeattx)
 	go b.repeatTx()
 }
 

@@ -14,8 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	hd44780 "github.com/talkkonnect/go-hd44780"
 )
 
 const (
@@ -261,8 +259,7 @@ func showTraccar(title string, position GNSSDataStruct) {
 	latitude, longitude, course := fmt.Sprintf("%f", position.Lattitude), fmt.Sprintf("%f", position.Longitude), fmt.Sprintf("%f", position.Course)
 	speed := fmt.Sprintf("%.2f", position.Speed*1.852)
 	if Config.Global.Hardware.LCD.Enabled && Config.Global.Hardware.Traccar.DeviceScreenEnabled {
-		LcdText = [4]string{"nil", title + " " + time.Now().Format("15:04:05"), "lat:" + latitude + " c:" + course, "lon:" + longitude + " s:" + speed}
-		go hd44780.LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("nil", title+" "+time.Now().Format("15:04:05"), "lat:"+latitude+" c:"+course, "lon:"+longitude+" s:"+speed)
 	}
 	if Config.Global.Hardware.OLED.Enabled {
 		oledDisplay(false, 4, OLEDStartColumn, title+" "+position.DateTime.Format("15:04:05"))

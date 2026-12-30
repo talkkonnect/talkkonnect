@@ -49,8 +49,8 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 	}
 
 	requestAllPermissions(e.Client)
-	b.Client = e.Client // before IsConnected, which tells other goroutines they may use it
-	IsConnected = true
+	b.Client.Store(e.Client) // before IsConnected, which tells other goroutines they may use it
+	IsConnected.Store(true)
 	//MyLedStripOnlineLEDOn()
 	ConnectAttempts = 1
 
@@ -58,10 +58,10 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 	if len(Tokens[AccountIndex]) > 0 {
 		ATokens := make(gumble.AccessTokens, len(Tokens[AccountIndex]))
 		copy(ATokens[:], Tokens[AccountIndex])
-		b.Client.Send(ATokens)
+		b.Client.Load().Send(ATokens)
 	}
 
-	log.Printf("info: Connected to %s Address %s on attempt %d index [%d] ", b.Name, b.Client.Conn.RemoteAddr(), b.ConnectAttempts, AccountIndex)
+	log.Printf("info: Connected to %s Address %s on attempt %d index [%d] ", b.Name, b.Client.Load().Conn.RemoteAddr(), b.ConnectAttempts, AccountIndex)
 
 	if e.WelcomeMessage != nil {
 		var tmessage string = fmt.Sprintf("%v", esc(*e.WelcomeMessage))
@@ -75,16 +75,13 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText = [4]string{"nil", "nil", "nil", "nil"}
-			LcdText[0] = b.Name //b.Address
-			LcdText[1] = "(" + strconv.Itoa(len(b.Client.Self.Channel.Users)) + ")" + b.Client.Self.Channel.Name
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD(b.Name, "("+strconv.Itoa(len(b.Client.Load().Self.Channel.Users))+")"+b.Client.Load().Self.Channel.Name, "nil", "nil")
 		}
 		if OLEDEnabled {
-			LCDIsDark = false
+			LCDIsDark.Store(false)
 			oledDisplay(true, 0, 0, "")                    // clear the screen
 			oledDisplay(false, 0, OLEDStartColumn, b.Name) //b.Address
-			oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(len(b.Client.Self.Channel.Users))+")"+b.Client.Self.Channel.Name)
+			oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(len(b.Client.Load().Self.Channel.Users))+")"+b.Client.Load().Self.Channel.Name)
 			oledDisplay(false, 6, OLEDStartColumn, "Please Visit")
 			oledDisplay(false, 7, OLEDStartColumn, "www.talkkonnect.com")
 		}
@@ -92,7 +89,6 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 
 	if b.ChannelName != "" {
 		b.ChangeChannel(b.ChannelName)
-		prevChannelID = b.Client.Self.Channel.ID
 	}
 }
 
@@ -125,7 +121,7 @@ func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {
 		reason = "[user]"
 	}
 
-	IsConnected = false
+	IsConnected.Store(false)
 	// The server holds voice targets per session, so whatever was set is gone.
 	ClearUIVoiceTarget()
 	//MyLedStripOnlineLEDOff()
@@ -155,6 +151,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 		}
 	}
 
+	var tmessage string
 	if len(cleanstring(e.Message)) > 105 {
 		log.Println("warn: Message Too Long to Be Displayed on Screen")
 		tmessage = strings.TrimSpace(cleanstring(e.Message)[:105])
@@ -196,9 +193,7 @@ func (b *Talkkonnect) OnTextMessage(e *gumble.TextMessageEvent) {
 
 	if Config.Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			LcdText[0] = "Msg From " + sender
-			LcdText[1] = tmessage
-			LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("Msg From "+sender, tmessage, "nil", "nil")
 		}
 		if OLEDEnabled {
 			oledDisplay(false, 2, OLEDStartColumn, "Msg From "+sender)
@@ -299,7 +294,7 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 	//128 UserChangeChannel
 	if e.Type.Has(128) {
 		if OLEDEnabled {
-			oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(len(b.Client.Self.Channel.Users))+")"+b.Client.Self.Channel.Name)
+			oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(len(b.Client.Load().Self.Channel.Users))+")"+b.Client.Load().Self.Channel.Name)
 		}
 		info = info + "[changed channel]"
 		if !e.Type.Has(1) {
@@ -339,7 +334,7 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 
 	if e.Type.Has(1) || e.Type.Has(2) || e.Type.Has(128) {
 		prevSnap := prevParticipantCount
-		currSnap := len(b.Client.Self.Channel.Users)
+		currSnap := len(b.Client.Load().Self.Channel.Users)
 		if currSnap > 1 && currSnap != prevSnap {
 			GPIOOutPin("participants", "on")
 			participantsLED = true
@@ -354,13 +349,11 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 			b.BackLightTimer()
 			if Config.Global.Hardware.TargetBoard == "rpi" {
 				if LCDEnabled {
-					LcdText[0] = "Online/RX" //b.Name
-					LcdText[1] = "(" + strconv.Itoa(currSnap) + ")" + b.Client.Self.Channel.Name
-					LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+					showLCD("Online/RX", "("+strconv.Itoa(currSnap)+")"+b.Client.Load().Self.Channel.Name, "nil", "nil")
 				}
 				if OLEDEnabled {
 					oledDisplay(false, 0, OLEDStartColumn, "Online/RX") //b.Name
-					oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(currSnap)+")"+b.Client.Self.Channel.Name)
+					oledDisplay(false, 1, OLEDStartColumn, "("+strconv.Itoa(currSnap)+")"+b.Client.Load().Self.Channel.Name)
 					oledDisplay(false, 6, OLEDStartColumn, "Please Visit")
 					oledDisplay(false, 7, OLEDStartColumn, "www.talkkonnect.com")
 				}
@@ -425,9 +418,9 @@ func (b *Talkkonnect) OnUserChange(e *gumble.UserChangeEvent) {
 			}(userName, hasDisconnect, hasChannel, prevSnap, currSnap, ttsVol, ttsLang)
 		}
 
-		if e.User != nil && b.Client.Self.Channel.Name == e.User.Channel.Name {
+		if e.User != nil && b.Client.Load().Self.Channel.Name == e.User.Channel.Name {
 			b.BackLightTimer()
-			if e.User.Name != b.Client.Self.Name {
+			if e.User.Name != b.Client.Load().Self.Name {
 				log.Printf("info: This Channel %v User %v, type bin=%v, type char info=%v\n", e.User.Channel.Name, e.User.Name, e.Type, info)
 				go joinedLeftScreen(e.User.Name, shortInfo)
 				return

@@ -153,9 +153,18 @@ func pcmFromBytes(raw []byte) []int16 {
 	return pcm
 }
 
+// txAudioConfigMu guards <txaudio>, which VOX on and off and a reload of the config change.
+var txAudioConfigMu sync.RWMutex
+
+func txAudioConfig() TXAudioConfig {
+	txAudioConfigMu.RLock()
+	defer txAudioConfigMu.RUnlock()
+	return Config.Global.Software.Settings.TXAudio
+}
+
 // txAudioActive reports if the microphone needs more than being passed on as it is.
 func (s *Stream) txAudioActive() bool {
-	config := &Config.Global.Software.Settings.TXAudio
+	config := txAudioConfig()
 	return config.NoiseSuppression.Enabled || config.AGC.Enabled || vox.keyed.Load() || len(s.micPending) > 0
 }
 
@@ -163,10 +172,10 @@ func (s *Stream) txAudioActive() bool {
 // started the transmission, the words that did so are still in micPending and go first; what
 // follows then stays that much behind, so that nothing has to be sent faster than speech.
 func (s *Stream) sendProcessed(outgoing chan<- gumble.AudioBuffer, frameSize int) {
-	config := Config.Global.Software.Settings.TXAudio
+	config := txAudioConfig()
 	voxConfig := config.VOX.withDefaults()
-	for s.deviceSource.CapturedSamples() >= uint32(frameSize) {
-		frame := pcmFromBytes(s.deviceSource.CaptureSamples(uint32(frameSize)))
+	for raw := s.captureRecorded(frameSize); raw != nil; raw = s.captureRecorded(frameSize) {
+		frame := pcmFromBytes(raw)
 		if s.mic.process(frame, config) >= voxConfig.ThresholdDBFS-voxReleaseDB {
 			vox.lastVoice.Store(time.Now().UnixNano())
 		}
@@ -224,7 +233,7 @@ func (b *Talkkonnect) startVOX(ctx context.Context) {
 
 // step does what is due now and returns when it wants to be called again.
 func (v *voxMonitor) step() time.Duration {
-	config := Config.Global.Software.Settings.TXAudio
+	config := txAudioConfig()
 	config.VOX = config.VOX.withDefaults()
 
 	if vox.keyed.Load() {
@@ -243,7 +252,7 @@ func (v *voxMonitor) step() time.Duration {
 // watchTransmission ends the transmission that VOX has started after the last word.
 func (v *voxMonitor) watchTransmission(config VOXConfig) {
 	switch {
-	case !v.b.IsTransmitting: // somebody else ended it, do not start again in mid-sentence
+	case !v.b.IsTransmitting.Load(): // somebody else ended it, do not start again in mid-sentence
 		v.needQuiet = true
 	case txLocked.Load(): // a panic alert has taken over
 	case time.Since(v.keyedAt) > time.Duration(config.MaxTXSecs)*time.Second:
@@ -264,9 +273,9 @@ func (v *voxMonitor) listen(config TXAudioConfig) bool {
 	micMu.Lock()
 	defer micMu.Unlock()
 
-	s := v.b.Stream
-	if !config.VOX.Enabled || !IsConnected || s == nil || v.b.IsTransmitting || txLocked.Load() {
-		if v.listening != nil && v.listening == s && !v.b.IsTransmitting && s.deviceSource != nil {
+	s := v.b.Stream.Load()
+	if !config.VOX.Enabled || !IsConnected.Load() || s == nil || v.b.IsTransmitting.Load() || txLocked.Load() {
+		if v.listening != nil && v.listening == s && !v.b.IsTransmitting.Load() && s.deviceSource != nil {
 			s.deviceSource.CaptureStop()
 		}
 		v.listening = nil
@@ -297,7 +306,7 @@ func (v *voxMonitor) listen(config TXAudioConfig) bool {
 	s.deviceSource.CaptureStart() // does nothing unless a transmission has just stopped it
 
 	// The speaker is loud in the microphone unless there is a headset.
-	deaf := !config.VOX.WhileReceiving && (ReceivingVoice || IsPlayStream || InternetRadioStatusSnapshot().Playing || globalReplay.playing.Load())
+	deaf := !config.VOX.WhileReceiving && (ReceivingVoice.Load() || IsPlayStream.Load() || InternetRadioStatusSnapshot().Playing || globalReplay.playing.Load())
 	frameMs := int(time.Duration(size) * time.Second / gumble.AudioSampleRate / time.Millisecond)
 	for s.deviceSource.CapturedSamples() >= size {
 		frame := pcmFromBytes(s.deviceSource.CaptureSamples(size))
@@ -346,7 +355,7 @@ func (v *voxMonitor) transmit(config VOXConfig) {
 	vox.lastVoice.Store(v.keyedAt.UnixNano())
 	vox.keyed.Store(true)
 	v.b.TransmitStart()
-	if !v.b.IsTransmitting { // refused, or the microphone is gone
+	if !v.b.IsTransmitting.Load() { // refused, or the microphone is gone
 		vox.keyed.Store(false)
 		v.needQuiet = true
 	}
@@ -354,11 +363,13 @@ func (v *voxMonitor) transmit(config VOXConfig) {
 
 func (b *Talkkonnect) cmdVOXOn()     { setVOX(true) }
 func (b *Talkkonnect) cmdVOXOff()    { setVOX(false) }
-func (b *Talkkonnect) cmdVOXToggle() { setVOX(!Config.Global.Software.Settings.TXAudio.VOX.Enabled) }
+func (b *Talkkonnect) cmdVOXToggle() { setVOX(!txAudioConfig().VOX.Enabled) }
 
 // setVOX lasts until the config is loaded again.
 func setVOX(on bool) {
+	txAudioConfigMu.Lock()
 	Config.Global.Software.Settings.TXAudio.VOX.Enabled = on
+	txAudioConfigMu.Unlock()
 	state := "off"
 	if on {
 		state = "on"
@@ -375,7 +386,7 @@ func voxInput(state uint, pushbutton bool) {
 		if state != 0 {
 			return // released
 		}
-		on = !Config.Global.Software.Settings.TXAudio.VOX.Enabled
+		on = !txAudioConfig().VOX.Enabled
 	}
 	setVOX(on)
 	if on {
@@ -411,7 +422,7 @@ func (b *Talkkonnect) bottomCLIHandleVOXLine(w io.Writer, line string) {
 }
 
 func txAudioStatus() []string {
-	config := Config.Global.Software.Settings.TXAudio
+	config := txAudioConfig()
 	out := []string{"TX noise suppression: off", "TX AGC: off", "VOX: off"}
 	if config.NoiseSuppression.Enabled {
 		reduction := math.Abs(config.NoiseSuppression.ReductionDB)

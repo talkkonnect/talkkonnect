@@ -11,7 +11,10 @@ import (
 
 // txTest returns a connected unit with a microphone that delivers silence.
 func txTest(t *testing.T) *Talkkonnect {
-	savedConfig, savedConnected, savedStream, savedPlay := Config, IsConnected, pstream, IsPlayStream
+	savedConfig := Config
+	savedConnected := IsConnected.Load()
+	savedStream := pstream.Load()
+	savedPlay := IsPlayStream.Load()
 	reset := func() {
 		TXLockOut.Store(false)
 		txLocked.Store(false)
@@ -19,16 +22,21 @@ func txTest(t *testing.T) *Talkkonnect {
 	}
 	reset()
 	t.Cleanup(func() {
-		Config, IsConnected, pstream, IsPlayStream = savedConfig, savedConnected, savedStream, savedPlay
+		stopTXTimeout()
+		txTimeoutEnding.Wait()
+		Config = savedConfig
+		IsConnected.Store(savedConnected)
+		pstream.Store(savedStream)
+		IsPlayStream.Store(savedPlay)
 		reset()
 	})
 	Config = ConfigStruct{}
 	client, _ := dialTestMumble(t, gumble.NewConfig(), nil)
-	IsConnected = true
+	IsConnected.Store(true)
 	microphone := openal.CaptureOpenDevice("no such device", gumble.AudioSampleRate, openal.FormatMono16, gumble.AudioDefaultFrameSize)
-	b := &Talkkonnect{Client: client, Stream: &Stream{client: client, deviceSource: microphone, sourceFrameSize: gumble.AudioDefaultFrameSize}}
+	b := testUnit(client, &Stream{client: client, deviceSource: microphone, sourceFrameSize: gumble.AudioDefaultFrameSize})
 	t.Cleanup(func() {
-		if b.IsTransmitting {
+		if b.IsTransmitting.Load() {
 			b.stopTransmitting()
 		}
 	})
@@ -49,10 +57,10 @@ func TestTxLockoutHoldsForEverySource(t *testing.T) {
 			Config.Global.Software.Settings.TXLockOut = test.configured
 			TXLockOut.Store(test.speaking)
 			start(b)
-			if b.IsTransmitting != test.want {
-				t.Errorf("%s, txlockout %v, speaking %v: transmitting = %v", name, test.configured, test.speaking, b.IsTransmitting)
+			if b.IsTransmitting.Load() != test.want {
+				t.Errorf("%s, txlockout %v, speaking %v: transmitting = %v", name, test.configured, test.speaking, b.IsTransmitting.Load())
 			}
-			if b.IsTransmitting {
+			if b.IsTransmitting.Load() {
 				b.TransmitStop(false)
 			}
 		}
@@ -79,7 +87,7 @@ func TestPanicTransmitsDespiteTxLockout(t *testing.T) {
 	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
 	TXLockOut.Store(true)
 	b.TxLockTimer()
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("the panic alert was held back")
 	}
 }
@@ -88,17 +96,17 @@ func TestNothingCutsIntoThePanicAlert(t *testing.T) {
 	b := txTest(t)
 	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
 	b.TxLockTimer()
-	IsPlayStream = false
-	source := b.Stream.sourceStop
+	IsPlayStream.Store(false)
+	source := b.Stream.Load().sourceStop
 	b.cmdStopTransmitting()
 	b.cmdPlayback()
-	IsPlayStream = true
+	IsPlayStream.Store(true)
 	b.playIntoStream("beacon.wav", 50)
 	b.playFileIntoMumbleStream("soundfiles/rogerbeeps/Comet.wav", 50)
-	if !b.IsTransmitting || b.Stream.sourceStop != source || source == nil {
+	if !b.IsTransmitting.Load() || b.Stream.Load().sourceStop != source || source == nil {
 		t.Error("the microphone was closed")
 	}
-	if IsPlayStream {
+	if IsPlayStream.Load() {
 		t.Error("left streaming on")
 	}
 }
@@ -117,11 +125,11 @@ func TestDisconnectEndsThePanicLock(t *testing.T) {
 	time.Sleep(1200 * time.Millisecond)
 	txLockMu.Lock() // the timer is done
 	defer txLockMu.Unlock()
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("the timer of the alert ended a later transmission")
 	}
 	b.TransmitStop(false)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("cannot stop transmitting")
 	}
 }

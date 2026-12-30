@@ -52,7 +52,7 @@ func oledDisplay(OledClear bool, OledRow int, OledColumn int, OledOriginalText s
 
 	OledText := stripRegex(OledOriginalText)
 
-	if !OledClear && len(OledText) > 0 && LCDIsDark {
+	if !OledClear && len(OledText) > 0 && LCDIsDark.Load() {
 		Oled.DisplayOn()
 	}
 
@@ -87,8 +87,37 @@ func oledDisplay(OledClear bool, OledRow int, OledColumn int, OledOriginalText s
 	mutex.Unlock()
 }
 
-func LcdDisplay(lcdtextshow [4]string, PRSPin int, PEPin int, PD4Pin int, PD5Pin int, PD6Pin int, PD7Pin int, LCDInterfaceType string, LCDI2CAddress byte) {
-	go hd44780.LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+var (
+	lcdMu     sync.Mutex // guards lcdRows
+	lcdRows   = [4]string{"nil", "nil", "nil", "nil"}
+	lcdDrawMu sync.Mutex // one goroutine at a time draws
+)
+
+// showLCD changes the rows of the LCD in the background, "nil" leaves a row as it is. What
+// has not been drawn yet is kept until its turn, so that the display ends up with the text
+// of the last call for each row.
+func showLCD(rows ...string) {
+	lcdMu.Lock()
+	for i, row := range rows {
+		if row != "nil" {
+			lcdRows[i] = row
+		}
+	}
+	lcdMu.Unlock()
+	go func() {
+		lcdDrawMu.Lock()
+		defer lcdDrawMu.Unlock()
+		hd44780.LcdDisplay(takeLCDRows(), LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+	}()
+}
+
+// takeLCDRows returns what is to be drawn, once.
+func takeLCDRows() [4]string {
+	lcdMu.Lock()
+	defer lcdMu.Unlock()
+	rows := lcdRows
+	lcdRows = [4]string{"nil", "nil", "nil", "nil"}
+	return rows
 }
 
 func (b *Talkkonnect) sevenSegment(function string, value string) {

@@ -13,9 +13,15 @@ import (
 // Channels that exist before connecting raise no channel change event, so channel
 // up/down and scanning skipped them and /uistatus did not show the channel tree.
 func TestChannelsFromBeforeConnecting(t *testing.T) {
-	savedMap, savedTokens, savedIndex, savedConnected := AccessableChannelMap, Tokens, AccountIndex, IsConnected
+	savedMap := AccessableChannelMap
+	savedTokens := Tokens
+	savedIndex := AccountIndex
+	savedConnected := IsConnected.Load()
 	t.Cleanup(func() {
-		AccessableChannelMap, Tokens, AccountIndex, IsConnected = savedMap, savedTokens, savedIndex, savedConnected
+		AccessableChannelMap = savedMap
+		Tokens = savedTokens
+		AccountIndex = savedIndex
+		IsConnected.Store(savedConnected)
 	})
 	AccessableChannelMap = map[int]string{77: "from the previous server"}
 	Tokens, AccountIndex = make([]gumble.AccessTokens, 1), 0

@@ -847,15 +847,15 @@ var RotaryFunctions []rotaryFunctionsStruct
 
 // Generic Global State Variables
 var (
-	KillHeartBeat           bool
-	IsPlayStream            bool
-	IsConnected             bool
+	KillHeartBeat           atomic.Bool
+	IsPlayStream            atomic.Bool
+	IsConnected             atomic.Bool
 	Streaming               bool
-	HTTPServRunning         bool
-	NowStreaming            bool
+	HTTPServRunning         atomic.Bool
+	NowStreaming            atomic.Bool
 	InStreamTalking         bool
 	InStreamSource          bool
-	LCDIsDark               bool
+	LCDIsDark               atomic.Bool
 	TXLockOut               atomic.Bool // somebody is speaking
 	IsPlaying               bool
 )
@@ -866,23 +866,19 @@ var (
 	ConnectAttempts int
 	AccountIndex    int
 	GenericCounter  int
-	ChannelAction   string
 )
 
 // Generic Global Timer Variables
 var (
 	BackLightTime    = time.NewTicker(5 * time.Second)
-	BackLightTimePtr = &BackLightTime
 	StartTime        = time.Now()
 	LastTime         = now.Unix()
 	TalkedTicker     = time.NewTicker(time.Millisecond * 200)
 	Talking          = make(chan talkingStruct, 256)
 	BeaconTime       = time.NewTicker(100 * time.Second)
-	BeaconTimePtr    = &BeaconTime
 )
 
 var (
-	LcdText = [4]string{"nil", "nil", "nil", "nil"}
 	//	MyLedStrip *LedStrip
 	USBKeyMap            = make(map[rune]KBStruct)
 	TTYKeyMap            = make(map[rune]KBStruct)
@@ -905,7 +901,7 @@ var (
 	Ident                 []string
 	Tokens                []gumble.AccessTokens
 	VT                    []VTStruct
-	ChannelsList          []ChannelsListStruct
+	ChannelsList          atomic.Pointer[[]ChannelsListStruct] // see ListChannels
 	ListenChannelNameList []string
 	Accounts              int
 )
@@ -946,9 +942,9 @@ var (
 var (
 	txcounter      int
 	isTx           bool
-	pstream        *gumbleffmpeg.Stream
-	LastSpeaker    string = ""
-	ReceivingVoice bool   = false
+	pstream        atomic.Pointer[gumbleffmpeg.Stream] // the file last played into the channel
+	LastSpeaker    sharedString
+	ReceivingVoice atomic.Bool
 	RotaryFunction rotaryFunctionsStruct
 )
 
@@ -1205,7 +1201,9 @@ func readxmlconfig(file string, reloadxml bool) error {
 		Config.Global.Software.Settings.RepeatTXDelay = ReConfig.Global.Software.Settings.RepeatTXDelay
 		Config.Global.Software.Settings.SimplexWithMute = ReConfig.Global.Software.Settings.SimplexWithMute
 		Config.Global.Software.Settings.TXTimeoutSecs = ReConfig.Global.Software.Settings.TXTimeoutSecs
+		txAudioConfigMu.Lock()
 		Config.Global.Software.Settings.TXAudio = ReConfig.Global.Software.Settings.TXAudio
+		txAudioConfigMu.Unlock()
 		Config.Global.Software.Settings.Replay = ReConfig.Global.Software.Settings.Replay
 		Config.Global.Software.ChannelScan = ReConfig.Global.Software.ChannelScan
 		Config.Global.Software.Beacon = ReConfig.Global.Software.Beacon

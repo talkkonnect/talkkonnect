@@ -78,7 +78,7 @@ func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel strin
 
 func (b *Talkkonnect) pttKeyReleased() {
 	pttKeyTimedOut.Store(false)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		b.TransmitStop(false)
 	}
 }
@@ -108,7 +108,7 @@ func (b *Talkkonnect) executeKeyboardRepeatCommand(kb KBStruct) {
 	case "radiovoldown":
 		b.cmdInternetRadioVolDown()
 	case "pttkey":
-		if !b.IsTransmitting && !pttKeyTimedOut.Load() {
+		if !b.IsTransmitting.Load() && !pttKeyTimedOut.Load() {
 			b.TransmitStart()
 		}
 	}
@@ -163,7 +163,7 @@ func (b *Talkkonnect) executeKeyboardCommand(kb KBStruct) {
 		if kb.ParamName == "setcomment" {
 			log.Println("info: Set Commment ", kb.ParamValue)
 			playIOMedia("usbsetcomment")
-			b.Client.Self.SetComment(kb.ParamValue)
+			b.Client.Load().Self.SetComment(kb.ParamValue)
 		}
 	case "transmitstart":
 		playIOMedia("usbstarttx")

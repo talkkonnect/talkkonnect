@@ -19,7 +19,9 @@ import (
 func replayTest(t *testing.T) (b *Talkkonnect, played chan []byte, release chan error) {
 	restoreConfig(t)
 	Config.Global.Software.Settings.Replay = ReplayConfig{Enabled: true}
-	savedOutput, savedMuted, savedReceiving := replayOutput, replaySpeakerIsMuted, ReceivingVoice
+	savedOutput := replayOutput
+	savedMuted := replaySpeakerIsMuted
+	savedReceiving := ReceivingVoice.Load()
 	played, release = make(chan []byte, 10), make(chan error)
 	replayOutput = func(ctx context.Context, wav []byte) error {
 		played <- wav
@@ -31,11 +33,13 @@ func replayTest(t *testing.T) (b *Talkkonnect, played chan []byte, release chan 
 		}
 	}
 	replaySpeakerIsMuted = func() bool { return false }
-	ReceivingVoice = false
+	ReceivingVoice.Store(false)
 	clearReplay()
 	t.Cleanup(func() {
 		clearReplay()
-		replayOutput, replaySpeakerIsMuted, ReceivingVoice = savedOutput, savedMuted, savedReceiving
+		replayOutput = savedOutput
+		replaySpeakerIsMuted = savedMuted
+		ReceivingVoice.Store(savedReceiving)
 	})
 	return &Talkkonnect{}, played, release
 }
@@ -187,8 +191,8 @@ func TestReplayMarksCallsMissedWhileMuted(t *testing.T) {
 func TestReplayRefused(t *testing.T) {
 	for name, set := range map[string]func(*Talkkonnect){
 		"disabled":     func(*Talkkonnect) { Config.Global.Software.Settings.Replay.Enabled = false },
-		"transmitting": func(b *Talkkonnect) { b.IsTransmitting = true },
-		"receiving":    func(*Talkkonnect) { ReceivingVoice = true },
+		"transmitting": func(b *Talkkonnect) { b.IsTransmitting.Store(true) },
+		"receiving":    func(*Talkkonnect) { ReceivingVoice.Store(true) },
 		"muted":        func(*Talkkonnect) { replaySpeakerIsMuted = func() bool { return true } },
 	} {
 		t.Run(name, func(t *testing.T) {

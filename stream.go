@@ -53,10 +53,9 @@ var (
 	// errNoStream is returned while the connection is being made: gumble reports that it is
 	// connected before the audio devices are open.
 	errNoStream  = errors.New("the audio stream is not open, still connecting")
-	lcdtext      = [4]string{"nil", "nil", "nil", ""}
 	now          = time.Now()
-	TotalStreams int
-	NeedToKill   int
+	TotalStreams atomic.Int64
+	NeedToKill   atomic.Int64
 
 	rxBufferDropCount   uint64
 	rxBufferDropLogMu   sync.Mutex
@@ -144,7 +143,7 @@ func LogOpenALDevices() {
 }
 
 func (b *Talkkonnect) New(client *gumble.Client) (*Stream, error) {
-	connParent := b.ConnCtx
+	connParent := b.connectionContext()
 	if connParent == nil {
 		connParent = b.MasterCtx
 	}
@@ -181,22 +180,23 @@ func (b *Talkkonnect) New(client *gumble.Client) (*Stream, error) {
 }
 
 func (b *Talkkonnect) Destroy() {
-	if b.Stream == nil {
+	s := b.Stream.Swap(nil)
+	if s == nil {
 		return
 	}
 	micMu.Lock()
 	defer micMu.Unlock()
-	b.Stream.link.Detach()
-	if b.Stream.deviceSource != nil {
-		b.Stream.deviceSource.CaptureStop()
-		b.Stream.deviceSource.CaptureCloseDevice()
-		b.Stream.deviceSource = nil
+	s.link.Detach()
+	if s.deviceSource != nil {
+		s.deviceSource.CaptureStop()
+		s.deviceSource.CaptureCloseDevice()
+		s.deviceSource = nil
 	}
-	if b.Stream.deviceSink != nil {
-		b.Stream.contextSink.Destroy()
-		b.Stream.deviceSink.CloseDevice()
-		b.Stream.contextSink = nil
-		b.Stream.deviceSink = nil
+	if s.deviceSink != nil {
+		s.contextSink.Destroy()
+		s.deviceSink.CloseDevice()
+		s.contextSink = nil
+		s.deviceSink = nil
 	}
 }
 
@@ -254,7 +254,7 @@ func (b *Talkkonnect) StartSource() error {
 func (b *Talkkonnect) prepareMicrophone() (*Stream, error) {
 	micMu.Lock() // the VOX monitor lets go of the microphone now that IsTransmitting is set
 	defer micMu.Unlock()
-	s := b.Stream
+	s := b.Stream.Load()
 	if s == nil {
 		return nil, errNoStream
 	}
@@ -280,7 +280,7 @@ func (s *Stream) startCapture() bool {
 }
 
 func (b *Talkkonnect) StopSource() error {
-	s := b.Stream
+	s := b.Stream.Load()
 	if s == nil {
 		return errState
 	}
@@ -292,9 +292,11 @@ func (b *Talkkonnect) StopSource() error {
 		return errState
 	}
 	close(stop)
+	micMu.Lock() // a lost connection closes it
 	if s.deviceSource != nil {
 		s.deviceSource.CaptureStop()
 	}
+	micMu.Unlock()
 	// Wait until sourceRoutine exits (roger tail + Mumble terminator on same AudioOutgoing).
 	s.sourceWG.Wait()
 	// Device remains open for next transmission - only stop capture
@@ -312,7 +314,7 @@ func (b *Talkkonnect) StopSource() error {
 }
 
 func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
-	TotalStreams++
+	TotalStreams.Add(1)
 	connParent := s.connCtx
 	if connParent == nil {
 		connParent = context.Background()
@@ -326,7 +328,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 	streamTrackerMu.Lock()
 	if prev, ok := StreamTracker[session]; ok {
 		log.Printf("debug: Stale GoRoutine Detected For UserID=%v UserName=%v Session=%v AudioStreamChannel=%v", e.User.UserID, e.User.Name, session, e.C)
-		NeedToKill++
+		NeedToKill.Add(1)
 		if prev.Cancel != nil {
 			prev.Cancel()
 		}
@@ -395,14 +397,15 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 					}
 					return
 				}
+				userName, channelName := userAndChannel(s.client, e.User)
 				internetRadioNotifyVoiceOrTX()
 				TalkedTicker.Reset(Config.Global.Hardware.VoiceActivityTimermsecs * time.Millisecond)
 				if ScanIsRunning() {
-					noteScanVoiceActivity(e.User.Channel.Name)
+					noteScanVoiceActivity(channelName)
 				}
 				if Config.Global.Software.IgnoreUser.IgnoreUserEnabled {
 					if len(Config.Global.Software.IgnoreUser.IgnoreUserRegex) > 0 {
-						if checkRegex(Config.Global.Software.IgnoreUser.IgnoreUserRegex, e.User.Name) {
+						if checkRegex(Config.Global.Software.IgnoreUser.IgnoreUserRegex, userName) {
 							continue
 						}
 					}
@@ -410,14 +413,14 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 
 				interruptReplay()
 
-				if Config.Global.Software.Settings.CancellableStream && NowStreaming {
-					IsPlayStream = !IsPlayStream
-					NowStreaming = IsPlayStream
-					if pstream != nil {
-						pstream.Stop()
+				// only the first of several who start to speak ends the stream
+				if Config.Global.Software.Settings.CancellableStream && NowStreaming.CompareAndSwap(true, false) {
+					IsPlayStream.Store(false)
+					if playing := pstream.Load(); playing != nil {
+						playing.Stop()
 					}
 				}
-				Talking <- talkingStruct{true, e.User.Name, e.User.Channel.Name}
+				Talking <- talkingStruct{true, userName, channelName}
 				samples := len(packet.AudioBuffer)
 				if samples > cap(raw) {
 					continue
@@ -434,7 +437,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				}
 				reclaim()
 				if len(emptyBufs) == 0 {
-					logRxBufferDrop(e.User.Name)
+					logRxBufferDrop(userName)
 					continue
 				}
 				last := len(emptyBufs) - 1
@@ -445,18 +448,17 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				if source.State() != openal.Playing {
 					source.Play()
 				}
-				Talking <- talkingStruct{false, e.User.Name, e.User.Channel.Name}
+				Talking <- talkingStruct{false, userName, channelName}
 			}
 		}
 	})
 }
 
-func (b *Talkkonnect) sourceRoutine(s *Stream, stop <-chan bool) {
-	defer s.sourceWG.Done()
-
-	interval := s.client.Config.AudioInterval
-	frameSize := s.client.Config.AudioFrameSize()
-
+// useFrameSize opens the microphone again when it has another frame size than the connection.
+// It reports if there is one to transmit from.
+func (s *Stream) useFrameSize(frameSize int) bool {
+	micMu.Lock()
+	defer micMu.Unlock()
 	if frameSize != s.sourceFrameSize {
 		log.Println("error: FrameSize Error!")
 		if s.deviceSource != nil {
@@ -467,13 +469,45 @@ func (b *Talkkonnect) sourceRoutine(s *Stream, stop <-chan bool) {
 		deviceSource, err := openCaptureDevice(openalInputDeviceName(), s.sourceFrameSize)
 		if err != nil {
 			log.Printf("error: Failed to reopen OpenAL capture device: %v", err)
-			return
+			return false
 		}
 		s.deviceSource = deviceSource
 	}
-
 	if s.deviceSource == nil {
 		log.Println("error: No audio capture device, transmit aborted")
+		return false
+	}
+	return true
+}
+
+// capture takes a frame from the microphone, which is silence when it has not recorded that
+// much yet. It returns nil when the lost connection has closed the microphone.
+func (s *Stream) capture(frameSize int) []byte {
+	micMu.Lock()
+	defer micMu.Unlock()
+	if s.deviceSource == nil {
+		return nil
+	}
+	return s.deviceSource.CaptureSamples(uint32(frameSize))
+}
+
+// captureRecorded is capture for a frame that is there already, and nil otherwise.
+func (s *Stream) captureRecorded(frameSize int) []byte {
+	micMu.Lock()
+	defer micMu.Unlock()
+	if s.deviceSource == nil || s.deviceSource.CapturedSamples() < uint32(frameSize) {
+		return nil
+	}
+	return s.deviceSource.CaptureSamples(uint32(frameSize))
+}
+
+func (b *Talkkonnect) sourceRoutine(s *Stream, stop <-chan bool) {
+	defer s.sourceWG.Done()
+
+	interval := s.client.Config.AudioInterval
+	frameSize := s.client.Config.AudioFrameSize()
+
+	if !s.useFrameSize(frameSize) {
 		return
 	}
 
@@ -501,7 +535,7 @@ func (b *Talkkonnect) sourceRoutine(s *Stream, stop <-chan bool) {
 				s.sendProcessed(outgoing, frameSize)
 				continue
 			}
-			buff := s.deviceSource.CaptureSamples(uint32(frameSize))
+			buff := s.capture(frameSize)
 			if len(buff) != frameSize*2 {
 				continue
 			}
@@ -516,10 +550,10 @@ func (b *Talkkonnect) sourceRoutine(s *Stream, stop <-chan bool) {
 }
 
 func (b *Talkkonnect) playIntoStream(filepath string, vol float32) {
-	if !IsPlayStream {
+	if !IsPlayStream.Load() {
 		log.Printf("info: File %s Stopped!", filepath)
-		if pstream != nil { // nil until connected and while reconnecting
-			pstream.Stop()
+		if playing := pstream.Load(); playing != nil { // nil until connected and while reconnecting
+			playing.Stop()
 		}
 		GPIOOutPin("transmit", "off")
 		//MyLedStripTransmitLEDOff()
@@ -527,23 +561,24 @@ func (b *Talkkonnect) playIntoStream(filepath string, vol float32) {
 	}
 
 	if txLockedAgainst(filepath) {
-		IsPlayStream, NowStreaming = false, false
+		IsPlayStream.Store(false)
+		NowStreaming.Store(false)
 		return
 	}
 
 	var eventSound EventSoundStruct = findEventSound("stream")
 	if eventSound.Enabled {
-		if pstream != nil && pstream.State() == gumbleffmpeg.StatePlaying {
-			pstream.Stop()
+		if playing := pstream.Load(); playing != nil && playing.State() == gumbleffmpeg.StatePlaying {
+			playing.Stop()
 			return
 		}
 
 		GPIOOutPin("transmit", "on")
 		//MyLedStripTransmitLEDOn()
 
-		IsPlayStream = true
-		stream := gumbleffmpeg.New(b.Client, gumbleffmpeg.SourceFile(filepath), vol/100)
-		pstream = stream // the panic alarm can replace it while this one is ending
+		IsPlayStream.Store(true)
+		stream := gumbleffmpeg.New(b.Client.Load(), gumbleffmpeg.SourceFile(filepath), vol/100)
+		pstream.Store(stream) // the panic alarm can replace it while this one is ending
 		if err := stream.Play(); err != nil {
 			log.Printf("error: Can't play %s error %s", filepath, err)
 		} else {
@@ -567,19 +602,18 @@ func (b *Talkkonnect) splayIntoStream(filepath string, vol float32) {
 // gumbleffmpeg only understands the offset, so the duration is enforced here with
 // a timer that stops the stream.
 func (b *Talkkonnect) splayIntoStreamWithOptions(filepath string, vol float32, offsetSecs float32, durationSecs float32) {
-	s := b.Stream
+	s := b.Stream.Load()
 	if s == nil {
 		log.Printf("warn: Not Playing %s Into the Channel, Still Connecting\n", filepath)
 		return
 	}
-	pstream = gumbleffmpeg.New(s.client, gumbleffmpeg.SourceFile(filepath), vol/100)
-	if offsetSecs > 0 {
-		pstream.Offset = time.Duration(float64(offsetSecs) * float64(time.Second))
-	}
-
 	// Keep a local handle so the timer below cannot stop a later playback that has
 	// meanwhile replaced the package level pstream.
-	stream := pstream
+	stream := gumbleffmpeg.New(s.client, gumbleffmpeg.SourceFile(filepath), vol/100)
+	if offsetSecs > 0 {
+		stream.Offset = time.Duration(float64(offsetSecs) * float64(time.Second))
+	}
+	pstream.Store(stream)
 
 	if err := stream.Play(); err != nil {
 		log.Printf("error: Can't play %s error %s", filepath, err)
@@ -601,12 +635,11 @@ func (b *Talkkonnect) splayIntoStreamWithOptions(filepath string, vol float32, o
 }
 
 func (b *Talkkonnect) OpenStream() {
-	if stream, err := b.New(b.Client); err != nil {
+	if stream, err := b.New(b.Client.Load()); err != nil {
 
 		if Config.Global.Hardware.TargetBoard == "rpi" {
 			if LCDEnabled {
-				LcdText = [4]string{"Stream Error!", "nil", "nil", "nil"}
-				LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+				showLCD("Stream Error!", "nil", "nil", "nil")
 			}
 			if OLEDEnabled {
 				oledDisplay(false, 2, OLEDStartColumn, "Stream Error!!")
@@ -615,12 +648,12 @@ func (b *Talkkonnect) OpenStream() {
 		}
 		FatalCleanUp("Stream Open Error (playback) " + err.Error())
 	} else {
-		b.Stream = stream
+		b.Stream.Store(stream)
 	}
 }
 
 func (b *Talkkonnect) ResetStream() {
-	b.Stream.contextSink.Destroy()
+	b.Stream.Load().contextSink.Destroy()
 	time.Sleep(50 * time.Millisecond)
 	b.OpenStream()
 }
@@ -662,5 +695,5 @@ func goStreamStats() {
 		log.Printf("debug: Item=%v UserID=%v UserName=%v Session=%v AudioStreamChannel=%v", item, value.UserID, value.UserName, value.UserSession, value.C)
 	}
 	streamTrackerMu.Unlock()
-	log.Printf("debug: Total GoRoutines Open=%v, Total GoRoutines Wasted=%v \n", TotalStreams, NeedToKill)
+	log.Printf("debug: Total GoRoutines Open=%v, Total GoRoutines Wasted=%v \n", TotalStreams.Load(), NeedToKill.Load())
 }

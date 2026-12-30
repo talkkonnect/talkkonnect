@@ -148,9 +148,9 @@ func TestMulticastUserFilter(t *testing.T) {
 
 	savedApp := appTalkkonnect
 	t.Cleanup(func() { appTalkkonnect = savedApp })
-	appTalkkonnect = &Talkkonnect{Client: &gumble.Client{
+	appTalkkonnect = testUnit(&gumble.Client{
 		Self: &gumble.User{Name: "self", Channel: &gumble.Channel{Name: "Operations"}},
-	}}
+	}, nil)
 
 	cases := []struct {
 		name        string

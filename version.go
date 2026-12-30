@@ -31,11 +31,20 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.08"
+	talkkonnectVersion  string = "4.24.09"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.09
+/uistatus asks the mixer for volume and mute at most once a second for all dashboards together, instead of starting
+two programs for each request. What talkkonnect changes itself shows at once
+the lcd stays open and only the rows that change are written, it is no longer reset for every update
+a parallel lcd no longer uses a little more memory with every update
+an i2c lcd that is dark no longer lights up for a moment at every backlight timeout
+the oled skips rows that already show the text, and goes dark on units without an lcd that have the lcd type i2c
+both displays are still written again after a minute, when there is something to show, to repair a disturbed display
 
 version 4.24.08
 push-to-talk and the other gpio buttons react after about 15 ms instead of up to 150 ms, which cut off the first word

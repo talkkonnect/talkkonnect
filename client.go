@@ -45,12 +45,10 @@ import (
 	"time"
 
 	"github.com/allan-simon/go-singleinstance"
-	hd44780 "github.com/talkkonnect/go-hd44780"
 	"github.com/talkkonnect/gosshd"
 	"github.com/talkkonnect/gumble/gumble"
 	"github.com/talkkonnect/gumble/gumbleutil"
 	_ "github.com/talkkonnect/gumble/opus"
-	"github.com/talkkonnect/volume-go"
 )
 
 var (
@@ -373,12 +371,7 @@ func (b *Talkkonnect) ClientStart() {
 					GPIOOutPin("backlight", "off")
 				}
 				if LCDInterfaceType == "i2c" {
-					lcd := hd44780.NewI2C4bit(LCDI2CAddress)
-					if err := lcd.Open(); err != nil {
-						log.Println("error: Can't open lcd: " + err.Error())
-						continue
-					}
-					lcd.ToggleBacklight()
+					darkenLCD()
 				}
 				if OLEDEnabled && OLEDInterfacetype == "i2c" {
 					Oled.DisplayOff()
@@ -392,7 +385,7 @@ func (b *Talkkonnect) ClientStart() {
 
 	talkkonnectBanner("\x1b[0;44m") // add blue background to banner reference https://www.lihaoyi.com/post/BuildyourownCommandLinewithANSIescapecodes.html#background-colors
 
-	err := volume.Unmute(Config().Global.Software.Settings.OutputDevice)
+	err := mixerUnmute(Config().Global.Software.Settings.OutputDevice)
 
 	if err != nil {
 		log.Println("error: Unable to Unmute ", err)

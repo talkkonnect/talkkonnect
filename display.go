@@ -33,6 +33,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 
 	hd44780 "github.com/talkkonnect/go-hd44780"
 )
@@ -57,34 +58,66 @@ func oledDisplay(OledClear bool, OledRow int, OledColumn int, OledOriginalText s
 	}
 
 	if OledClear {
-		Oled.Clear()
 		log.Println("debug: OLED Clearing Screen")
-		if len(OledText) == 0 {
+	}
+	mutex.Lock()
+	defer mutex.Unlock()
+	oledShown.draw(Oled, OledClear, OledRow, OledText, time.Now())
+}
+
+// An unchanged row is not written again within this time. After it, writing the row again
+// repairs a display that was disturbed.
+const displayRefreshTime = time.Minute
+
+// oledPanel is a goled.Oled.
+type oledPanel interface {
+	Clear() error
+	SetCursor(row int, column int) error
+	Write(message string) (int, error)
+}
+
+// oledRows knows what the rows of the OLED show, to write only what changes. The I2C bus
+// is slow, a row takes over a hundred transfers.
+type oledRows struct {
+	panel oledPanel
+	rows  map[int]oledRow
+}
+
+type oledRow struct {
+	text    string
+	written time.Time
+}
+
+var oledShown oledRows // guarded by mutex
+
+func (o *oledRows) draw(panel oledPanel, clear bool, row int, text string, now time.Time) {
+	if o.panel != panel {
+		*o = oledRows{panel: panel, rows: make(map[int]oledRow)}
+	}
+	columns := int(OLEDDisplayColumns)
+	blank := strings.Repeat(" ", columns)
+	if clear {
+		o.rows = make(map[int]oledRow)
+		if err := panel.Clear(); err == nil {
+			for i := 0; i < OLEDDisplayRows; i++ {
+				o.rows[i] = oledRow{blank, now}
+			}
+		}
+		if text == "" {
 			return
 		}
 	}
-
-	var rpadding = int(OLEDDisplayColumns)
-
-	if len(OledText) <= int(OLEDDisplayColumns) {
-		rpadding = int(OLEDDisplayColumns) - len(OledText)
+	text = (text + blank)[:columns]
+	if shown, ok := o.rows[row]; ok && shown.text == text && now.Sub(shown.written) < displayRefreshTime {
+		return
 	}
-
-	var text string = OledText + strings.Repeat(" ", rpadding)
-
-	mutex.Lock()
-
-	Oled.SetCursor(OledRow, OLEDStartColumn)
-
-	if len(OledText) >= int(OLEDDisplayColumns) {
-		Oled.Write(OledText[:OLEDDisplayColumns])
-		//log.Printf("alert: Over  Length=%v Text [%v ", len(OledText), OledText[:OLEDDisplayColumns]+"]")
-	} else {
-		Oled.Write(text)
-		//log.Printf("alert: Under Length=%v Text [%v", len(OledText), text+"]")
+	delete(o.rows, row)
+	if panel.SetCursor(row, OLEDStartColumn) != nil {
+		return
 	}
-
-	mutex.Unlock()
+	if _, err := panel.Write(text); err == nil {
+		o.rows[row] = oledRow{text, now}
+	}
 }
 
 var (
@@ -107,8 +140,106 @@ func showLCD(rows ...string) {
 	go func() {
 		lcdDrawMu.Lock()
 		defer lcdDrawMu.Unlock()
-		hd44780.LcdDisplay(takeLCDRows(), LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		wiring := lcdWiring{LCDInterfaceType, LCDI2CAddress, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin}
+		lcdShown.draw(wiring, takeLCDRows(), time.Now())
 	}()
+}
+
+// redrawLCD writes all of the LCD again.
+func redrawLCD() {
+	lcdDrawMu.Lock()
+	lcdShown.close()
+	lcdDrawMu.Unlock()
+	showLCD()
+}
+
+// darkenLCD switches off the light of an i2c LCD. What is shown next switches it on again.
+func darkenLCD() {
+	lcdDrawMu.Lock()
+	defer lcdDrawMu.Unlock()
+	if lcdShown.panel != nil {
+		lcdShown.panel.ToggleBacklight()
+		lcdShown.panel = nil // opening it again lights it
+	}
+}
+
+type lcdWiring struct {
+	interfaceType         string
+	i2cAddress            byte
+	rs, e, d4, d5, d6, d7 int
+}
+
+// lcdPanel is a display of the hd44780 package. It writes only the rows that change, for as
+// long as it is open. Opening it resets and clears it.
+type lcdPanel interface {
+	Open() error
+	Display(line int, text string)
+	ToggleBacklight()
+	Close()
+}
+
+// newLCD is a variable for the tests.
+var newLCD = func(wiring lcdWiring) lcdPanel {
+	switch wiring.interfaceType {
+	case "parallel":
+		lcd := hd44780.NewGPIO4bit()
+		lcd.RSPin, lcd.EPin = wiring.rs, wiring.e
+		lcd.D4Pin, lcd.D5Pin, lcd.D6Pin, lcd.D7Pin = wiring.d4, wiring.d5, wiring.d6, wiring.d7
+		return lcd
+	case "i2c":
+		return hd44780.NewI2C4bit(wiring.i2cAddress)
+	}
+	return nil
+}
+
+// lcdState is the LCD and what it shows. The panel is nil when it is closed or dark.
+type lcdState struct {
+	panel  lcdPanel
+	wiring lcdWiring
+	opened time.Time
+	rows   [4]string
+}
+
+var lcdShown lcdState // guarded by lcdDrawMu
+
+// draw changes the rows that are not "nil".
+func (l *lcdState) draw(wiring lcdWiring, rows [4]string, now time.Time) {
+	news := false
+	for i, row := range rows {
+		if row != "nil" {
+			l.rows[i] = row
+			news = true
+		}
+	}
+	if l.panel != nil && l.wiring == wiring && !news {
+		return
+	}
+	// Opening it again now and then repairs a display that was disturbed.
+	if l.panel == nil || l.wiring != wiring || now.Sub(l.opened) >= displayRefreshTime {
+		l.close()
+		panel := newLCD(wiring)
+		if panel == nil {
+			log.Println("alert: Error LCD Interfacing Type Not Defined Correctly in XML Config File!")
+			return
+		}
+		if err := panel.Open(); err != nil {
+			log.Println("alert: Can't open lcd: " + err.Error())
+			return
+		}
+		l.panel, l.wiring, l.opened = panel, wiring, now
+	}
+	for i, row := range l.rows {
+		l.panel.Display(i, row)
+	}
+}
+
+func (l *lcdState) close() {
+	// Closing a parallel LCD releases the memory it mapped. An i2c one would close the bus,
+	// which is shared and used again.
+	if l.panel != nil && l.wiring.interfaceType == "parallel" {
+		l.panel.Close()
+	}
+	l.panel = nil
 }
 
 // takeLCDRows returns what is to be drawn, once.

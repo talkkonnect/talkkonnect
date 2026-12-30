@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/talkkonnect/gumble/gumble"
-	"github.com/talkkonnect/volume-go"
 )
 
 var uiStatusServRunning atomic.Bool
@@ -382,7 +381,7 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		st.RXALC = RXALCStatusSnapshot()
 	}
 
-	if vol, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice); err == nil {
+	if vol, err := statusVolume.get(Config().Global.Software.Settings.OutputVolControlDevice); err == nil {
 		st.RXVolume = vol
 	}
 
@@ -398,7 +397,7 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		st.UsersOnline = len(st.ChannelUsers)
 		st.ChannelTree = b.channelTreeSnapshot()
 	}
-	if muted, err := volume.GetMuted(Config().Global.Software.Settings.OutputDevice); err == nil {
+	if muted, err := statusMuted.get(Config().Global.Software.Settings.OutputDevice); err == nil {
 		st.Muted = muted
 	}
 

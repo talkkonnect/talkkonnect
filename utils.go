@@ -517,7 +517,7 @@ func txScreen() {
 func rxScreen(LastSpeaker string) {
 	if LCDEnabled && Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("backlight", "on")
-		showLCD("nil", "nil", "nil", "nil")
+		showLCD() // lights it if it is dark
 		resetBackLightTime()
 	}
 	if OLEDEnabled && Config().Global.Hardware.TargetBoard == "rpi" {
@@ -616,9 +616,10 @@ func (b *Talkkonnect) VTMove(command string) {
 	}
 }
 
+var notForDisplay = regexp.MustCompile("[^a-zA-Z0-9-.:/_ ()]+")
+
 func stripRegex(in string) string {
-	reg, _ := regexp.Compile("[^a-zA-Z0-9-.:/_ ()]+")
-	return reg.ReplaceAllString(in, "")
+	return notForDisplay.ReplaceAllString(in, "")
 }
 
 func UniqueSliceElements[T comparable](inputSlice []T) []T {

@@ -93,7 +93,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 
 	if subCommand == "toggle" {
 		if OrigMuted {
-			err := volume.Unmute(Config().Global.Software.Settings.OutputMuteControlDevice)
+			err := mixerUnmute(Config().Global.Software.Settings.OutputMuteControlDevice)
 			if err != nil {
 				log.Println("error: Unmuting Failed", err)
 				return
@@ -112,7 +112,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 			return
 		} else {
 			TTSEvent("mutespeaker")
-			err = volume.Mute(Config().Global.Software.Settings.OutputMuteControlDevice)
+			err = mixerMute(Config().Global.Software.Settings.OutputMuteControlDevice)
 			if err != nil {
 				log.Println("error: Muting Failed", err)
 			}
@@ -133,7 +133,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 	//force mute
 	if subCommand == "mute" {
 		TTSEvent("mutespeaker")
-		err = volume.Mute(Config().Global.Software.Settings.OutputMuteControlDevice)
+		err = mixerMute(Config().Global.Software.Settings.OutputMuteControlDevice)
 		if err != nil {
 			log.Println("error: Muting Failed ", err)
 			return
@@ -153,7 +153,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 	}
 	//force unmute
 	if subCommand == "unmute" {
-		err := volume.Unmute(Config().Global.Software.Settings.OutputMuteControlDevice)
+		err := mixerUnmute(Config().Global.Software.Settings.OutputMuteControlDevice)
 		TTSEvent("unmutespeaker")
 		if err != nil {
 			log.Println("error: Unmute Failed ", err)
@@ -203,7 +203,7 @@ func (b *Talkkonnect) cmdVolumeRXUp() {
 	}
 
 	if origVolume < 100 {
-		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.OutputVolControlDevice)
+		err := mixerIncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.OutputVolControlDevice)
 		if err != nil {
 			log.Println("warn: F5 Increase Volume Failed! ", err)
 		}
@@ -245,7 +245,7 @@ func (b *Talkkonnect) cmdVolumeRXDown() {
 	}
 
 	if origVolume > 0 {
-		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.OutputVolControlDevice)
+		err := mixerIncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.OutputVolControlDevice)
 		if err != nil {
 			log.Println("error: F6 Decrease Volume Failed! ", err)
 		}
@@ -309,7 +309,7 @@ func (b *Talkkonnect) cmdVolumeTXUp() {
 	}
 
 	if origVolume < 100 {
-		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.InputDevice)
+		err := mixerIncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.InputDevice)
 		if err != nil {
 			log.Println("warn: TX Mic Increase Volume Failed! ", err)
 		}
@@ -349,7 +349,7 @@ func (b *Talkkonnect) cmdVolumeTXDown() {
 	}
 
 	if origVolume > 0 {
-		err := volume.IncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.InputDevice)
+		err := mixerIncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.InputDevice)
 		if err != nil {
 			log.Println("error: TX Mic Decrease Volume Failed! ", err)
 		}
@@ -609,7 +609,7 @@ func (b *Talkkonnect) cmdClearScreen() {
 	log.Printf("debug: Ctrl-L Pressed Cleared Screen \n")
 	if Config().Global.Hardware.TargetBoard == "rpi" {
 		if LCDEnabled {
-			showLCD("nil", "nil", "nil", "nil")
+			redrawLCD()
 		}
 
 		if OLEDEnabled {

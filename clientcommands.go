@@ -193,7 +193,7 @@ func (b *Talkkonnect) startTransmitting() {
 	LastSpeaker.Store("")
 	ClearUILastMessage()
 	if Config().Global.Software.Settings.SimplexWithMute {
-		err := volume.Mute(Config().Global.Software.Settings.OutputDevice)
+		err := mixerMute(Config().Global.Software.Settings.OutputDevice)
 		if err != nil {
 			log.Println("error: Unable to Mute ", err)
 		} else {
@@ -236,7 +236,7 @@ func (b *Talkkonnect) startTransmitting() {
 			GPIOOutPin("transmit", "off")
 		}
 		if Config().Global.Software.Settings.SimplexWithMute {
-			if err := volume.Unmute(Config().Global.Software.Settings.OutputDevice); err != nil {
+			if err := mixerUnmute(Config().Global.Software.Settings.OutputDevice); err != nil {
 				log.Println("error: Unable to Unmute ", err)
 			}
 		}
@@ -259,7 +259,7 @@ func (b *Talkkonnect) abandonTransmit() {
 		GPIOOutPin("transmit", "off")
 	}
 	if Config().Global.Software.Settings.SimplexWithMute {
-		if err := volume.Unmute(Config().Global.Software.Settings.OutputDevice); err != nil {
+		if err := mixerUnmute(Config().Global.Software.Settings.OutputDevice); err != nil {
 			log.Println("error: Unable to Unmute ", err)
 		}
 	}
@@ -301,7 +301,7 @@ func (b *Talkkonnect) stopTransmitting() {
 	b.IsTransmitting.Store(false)
 
 	if Config().Global.Software.Settings.SimplexWithMute {
-		err := volume.Unmute(Config().Global.Software.Settings.OutputDevice)
+		err := mixerUnmute(Config().Global.Software.Settings.OutputDevice)
 		if err != nil {
 			log.Println("error: Unable to Unmute ", err)
 		} else {
@@ -663,7 +663,7 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 		return
 	}
 
-	if err := volume.SetVolume(value, Config().Global.Software.Settings.OutputVolControlDevice); err != nil {
+	if err := mixerSetVolume(value, Config().Global.Software.Settings.OutputVolControlDevice); err != nil {
 		log.Println("error: Set RX Volume Failed! ", err)
 		sshRemoteReplyF("Unable to set volume: %v\n", err)
 		return

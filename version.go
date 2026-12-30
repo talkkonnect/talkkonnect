@@ -31,11 +31,21 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.05"
+	talkkonnectVersion  string = "4.24.06"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.06
+reduced the network traffic while transmitting, from about 418 to 91 kbit/s on a server that allows 558 kbit/s
+each voice packet is sent in one write instead of three
+voice packets are 20 ms long like those of the Mumble client, not 10 ms, which halves their number
+added <voicebitratekbps> (8 to 256, 64 if not given), the most that is used to send voice, sounds and streams.
+Before it was all that the server allowed. Raise it if streamed music sounds worse than before, 16 to 24 is
+enough for speech on a slow or metered link
+fixed a crash when transmitting on a server that allows about 35 kbit/s or less
+the bitrate in use is logged when connected, with a warning when the server allows too little for voice
 
 version 4.24.05
 fixed the race condition of the live config reload. The settings were overwritten while the rest of talkkonnect

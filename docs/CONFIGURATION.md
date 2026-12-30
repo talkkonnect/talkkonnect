@@ -507,6 +507,11 @@ a WAV file.
 `requestgpsposition`, `sendemail`, `startscanning`, `stopscanning`,
 `starttransmitting`, `stoptransmitting`, `talkkonnectloaded`.
 
+Three more react to what happens on the server: `message` speaks text messages,
+`participants` speaks who enters or leaves your channel, and `leftjoinedchannel` plays its
+`file` when somebody does, after the `joinedchannel` or `leftchannel` sound of
+[`<sounds>`](#58-sounds). Several who come or go at the same time are announced together.
+
 Matching is exact, so `muteSpeaker` (mixed case) or `currentvolumelevel` will never
 fire — see [§11](#11-known-quirks-and-traps). Extra `<sound>` entries with unrecognised
 `action` values are harmless but dead.

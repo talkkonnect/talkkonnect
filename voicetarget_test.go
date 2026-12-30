@@ -117,7 +117,6 @@ func TestVoiceTargetFollowsUsersAndChannels(t *testing.T) {
 		activeVoiceTarget = voiceTargetRequest{}
 	})
 	AccessableChannelMap = map[int]string{}
-	prevParticipantCount = 1
 
 	b := &Talkkonnect{}
 	config := gumble.NewConfig()

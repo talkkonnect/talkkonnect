@@ -150,11 +150,11 @@ func TestScanDwellStops(t *testing.T) {
 func scanDwellTestSetup(t *testing.T, dwellMsecs int, hangMsecs int) (*Talkkonnect, func()) {
 	t.Helper()
 
-	connected := IsConnected
+	connected := IsConnected.Load()
 	dwell := Config.Global.Software.ChannelScan.DwellTimeMsecs
 	hang := Config.Global.Software.ChannelScan.HangTimeMsecs
 
-	IsConnected = true
+	IsConnected.Store(true)
 	Config.Global.Software.ChannelScan.DwellTimeMsecs = dwellMsecs
 	Config.Global.Software.ChannelScan.HangTimeMsecs = hangMsecs
 	scanVoiceActivity.Range(func(key, _ interface{}) bool {
@@ -163,7 +163,7 @@ func scanDwellTestSetup(t *testing.T, dwellMsecs int, hangMsecs int) (*Talkkonne
 	})
 
 	return &Talkkonnect{}, func() {
-		IsConnected = connected
+		IsConnected.Store(connected)
 		Config.Global.Software.ChannelScan.DwellTimeMsecs = dwell
 		Config.Global.Software.ChannelScan.HangTimeMsecs = hang
 		scanHolding.Store(false)
@@ -171,10 +171,10 @@ func scanDwellTestSetup(t *testing.T, dwellMsecs int, hangMsecs int) (*Talkkonne
 }
 
 func TestScanNotRunningWhenDisconnected(t *testing.T) {
-	connected := IsConnected
-	defer func() { IsConnected = connected }()
+	connected := IsConnected.Load()
+	defer func() { IsConnected.Store(connected) }()
 
-	IsConnected = false
+	IsConnected.Store(false)
 	b := &Talkkonnect{}
 	b.Scan()
 

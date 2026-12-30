@@ -30,10 +30,13 @@ func fakeAmixer(t *testing.T) func() string {
 // next PTT press was ignored, and the speaker muted with simplexwithmute.
 func TestDisconnectEndsTransmit(t *testing.T) {
 	amixer := fakeAmixer(t)
-	savedConfig, savedConnected, savedRunning := Config, IsConnected, mainLoopRunning.Load()
+	savedConfig := Config
+	savedConnected := IsConnected.Load()
+	savedRunning := mainLoopRunning.Load()
 	savedExit := atomic.LoadInt32(&shutdownExitCode)
 	defer func() {
-		Config, IsConnected = savedConfig, savedConnected
+		Config = savedConfig
+		IsConnected.Store(savedConnected)
 		mainLoopRunning.Store(savedRunning)
 		atomic.StoreInt32(&shutdownExitCode, savedExit)
 	}()
@@ -46,11 +49,12 @@ func TestDisconnectEndsTransmit(t *testing.T) {
 	// With a cancelled daemon context the scheduled reconnect gives up at once.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	b := &Talkkonnect{MasterCtx: ctx, IsTransmitting: true}
-	IsConnected = true
+	b := &Talkkonnect{MasterCtx: ctx}
+	b.IsTransmitting.Store(true)
+	IsConnected.Store(true)
 	b.OnDisconnect(&gumble.DisconnectEvent{Type: gumble.DisconnectError})
 
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("still transmitting after the connection was lost")
 	}
 	if got := amixer(); !strings.Contains(got, "Speaker unmute") {
@@ -62,12 +66,13 @@ func TestDisconnectEndsTransmit(t *testing.T) {
 }
 
 func TestTransmitStopWhileDisconnected(t *testing.T) {
-	savedConnected := IsConnected
-	defer func() { IsConnected = savedConnected }()
-	IsConnected = false
-	b := &Talkkonnect{IsTransmitting: true}
+	savedConnected := IsConnected.Load()
+	defer func() { IsConnected.Store(savedConnected) }()
+	IsConnected.Store(false)
+	b := &Talkkonnect{}
+	b.IsTransmitting.Store(true)
 	b.TransmitStop(false)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("still transmitting after releasing PTT while disconnected")
 	}
 }

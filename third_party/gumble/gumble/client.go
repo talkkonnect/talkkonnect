@@ -64,7 +64,7 @@ type Client struct {
 	// To whom transmitted audio will be sent. The VoiceTarget must have already
 	// been sent to the server for targeting to work correctly. Setting to nil
 	// will disable voice targeting (i.e. switch back to regular speaking).
-	VoiceTarget *VoiceTarget
+	VoiceTarget atomic.Pointer[VoiceTarget]
 
 	state uint32
 

@@ -12,10 +12,17 @@ func vtCurrentValue(accountIndex int) int {
 }
 
 func vtMoveSetup(t *testing.T, accounts string) {
-	savedConfig, savedIndex, savedConnected := Config, AccountIndex, IsConnected
-	t.Cleanup(func() { Config, AccountIndex, IsConnected = savedConfig, savedIndex, savedConnected })
+	savedConfig := Config
+	savedIndex := AccountIndex
+	savedConnected := IsConnected.Load()
+	t.Cleanup(func() {
+		Config = savedConfig
+		AccountIndex = savedIndex
+		IsConnected.Store(savedConnected)
+	})
 	Config = vtParse(t, "<document><accounts>"+accounts+"</accounts></document>")
-	AccountIndex, IsConnected = 0, false
+	AccountIndex = 0
+	IsConnected.Store(false)
 }
 
 // An empty <voicetargets/> used to crash talkkonnect right after connecting.

@@ -44,7 +44,6 @@ import (
 
 	"github.com/adrianmo/go-nmea"
 	"github.com/jacobsa/go-serial/serial"
-	hd44780 "github.com/talkkonnect/go-hd44780"
 )
 
 type GSVDataStruct struct {
@@ -72,7 +71,16 @@ type GNSSDataStruct struct {
 	GSVData    [4]GSVDataStruct
 }
 
-var GNSSData GNSSDataStruct // the last position, written under gpsMu
+var (
+	gnssDataMu sync.Mutex
+	GNSSData   GNSSDataStruct // the last position, see lastPosition
+)
+
+func lastPosition() GNSSDataStruct {
+	gnssDataMu.Lock()
+	defer gnssDataMu.Unlock()
+	return GNSSData
+}
 
 // gpsAttemptTime is how long one attempt waits for a position. Receivers report once a second.
 const gpsAttemptTime = 4 * time.Second
@@ -157,12 +165,19 @@ func readGPSReceiver(limit time.Duration) (position GNSSDataStruct, good bool, e
 	}
 
 	good, err = readNMEA(port, limit)
-	return GNSSData, good, err
+	return lastPosition(), good, err
 }
 
 // readNMEA reads sentences into GNSSData until each of the three kinds was there or the
 // time is up. io.EOF only means that the receiver paused.
 func readNMEA(port io.Reader, limit time.Duration) (bool, error) {
+	// not into GNSSData itself, who gave up waiting for a position may be reading that
+	position := lastPosition()
+	defer func() {
+		gnssDataMu.Lock()
+		GNSSData = position
+		gnssDataMu.Unlock()
+	}()
 	var haveRMC, haveGGA, haveGSV bool
 	var pending []byte
 	buffer := make([]byte, 512)
@@ -193,34 +208,34 @@ func readNMEA(port io.Reader, limit time.Duration) (bool, error) {
 			case nmea.RMC:
 				if m.Latitude != 0 && m.Longitude != 0 && !haveRMC {
 					haveRMC = true
-					GNSSData.DateTime = time.Now().UTC()
-					GNSSData.Date = fmt.Sprintf("%v", m.Date)
-					GNSSData.Time = fmt.Sprintf("%v", m.Time)
-					GNSSData.Validity = fmt.Sprintf("%v", m.Validity)
-					GNSSData.Lattitude = m.Latitude
-					GNSSData.Longitude = m.Longitude
-					GNSSData.Speed = m.Speed
-					GNSSData.Course = m.Course
-					GNSSData.Variation = m.Variation
-					GNSSData.RMCRaw = m.Raw
+					position.DateTime = time.Now().UTC()
+					position.Date = fmt.Sprintf("%v", m.Date)
+					position.Time = fmt.Sprintf("%v", m.Time)
+					position.Validity = fmt.Sprintf("%v", m.Validity)
+					position.Lattitude = m.Latitude
+					position.Longitude = m.Longitude
+					position.Speed = m.Speed
+					position.Course = m.Course
+					position.Variation = m.Variation
+					position.RMCRaw = m.Raw
 				}
 			case nmea.GGA:
 				if m.Latitude != 0 && m.Longitude != 0 && !haveGGA {
 					haveGGA = true
-					GNSSData.FixQuality = m.FixQuality
-					GNSSData.SatsInUse = m.NumSatellites
-					GNSSData.HDOP = m.HDOP
-					GNSSData.Altitude = m.Altitude
+					position.FixQuality = m.FixQuality
+					position.SatsInUse = m.NumSatellites
+					position.HDOP = m.HDOP
+					position.Altitude = m.Altitude
 				}
 			case nmea.GSV:
 				for i := range m.Info {
-					if i < len(GNSSData.GSVData) && m.Info[i].SNR > 0 && !haveGSV {
-						GNSSData.GSVData[i].PRNNumber = m.Info[i].SVPRNNumber
-						GNSSData.GSVData[i].SNR = m.Info[i].SNR
-						GNSSData.GSVData[i].Azimuth = m.Info[i].Azimuth
-						if i == len(GNSSData.GSVData)-1 {
+					if i < len(position.GSVData) && m.Info[i].SNR > 0 && !haveGSV {
+						position.GSVData[i].PRNNumber = m.Info[i].SVPRNNumber
+						position.GSVData[i].SNR = m.Info[i].SNR
+						position.GSVData[i].Azimuth = m.Info[i].Azimuth
+						if i == len(position.GSVData)-1 {
 							haveGSV = true
-							GNSSData.SatsInView = m.NumberSVsInView
+							position.SatsInView = m.NumberSVsInView
 						}
 					}
 				}
@@ -267,8 +282,7 @@ func gpsDisplayShow(positions <-chan GNSSDataStruct) {
 
 		tnow := time.Now().Format("15:04:05")
 		if Config.Global.Hardware.GPS.Enabled && Config.Global.Hardware.LCD.Enabled && Config.Global.Hardware.GPS.GpsDisplayShow && !Config.Global.Hardware.Traccar.DeviceScreenEnabled {
-			LcdText = [4]string{"nil", "GPS OK " + tnow, "lat:" + fmt.Sprintf("%f", GNSSDataTraccar.Lattitude) + " c:" + fmt.Sprintf("%f", GNSSDataTraccar.Course), "lon:" + fmt.Sprintf("%f", GNSSDataTraccar.Longitude) + " s:" + fmt.Sprintf("%.2f", GNSSDataTraccar.Speed*1.852)}
-			go hd44780.LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+			showLCD("nil", "GPS OK "+tnow, "lat:"+fmt.Sprintf("%f", GNSSDataTraccar.Lattitude)+" c:"+fmt.Sprintf("%f", GNSSDataTraccar.Course), "lon:"+fmt.Sprintf("%f", GNSSDataTraccar.Longitude)+" s:"+fmt.Sprintf("%.2f", GNSSDataTraccar.Speed*1.852))
 		}
 		if Config.Global.Hardware.OLED.Enabled {
 			oledDisplay(false, 4, OLEDStartColumn, "GPS OK "+GNSSDataTraccar.DateTime.Format("15:04:05"))

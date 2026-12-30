@@ -15,9 +15,14 @@ import (
 // Every user and channel of a target used to be sent on its own. The server replaces the
 // slot each time, so only the last of them heard anything.
 func TestVoiceTargetReachesAllMembers(t *testing.T) {
-	savedConfig, savedIndex, savedConnected, savedUI := Config, AccountIndex, IsConnected, uiVoiceTargetSnapshot()
+	savedConfig := Config
+	savedIndex := AccountIndex
+	savedConnected := IsConnected.Load()
+	savedUI := uiVoiceTargetSnapshot()
 	t.Cleanup(func() {
-		Config, AccountIndex, IsConnected = savedConfig, savedIndex, savedConnected
+		Config = savedConfig
+		AccountIndex = savedIndex
+		IsConnected.Store(savedConnected)
 		restoreUIVoiceTarget(savedUI)
 	})
 	Config = vtParse(t, `<document><accounts>
@@ -38,8 +43,8 @@ func TestVoiceTargetReachesAllMembers(t *testing.T) {
 	for i := 0; i < 200 && (findMumbleUser(client, "alice") == nil || findMumbleUser(client, "bob") == nil || findMumbleUser(client, "carol") == nil); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	IsConnected = true
-	b := &Talkkonnect{Client: client}
+	IsConnected.Store(true)
+	b := testUnit(client, nil)
 
 	for _, test := range []struct {
 		id         uint32
@@ -57,8 +62,8 @@ func TestVoiceTargetReachesAllMembers(t *testing.T) {
 			t.Errorf("target %d sent %q, want %q", test.id, got, test.sent)
 		}
 		var activeID uint32
-		if client.VoiceTarget != nil {
-			activeID = client.VoiceTarget.ID
+		if client.VoiceTarget.Load() != nil {
+			activeID = client.VoiceTarget.Load().ID
 		}
 		ui := uiVoiceTargetSnapshot()
 		if activeID != test.activeID || ui.ID != test.activeID || ui.Kind != test.kind || strings.Join(ui.Names, ",") != test.name {
@@ -102,9 +107,12 @@ func dialVoiceTargetServer(t *testing.T, config *gumble.Config) (*gumble.Client,
 
 // Somebody who connects while a target is in use, or connects again, has to be added.
 func TestVoiceTargetFollowsUsersAndChannels(t *testing.T) {
-	savedConnected, savedUI, savedMap := IsConnected, uiVoiceTargetSnapshot(), AccessableChannelMap
+	savedConnected := IsConnected.Load()
+	savedUI := uiVoiceTargetSnapshot()
+	savedMap := AccessableChannelMap
 	t.Cleanup(func() {
-		IsConnected, AccessableChannelMap = savedConnected, savedMap
+		IsConnected.Store(savedConnected)
+		AccessableChannelMap = savedMap
 		restoreUIVoiceTarget(savedUI)
 		activeVoiceTarget = voiceTargetRequest{}
 	})
@@ -114,12 +122,12 @@ func TestVoiceTargetFollowsUsersAndChannels(t *testing.T) {
 	b := &Talkkonnect{}
 	config := gumble.NewConfig()
 	config.Attach(gumbleutil.Listener{
-		Connect:       func(e *gumble.ConnectEvent) { b.Client = e.Client },
+		Connect:       func(e *gumble.ConnectEvent) { b.Client.Store(e.Client) },
 		UserChange:    b.OnUserChange,
 		ChannelChange: b.OnChannelChange,
 	})
 	client, conn, sent := dialVoiceTargetServer(t, config)
-	IsConnected = true
+	IsConnected.Store(true)
 	user := func(session uint32, name string) {
 		// not in the channel of the client, where each arrival is also announced
 		conn.WriteProto(&MumbleProto.UserState{Session: proto.Uint32(session), Name: proto.String(name), ChannelId: proto.Uint32(50)})
@@ -161,7 +169,7 @@ func TestVoiceTargetFollowsUsersAndChannels(t *testing.T) {
 
 	conn.WriteProto(&MumbleProto.UserRemove{Session: proto.Uint32(11)})
 	expect("everybody left", "1:", "")
-	if client.VoiceTarget == nil || client.VoiceTarget.ID != 1 {
+	if client.VoiceTarget.Load() == nil || client.VoiceTarget.Load().ID != 1 {
 		t.Error("audio meant for a few goes to the channel after they left")
 	}
 	user(21, "alice")

@@ -53,13 +53,13 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	MQTT "github.com/eclipse/paho.mqtt.golang"
 )
 
-var MQTTPublishPayload MQTT.Token
-var MQTTClient MQTT.Client
+var MQTTClient atomic.Pointer[MQTT.Client] // nil until there is one
 
 func (b *Talkkonnect) mqttsubscribe() {
 	if !Config.Global.Software.RemoteControl.MQTT.Enabled {
@@ -113,8 +113,9 @@ func (b *Talkkonnect) mqttsubscribe() {
 			}
 		}
 
-		MQTTClient = MQTT.NewClient(connOpts)
-		token := MQTTClient.Connect()
+		client := MQTT.NewClient(connOpts)
+		MQTTClient.Store(&client)
+		token := client.Connect()
 		token.Wait()
 		if token.Error() != nil {
 			log.Printf("warn: MQTT connect attempt %d/%d failed: %v\n", i+1, attempts, token.Error())
@@ -129,15 +130,16 @@ func (b *Talkkonnect) mqttsubscribe() {
 }
 
 func MQTTPublish(mqttPayload string) {
-	if MQTTClient == nil {
+	client := MQTTClient.Load()
+	if client == nil {
 		log.Println("error: Cannot Publish to MQTT, It Is Not Enabled or Not Connected Yet")
 		return
 	}
-	MQTTPublishPayload = MQTTClient.Publish(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTQos, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTRetained, mqttPayload)
+	token := (*client).Publish(Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTQos, Config.Global.Software.RemoteControl.MQTT.Settings.MQTTRetained, mqttPayload)
 	SafeGo(func() {
-		<-MQTTPublishPayload.Done()
-		if MQTTPublishPayload.Error() != nil {
-			log.Println("error: ", MQTTPublishPayload.Error())
+		<-token.Done()
+		if token.Error() != nil {
+			log.Println("error: ", token.Error())
 		} else {
 			log.Printf("info: Successfully Published MQTT Topic %v Payload %v\n", Config.Global.Software.RemoteControl.MQTT.Settings.MQTTPubTopic, mqttPayload)
 		}

@@ -14,18 +14,18 @@ import (
 // for an id it will never find.
 func TestSendVoiceTargetsZeroClears(t *testing.T) {
 	savedConfig := Config
-	savedConnected := IsConnected
+	savedConnected := IsConnected.Load()
 	savedUI := uiVoiceTargetSnapshot()
 	t.Cleanup(func() {
 		Config = savedConfig
-		IsConnected = savedConnected
+		IsConnected.Store(savedConnected)
 		restoreUIVoiceTarget(savedUI)
 	})
 
 	// No account declares a target 0, which is the normal case, so scanning the
 	// config can never satisfy the request.
 	Config = ConfigStruct{}
-	IsConnected = false
+	IsConnected.Store(false)
 
 	RecordUIVoiceTarget(3, "channel", "Operations")
 
@@ -75,20 +75,20 @@ func TestVoiceTargetCLITabComplete(t *testing.T) {
 // cmdSendVoiceTargets would do on its own.
 func TestVoiceTargetCLISetRejectsUnconfiguredID(t *testing.T) {
 	savedConfig := Config
-	savedConnected := IsConnected
+	savedConnected := IsConnected.Load()
 	savedUI := uiVoiceTargetSnapshot()
 	t.Cleanup(func() {
 		Config = savedConfig
-		IsConnected = savedConnected
+		IsConnected.Store(savedConnected)
 		restoreUIVoiceTarget(savedUI)
 	})
 
 	Config = vtParse(t, vtTestDoc)
-	IsConnected = true
+	IsConnected.Store(true)
 	RecordUIVoiceTarget(1, "user", "zoran-laptop")
 
 	// A non-nil Client is enough: the id check runs before the client is touched.
-	b := &Talkkonnect{Client: &gumble.Client{}}
+	b := testUnit(&gumble.Client{}, nil)
 
 	var out bytes.Buffer
 	b.voiceTargetCLISet(&out, []string{"9"})

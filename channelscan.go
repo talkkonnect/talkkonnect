@@ -148,7 +148,11 @@ func (b *Talkkonnect) scanChannelList() []scanChannelStruct {
 	b.ListChannels(false)
 
 	var list []scanChannelStruct
-	for _, ch := range ChannelsList {
+	var known []ChannelsListStruct
+	if list := ChannelsList.Load(); list != nil {
+		known = *list
+	}
+	for _, ch := range known {
 		chanName, found := accessableChannel(uint32(ch.chanID))
 		if !found {
 			continue
@@ -165,7 +169,7 @@ func (b *Talkkonnect) scanChannelList() []scanChannelStruct {
 
 // Scan toggles channel scanning on and off.
 func (b *Talkkonnect) Scan() {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		sshRemoteReplyF("Not connected to Mumble; scan unavailable.\n")
 		return
 	}
@@ -184,12 +188,12 @@ func (b *Talkkonnect) Scan() {
 
 // ScanStart begins scanning the accessable channels in a background goroutine.
 func (b *Talkkonnect) ScanStart() {
-	if !(IsConnected) {
+	if !(IsConnected.Load()) {
 		sshRemoteReplyF("Not connected to Mumble; scan unavailable.\n")
 		return
 	}
 
-	if b.Client == nil || b.Client.Self == nil || b.Client.Self.Channel == nil {
+	if b.currentChannel().channel == nil {
 		log.Println("warn: Channel Scan Not Possible, Client Not Ready")
 		sshRemoteReplyF("Channel scan not possible, client not ready.\n")
 		return
@@ -222,7 +226,7 @@ func (b *Talkkonnect) ScanStart() {
 		return true
 	})
 
-	homeChannel := b.Client.Self.Channel.Name
+	homeChannel := b.currentChannel().name
 	log.Printf("info: Channel Scan Started on %v Channels (Dwell %v Hang %v Home Channel %v)\n", len(channels), scanDwellDuration(), scanHangDuration(), homeChannel)
 	sshRemoteReplyF("Channel scan started on %v channels (dwell %v, hang %v).\n", len(channels), scanDwellDuration(), scanHangDuration())
 	TTSEvent("startscanning")
@@ -276,16 +280,16 @@ func (b *Talkkonnect) scanLoop(channels []scanChannelStruct, homeChannel string,
 		scanStopChan = nil
 		scanMu.Unlock()
 
-		if returnHome && IsConnected && homeChannel != "" {
+		if returnHome && IsConnected.Load() && homeChannel != "" {
 			log.Printf("info: Channel Scan Returning to Home Channel %v\n", homeChannel)
 			b.ChangeChannel(homeChannel)
 		}
 
 		currentChannel := homeChannel
-		if !returnHome && b.Client != nil && b.Client.Self != nil && b.Client.Self.Channel != nil {
+		if now := b.currentChannel(); !returnHome && now.channel != nil {
 			// when returning home the server has not confirmed the move yet, so only trust
 			// the client channel when we are staying where the scan left us
-			currentChannel = b.Client.Self.Channel.Name
+			currentChannel = now.name
 		}
 
 		log.Printf("info: Channel Scan Stopped on Channel %v\n", currentChannel)
@@ -295,9 +299,9 @@ func (b *Talkkonnect) scanLoop(channels []scanChannelStruct, homeChannel string,
 	}()
 
 	index := 0
-	if b.Client != nil && b.Client.Self != nil && b.Client.Self.Channel != nil {
+	if now := b.currentChannel(); now.channel != nil {
 		for i, ch := range channels {
-			if ch.chanID == b.Client.Self.Channel.ID {
+			if ch.chanID == now.id {
 				index = i
 				break
 			}
@@ -311,7 +315,7 @@ func (b *Talkkonnect) scanLoop(channels []scanChannelStruct, homeChannel string,
 		default:
 		}
 
-		if !(IsConnected) {
+		if !(IsConnected.Load()) {
 			log.Println("alert: Channel Scan Aborted, Disconnected From Server")
 			return
 		}
@@ -334,18 +338,18 @@ func (b *Talkkonnect) scanLoop(channels []scanChannelStruct, homeChannel string,
 
 // scanMoveTo moves into the channel to be scanned, it returns false when the channel is gone.
 func (b *Talkkonnect) scanMoveTo(scanChannel scanChannelStruct) bool {
-	if b.Client == nil || b.Client.Self == nil {
+	if b.Client.Load() == nil || b.Client.Load().Self == nil {
 		return false
 	}
 
-	channel := mumbleChannelByID(b.Client, scanChannel.chanID)
+	channel := mumbleChannelByID(b.Client.Load(), scanChannel.chanID)
 	if channel == nil {
 		log.Printf("warn: Channel Scan Cannot Find Channel ID %v Name %v Anymore\n", scanChannel.chanID, scanChannel.chanName)
 		return false
 	}
 
-	if b.Client.Self.Channel == nil || b.Client.Self.Channel.ID != scanChannel.chanID {
-		b.Client.Self.Move(channel)
+	if now := b.currentChannel(); now.channel == nil || now.id != scanChannel.chanID {
+		b.Client.Load().Self.Move(channel)
 	}
 
 	b.BackLightTimer()
@@ -371,12 +375,12 @@ func (b *Talkkonnect) scanDwellOn(scanChannel scanChannelStruct, stop <-chan str
 		case <-stop:
 			return false
 		case <-ticker.C:
-			if !(IsConnected) {
+			if !(IsConnected.Load()) {
 				log.Println("alert: Channel Scan Aborted, Disconnected From Server")
 				return false
 			}
 
-			busy := b.IsTransmitting || scanVoiceActiveOn(scanChannel.chanName, hang)
+			busy := b.IsTransmitting.Load() || scanVoiceActiveOn(scanChannel.chanName, hang)
 
 			if busy {
 				if !holding {
@@ -422,8 +426,7 @@ func (b *Talkkonnect) scanDisplay(status string, channelName string) {
 		return
 	}
 	if LCDEnabled {
-		LcdText[1] = status + " " + channelName
-		LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+		showLCD("nil", status+" "+channelName, "nil", "nil")
 	}
 	if OLEDEnabled {
 		oledDisplay(false, 1, OLEDStartColumn, status+" "+channelName)

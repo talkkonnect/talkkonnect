@@ -24,9 +24,15 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	savedConfig, savedConnected, savedPlay, savedStream := Config, IsConnected, IsPlayStream, pstream
+	savedConfig := Config
+	savedConnected := IsConnected.Load()
+	savedPlay := IsPlayStream.Load()
+	savedStream := pstream.Load()
 	t.Cleanup(func() {
-		Config, IsConnected, IsPlayStream, pstream = savedConfig, savedConnected, savedPlay, savedStream
+		Config = savedConfig
+		IsConnected.Store(savedConnected)
+		IsPlayStream.Store(savedPlay)
+		pstream.Store(savedStream)
 	})
 
 	for _, test := range []struct {
@@ -52,8 +58,10 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 					messages <- message.GetMessage()
 				}
 			})
-			IsConnected = true
-			b := &Talkkonnect{Client: client, Username: "tk", Ident: "unit 7", Stream: &Stream{client: client}, IsTransmitting: test.transmitting}
+			IsConnected.Store(true)
+			b := testUnit(client, &Stream{client: client})
+			b.Username, b.Ident = "tk", "unit 7"
+			b.IsTransmitting.Store(test.transmitting)
 			b.cmdPanicSimulation()
 			panicBackground.Wait()
 
@@ -71,7 +79,7 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 			if !strings.Contains(string(calls), "alarm.wav") {
 				t.Errorf("the alarm sound was not played, ffmpeg calls = %q", calls)
 			}
-			if b.IsTransmitting {
+			if b.IsTransmitting.Load() {
 				t.Error("still transmitting after the alarm, PTT would be ignored")
 			}
 		})
@@ -80,21 +88,27 @@ func TestPanicAlertReachesTheChannel(t *testing.T) {
 
 // A second alert starts the time over, the timer of the first must not end it.
 func TestPanicTxLock(t *testing.T) {
-	savedConfig, savedConnected, savedStream := Config, IsConnected, pstream
-	t.Cleanup(func() { Config, IsConnected, pstream = savedConfig, savedConnected, savedStream })
+	savedConfig := Config
+	savedConnected := IsConnected.Load()
+	savedStream := pstream.Load()
+	t.Cleanup(func() {
+		Config = savedConfig
+		IsConnected.Store(savedConnected)
+		pstream.Store(savedStream)
+	})
 	Config = ConfigStruct{}
 	Config.Global.Hardware.PanicFunction.TxLockTimeOutSecs = 1
 
 	client, _ := dialTestMumble(t, gumble.NewConfig(), nil)
-	IsConnected = true
+	IsConnected.Store(true)
 	// a microphone that does not exist: OpenAL ignores the calls and it delivers silence
 	microphone := openal.CaptureOpenDevice("no such device", gumble.AudioSampleRate, openal.FormatMono16, gumble.AudioDefaultFrameSize)
-	b := &Talkkonnect{Client: client, Stream: &Stream{client: client, deviceSource: microphone, sourceFrameSize: gumble.AudioDefaultFrameSize}}
+	b := testUnit(client, &Stream{client: client, deviceSource: microphone, sourceFrameSize: gumble.AudioDefaultFrameSize})
 
 	transmitting := func() bool {
 		txLockMu.Lock()
 		defer txLockMu.Unlock()
-		return b.IsTransmitting
+		return b.IsTransmitting.Load()
 	}
 
 	b.TxLockTimer()
@@ -117,21 +131,27 @@ func TestPanicTxLock(t *testing.T) {
 	}
 	b.TransmitStart()
 	b.TransmitStop(false)
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("PTT does not stop any more after the lock")
 	}
 }
 
 // Stopping right after starting used to be able to hang for good.
 func TestTransmitStopRightAfterStart(t *testing.T) {
-	savedConfig, savedConnected, savedStream := Config, IsConnected, pstream
-	t.Cleanup(func() { Config, IsConnected, pstream = savedConfig, savedConnected, savedStream })
+	savedConfig := Config
+	savedConnected := IsConnected.Load()
+	savedStream := pstream.Load()
+	t.Cleanup(func() {
+		Config = savedConfig
+		IsConnected.Store(savedConnected)
+		pstream.Store(savedStream)
+	})
 	Config = ConfigStruct{}
 
 	client, _ := dialTestMumble(t, gumble.NewConfig(), nil)
-	IsConnected = true
+	IsConnected.Store(true)
 	microphone := openal.CaptureOpenDevice("no such device", gumble.AudioSampleRate, openal.FormatMono16, gumble.AudioDefaultFrameSize)
-	b := &Talkkonnect{Client: client, Stream: &Stream{client: client, deviceSource: microphone, sourceFrameSize: gumble.AudioDefaultFrameSize}}
+	b := testUnit(client, &Stream{client: client, deviceSource: microphone, sourceFrameSize: gumble.AudioDefaultFrameSize})
 
 	done := make(chan struct{})
 	go func() {

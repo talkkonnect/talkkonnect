@@ -20,11 +20,11 @@ func TestStopDuringStartBeep(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // the beep starts after 300 ms
 	b.TransmitStop(false)
 	<-started
-	if b.IsTransmitting || b.Stream.sourceStop != nil {
-		t.Errorf("IsTransmitting=%v, microphone open=%v", b.IsTransmitting, b.Stream.sourceStop != nil)
+	if b.IsTransmitting.Load() || b.Stream.Load().microphoneOpen() {
+		t.Errorf("IsTransmitting=%v, microphone open=%v", b.IsTransmitting.Load(), b.Stream.Load().microphoneOpen())
 	}
 	b.TransmitStart()
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("cannot transmit again")
 	}
 }
@@ -32,17 +32,17 @@ func TestStopDuringStartBeep(t *testing.T) {
 // gumble reports the connection before the audio devices are open.
 func TestTransmitWhileReconnecting(t *testing.T) {
 	b := txTest(t)
-	stream := b.Stream
-	b.Stream = nil
+	stream := b.Stream.Load()
+	b.Stream.Store(nil)
 	b.TransmitStart()
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("transmitting without a stream")
 	}
 	b.TransmitStop(false)
 	b.splayIntoStream("/nonexistent.wav", 50)
-	b.Stream = stream
+	b.Stream.Store(stream)
 	b.TransmitStart()
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("cannot transmit after the reconnect")
 	}
 }

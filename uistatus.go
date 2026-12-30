@@ -17,13 +17,14 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/talkkonnect/gumble/gumble"
 	"github.com/talkkonnect/volume-go"
 )
 
-var uiStatusServRunning bool
+var uiStatusServRunning atomic.Bool
 
 // applyUIStatusConfigDefaults fills uistatus settings after XML load.
 // When <uistatus> is absent, mirror the HTTP API enabled flag for backward compatibility.
@@ -243,18 +244,19 @@ func mumbleUserStatus(name, lastSpeaker string, muted, selfMuted, suppressed boo
 }
 
 func (b *Talkkonnect) channelUsersSnapshot() []UIChannelUser {
-	if b == nil || b.Client == nil || b.Client.Self == nil || b.Client.Self.Channel == nil {
+	if b.currentChannel().channel == nil {
 		return nil
 	}
 
-	selfName := b.Client.Self.Name
+	client := b.Client.Load()
 	activeSpeaker := ""
-	if ReceivingVoice {
-		activeSpeaker = LastSpeaker
+	if ReceivingVoice.Load() {
+		activeSpeaker = LastSpeaker.Load()
 	}
 	var out []UIChannelUser
-	b.Client.Do(func() {
-		for _, usr := range b.Client.Self.Channel.Users {
+	client.Do(func() {
+		selfName := client.Self.Name
+		for _, usr := range client.Self.Channel.Users {
 			if usr == nil || strings.TrimSpace(usr.Name) == "" {
 				continue
 			}
@@ -323,17 +325,18 @@ func (b *Talkkonnect) appendChannelTree(out *[]UIChannelNode, ch *gumble.Channel
 }
 
 func (b *Talkkonnect) channelTreeSnapshot() (tree []UIChannelNode) {
-	if b == nil || b.Client == nil || b.Client.Self == nil {
+	if b == nil || b.Client.Load() == nil || b.Client.Load().Self == nil {
 		return nil
 	}
-	b.Client.Do(func() { tree = b.channelTreeLocked() })
+	client := b.Client.Load()
+	client.Do(func() { tree = b.channelTreeLocked(client) })
 	return tree
 }
 
 // channelTreeLocked must run inside Client.Do.
-func (b *Talkkonnect) channelTreeLocked() []UIChannelNode {
-	root := b.Client.Channels[0]
-	active := b.Client.Self.Channel
+func (b *Talkkonnect) channelTreeLocked(client *gumble.Client) []UIChannelNode {
+	root := client.Channels[0]
+	active := client.Self.Channel
 	var activeID uint32
 	if active != nil {
 		activeID = active.ID
@@ -357,17 +360,17 @@ func (b *Talkkonnect) channelTreeLocked() []UIChannelNode {
 
 func (b *Talkkonnect) buildUIStatus() UIStatus {
 	st := UIStatus{
-		Connected:     IsConnected,
-		Transmitting:  b != nil && b.IsTransmitting,
+		Connected:     IsConnected.Load(),
+		Transmitting:  b != nil && b.IsTransmitting.Load(),
 		ServerName:    strings.TrimSpace(b.Name),
 		Server:        b.Address,
-		LastSpeaker:   LastSpeaker,
+		LastSpeaker:   LastSpeaker.Load(),
 		LastMessage:   lastUIMessageSnapshot(),
 		VoiceTarget:   uiVoiceTargetSnapshot(),
 		Multicast:     multicastUISnapshot(),
-		VOX:           Config.Global.Software.Settings.TXAudio.VOX.Enabled,
+		VOX:           txAudioConfig().VOX.Enabled,
 		Replay:        replayUISnapshot(),
-		Receiving:     ReceivingVoice,
+		Receiving:     ReceivingVoice.Load(),
 		Scanning:      ScanIsRunning(),
 		ScanHold:      ScanIsHolding(),
 		InternetRadio: InternetRadioStatusSnapshot(),
@@ -389,8 +392,8 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		st.MumbleUsername = strings.TrimSpace(Username[AccountIndex])
 	}
 
-	if b != nil && b.Client != nil && b.Client.Self != nil && b.Client.Self.Channel != nil {
-		st.Channel = b.Client.Self.Channel.Name
+	if own := b.currentChannel(); own.channel != nil {
+		st.Channel = own.name
 		st.ChannelUsers = b.channelUsersSnapshot()
 		st.UsersOnline = len(st.ChannelUsers)
 		st.ChannelTree = b.channelTreeSnapshot()
@@ -412,7 +415,7 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 	switch {
 	case st.Transmitting:
 		st.Activity = "tx"
-	case ReceivingVoice:
+	case ReceivingVoice.Load():
 		st.Activity = "rx"
 	case st.InternetRadio.Playing:
 		st.Activity = "radio"
@@ -465,7 +468,7 @@ func (b *Talkkonnect) startRemoteControlHTTP() {
 		httpPort = "8080"
 	}
 
-	if httpEnabled && !HTTPServRunning {
+	if httpEnabled && HTTPServRunning.CompareAndSwap(false, true) {
 		SafeGo(func() {
 			http.HandleFunc("/", b.httpAPI)
 			http.HandleFunc("/config", b.httpConfig)
@@ -474,7 +477,6 @@ func (b *Talkkonnect) startRemoteControlHTTP() {
 			if uiEnabled && uiPort == httpPort {
 				http.HandleFunc(uiPath, b.httpUIStatus)
 			}
-			HTTPServRunning = true
 			log.Println("info: Starting HTTP API Server on port ", httpPort)
 			if err := http.ListenAndServe(":"+httpPort, nil); err != nil {
 				FatalCleanUp("Problem Starting HTTP API Server " + err.Error())
@@ -482,10 +484,9 @@ func (b *Talkkonnect) startRemoteControlHTTP() {
 		})
 	}
 
-	if uiEnabled && (uiPort != httpPort || !httpEnabled) && !uiStatusServRunning {
+	if uiEnabled && (uiPort != httpPort || !httpEnabled) && uiStatusServRunning.CompareAndSwap(false, true) {
 		SafeGo(func() {
 			http.HandleFunc(uiPath, b.httpUIStatus)
-			uiStatusServRunning = true
 			addr := uiStatusListenAddr(uiIP, uiPort)
 			log.Println("info: Starting UIStatus Server on ", addr, " path ", uiPath)
 			if err := http.ListenAndServe(addr, nil); err != nil {

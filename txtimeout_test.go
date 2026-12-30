@@ -20,16 +20,16 @@ func TestTXTimeoutEndsAStuckPTT(t *testing.T) {
 	b := txTimeoutTest(t)
 	b.TransmitStart()
 	time.Sleep(600 * time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Fatal("stopped too early")
 	}
 	time.Sleep(pastTXTimeout - 600*time.Millisecond)
-	if b.IsTransmitting || b.Stream.sourceStop != nil {
+	if b.IsTransmitting.Load() || b.Stream.Load().microphoneOpen() {
 		t.Fatal("still transmitting")
 	}
 	b.TransmitStop(true) // the button is released
 	b.TransmitStart()
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("cannot transmit again")
 	}
 }
@@ -40,21 +40,21 @@ func TestTXTimeoutHeldKeyHasToBeReleased(t *testing.T) {
 	stopped := false
 	for end := time.Now().Add(1800 * time.Millisecond); time.Now().Before(end); time.Sleep(30 * time.Millisecond) {
 		b.executeKeyboardRepeatCommand(key)
-		if stopped && b.IsTransmitting {
+		if stopped && b.IsTransmitting.Load() {
 			t.Fatal("the held key transmits again")
 		}
-		stopped = !b.IsTransmitting
+		stopped = !b.IsTransmitting.Load()
 	}
 	if !stopped {
 		t.Fatal("still transmitting")
 	}
 	b.pttKeyReleased()
 	b.executeKeyboardRepeatCommand(key)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("the key does not transmit after its release")
 	}
 	b.pttKeyReleased()
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		t.Error("the release does not stop transmitting")
 	}
 }
@@ -66,7 +66,7 @@ func TestTXTimeoutCountsEachTransmission(t *testing.T) {
 	b.TransmitStop(false)
 	b.TransmitStart()
 	time.Sleep(600 * time.Millisecond)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("the time of the previous transmission is counted")
 	}
 }
@@ -76,7 +76,7 @@ func TestTXTimeoutOff(t *testing.T) {
 	Config.Global.Software.Settings.TXTimeoutSecs = 0
 	b.TransmitStart()
 	time.Sleep(pastTXTimeout)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("stopped without a limit")
 	}
 }
@@ -88,7 +88,7 @@ func TestTXTimeoutLeavesThePanicAlertAlone(t *testing.T) {
 	b.stopTransmitting() // as playPanicAlarm does
 	b.TxLockTimer()
 	time.Sleep(pastTXTimeout)
-	if !b.IsTransmitting {
+	if !b.IsTransmitting.Load() {
 		t.Error("ended the panic alert")
 	}
 }
@@ -104,6 +104,6 @@ func TestStoppingTwiceAtOnce(t *testing.T) {
 			go func() { defer both.Done(); b.StopSource() }()
 		}
 		both.Wait()
-		b.IsTransmitting = false
+		b.IsTransmitting.Store(false)
 	}
 }

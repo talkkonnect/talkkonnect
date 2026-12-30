@@ -768,8 +768,8 @@ func (w *mrecWriter) currentServerChannel() (server, channel string) {
 	}
 
 	server = cleanstring(strings.TrimSpace(w.tk.Name))
-	if w.tk.Client != nil && w.tk.Client.Self != nil && w.tk.Client.Self.Channel != nil {
-		channel = cleanstring(strings.TrimSpace(w.tk.Client.Self.Channel.Name))
+	if now := w.tk.currentChannel(); now.channel != nil {
+		channel = cleanstring(strings.TrimSpace(now.name))
 	} else {
 		channel = cleanstring(strings.TrimSpace(w.tk.ChannelName))
 	}

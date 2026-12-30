@@ -40,6 +40,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -53,14 +54,13 @@ import (
 )
 
 var (
-	tmessage   string
-	isrepeattx bool = true
-	DaemonMode bool = false
+	isrepeattx atomic.Bool // the repeated transmission is to end
+	DaemonMode bool        = false
 )
 
 type Talkkonnect struct {
 	Config          *gumble.Config
-	Client          *gumble.Client
+	Client          atomic.Pointer[gumble.Client]
 	VoiceTarget     *gumble.VoiceTarget
 	Name            string
 	Address         string
@@ -68,10 +68,9 @@ type Talkkonnect struct {
 	Ident           string
 	TLSConfig       tls.Config
 	ConnectAttempts uint
-	Stream          *Stream
+	Stream          atomic.Pointer[Stream]
 	ChannelName     string
-	IsTransmitting  bool
-	IsPlayStream    bool
+	IsTransmitting  atomic.Bool
 	GPIOEnabled     bool
 
 	// Hierarchical lifecycle: MasterCtx (daemon) -> ConnCtx (Mumble session) -> per-user stream contexts in StreamTracker.
@@ -79,6 +78,7 @@ type Talkkonnect struct {
 	masterCancel context.CancelFunc
 	ConnCtx      context.Context
 	connCancel   context.CancelFunc
+	connMu       sync.Mutex // guards ConnCtx and connCancel
 }
 
 // appTalkkonnect is the active Init() instance for shutdown hooks from CleanUp (GPIO, duplicate instance, etc.).
@@ -91,12 +91,12 @@ func (b *Talkkonnect) initDaemonLifecycle() {
 func (b *Talkkonnect) shutdownDaemonLifecycle() {
 	if b.masterCancel != nil {
 		b.masterCancel()
-		b.masterCancel = nil
 	}
-	b.MasterCtx = nil
 }
 
 func (b *Talkkonnect) startConnectionContext() {
+	b.connMu.Lock()
+	defer b.connMu.Unlock()
 	if b.connCancel != nil {
 		b.connCancel()
 		b.connCancel = nil
@@ -108,7 +108,16 @@ func (b *Talkkonnect) startConnectionContext() {
 	b.ConnCtx, b.connCancel = context.WithCancel(parent)
 }
 
+// connectionContext ends with the connection. It is nil without one.
+func (b *Talkkonnect) connectionContext() context.Context {
+	b.connMu.Lock()
+	defer b.connMu.Unlock()
+	return b.ConnCtx
+}
+
 func (b *Talkkonnect) cancelConnectionContext() {
+	b.connMu.Lock()
+	defer b.connMu.Unlock()
 	if b.connCancel != nil {
 		b.connCancel()
 		b.connCancel = nil
@@ -183,6 +192,7 @@ func Init(file string, ServerIndex string) int {
 	}
 
 	AccountIndex = startAccountIndex(ServerIndex)
+	isrepeattx.Store(true)
 
 	b := Talkkonnect{
 		Config:      gumble.NewConfig(),
@@ -253,7 +263,7 @@ func Init(file string, ServerIndex string) int {
 
 	b.ClientStart()
 
-	IsConnected = false
+	IsConnected.Store(false)
 
 	waitForCleanUp()
 	performCleanup(false)
@@ -347,14 +357,13 @@ func (b *Talkkonnect) ClientStart() {
 	if (Config.Global.Hardware.TargetBoard == "rpi" && Config.Global.Hardware.LCD.BacklightTimerEnabled) && (OLEDEnabled || Config.Global.Hardware.LCD.Enabled) {
 
 		log.Println("debug: Backlight Timer Enabled by Config")
-		BackLightTime = *BackLightTimePtr
-		BackLightTime = time.NewTicker(time.Duration(Config.Global.Hardware.LCD.BackLightTimeoutSecs) * time.Second)
+		BackLightTime.Reset(time.Duration(Config.Global.Hardware.LCD.BackLightTimeoutSecs) * time.Second)
 
 		go func() {
 			for {
 				<-BackLightTime.C
 				log.Printf("debug: LCD Backlight Ticker Timed Out After %d Seconds", LCDBackLightTimeout)
-				LCDIsDark = true
+				LCDIsDark.Store(true)
 				if LCDInterfaceType == "parallel" {
 					GPIOOutPin("backlight", "off")
 				}
@@ -368,7 +377,7 @@ func (b *Talkkonnect) ClientStart() {
 				}
 				if OLEDEnabled && OLEDInterfacetype == "i2c" {
 					Oled.DisplayOff()
-					LCDIsDark = true
+					LCDIsDark.Store(true)
 				}
 			}
 		}()
@@ -389,10 +398,10 @@ func (b *Talkkonnect) ClientStart() {
 	log.Println("info: Playing startup sound (talkkonnectloaded TTS event; may take a few seconds)")
 	//TTSEvent("talkkonnectloaded")
 
-	IsConnected = false
-	IsPlayStream = false
-	NowStreaming = false
-	KillHeartBeat = false
+	IsConnected.Store(false)
+	IsPlayStream.Store(false)
+	NowStreaming.Store(false)
+	KillHeartBeat.Store(false)
 
 	parentCtx := b.MasterCtx
 	if parentCtx == nil {
@@ -421,7 +430,7 @@ func (b *Talkkonnect) ClientStart() {
 				if Config.Global.Hardware.HeartBeat.Enabled {
 					GPIOOutPin("heartbeat", "off")
 				}
-				if KillHeartBeat {
+				if KillHeartBeat.Load() {
 					HeartBeat.Stop()
 				}
 
@@ -439,12 +448,12 @@ func (b *Talkkonnect) ClientStart() {
 
 	if LCDEnabled {
 		GPIOOutPin("backlight", "on")
-		LCDIsDark = false
+		LCDIsDark.Store(false)
 	}
 
 	if OLEDEnabled {
 		Oled.DisplayOn()
-		LCDIsDark = false
+		LCDIsDark.Store(false)
 	}
 
 	if Config.Global.Hardware.AudioRecordFunction.Enabled {
@@ -456,8 +465,7 @@ func (b *Talkkonnect) ClientStart() {
 				StartOpusTrafficRecording(b)
 				if Config.Global.Hardware.TargetBoard == "rpi" {
 					if LCDEnabled {
-						LcdText = [4]string{"nil", "nil", "nil", "Traffic Recording ->"}
-						LcdDisplay(LcdText, LCDRSPin, LCDEPin, LCDD4Pin, LCDD5Pin, LCDD6Pin, LCDD7Pin, LCDInterfaceType, LCDI2CAddress)
+						showLCD("nil", "nil", "nil", "Traffic Recording ->")
 					}
 					if OLEDEnabled {
 						oledDisplay(false, 6, OLEDStartColumn, "Traffic Recording")
@@ -487,8 +495,8 @@ func (b *Talkkonnect) ClientStart() {
 		go b.TTYKeyboard()
 	}
 
-	if Register[AccountIndex] && !b.Client.Self.IsRegistered() {
-		b.Client.Self.Register()
+	if Register[AccountIndex] && !b.Client.Load().Self.IsRegistered() {
+		b.Client.Load().Self.Register()
 		log.Println("alert: Client Is Now Registered")
 	} else {
 		log.Println("info: Client Is Already Registered")
@@ -500,32 +508,26 @@ func (b *Talkkonnect) ClientStart() {
 		for {
 			select {
 			case v := <-Talking:
-				if LastSpeaker != v.WhoTalking {
-					LastSpeaker = v.WhoTalking
-				}
+				LastSpeaker.Store(v.WhoTalking)
 				if !RXLEDStatus {
-					selfChName := ""
-					if b.Client != nil && b.Client.Self != nil && b.Client.Self.Channel != nil {
-						selfChName = b.Client.Self.Channel.Name
-					}
-					if selfChName == v.OnChannel {
+					if b.currentChannel().name == v.OnChannel {
 						log.Printf("info: Speaking -> %v\n", v.WhoTalking)
 					} else {
 						log.Printf("info: Listening-> %v \033[31m[%v]\033[0m\n", v.WhoTalking, v.OnChannel)
 					}
 					RXLEDStatus = true
-					ReceivingVoice = true
+					ReceivingVoice.Store(true)
 					TXLockOut.Store(true)
 					GPIOOutPin("voiceactivity", "on")
 					//					MyLedStripVoiceActivityLEDOn()
-					go rxScreen(LastSpeaker)
+					go rxScreen(v.WhoTalking)
 					QuanshengOnMumbleTalking()
 				}
 				AnalogRelayZonesOnTalking(v)
 			case <-TalkedTicker.C:
 				if RXLEDStatus {
 					RXLEDStatus = false
-					ReceivingVoice = false
+					ReceivingVoice.Store(false)
 					TXLockOut.Store(false)
 					GPIOOutPin("voiceactivity", "off")
 					//MyLedStripVoiceActivityLEDOff()
@@ -587,7 +589,7 @@ func (b *Talkkonnect) ClientStart() {
 	b.ListChannels(true)
 
 	markFirstVoiceTargetCurrent()
-	b.sevenSegment("mumblechannel", strconv.Itoa(int(b.Client.Self.Channel.ID)))
+	b.sevenSegment("mumblechannel", strconv.Itoa(int(b.currentChannel().id)))
 
 	//Channel Listening on Startup
 	if Config.Global.Software.Settings.ListenToChannelsOnStart {

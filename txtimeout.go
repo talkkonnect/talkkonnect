@@ -27,6 +27,8 @@ var (
 
 	// pttKeyTimedOut is set until the key is released: a key that is held down keeps asking.
 	pttKeyTimedOut atomic.Bool
+
+	txTimeoutEnding sync.WaitGroup // stopping a transmission that took too long, for the tests
 )
 
 // startTXTimeout limits the transmission that has just started.
@@ -44,9 +46,11 @@ func (b *Talkkonnect) startTXTimeout() {
 		current := txTimeoutTimer == timer
 		if current {
 			txTimeoutTimer = nil
+			txTimeoutEnding.Add(1)
+			defer txTimeoutEnding.Done()
 		}
 		txTimeoutMu.Unlock()
-		if !current || !b.IsTransmitting || txLocked.Load() {
+		if !current || !b.IsTransmitting.Load() || txLocked.Load() {
 			return // it has ended by itself, or a panic alert has taken over
 		}
 		pttKeyTimedOut.Store(true)

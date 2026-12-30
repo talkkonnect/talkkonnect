@@ -20,10 +20,14 @@ const accountTestDoc = `<document><accounts>
 </accounts></document>`
 
 func accountTest(t *testing.T) {
-	savedConfig, savedIndex, savedConnected := Config, AccountIndex, IsConnected
+	savedConfig := Config
+	savedIndex := AccountIndex
+	savedConnected := IsConnected.Load()
 	savedCount, savedName, savedServer := AccountCount, Name, Server
 	t.Cleanup(func() {
-		Config, AccountIndex, IsConnected = savedConfig, savedIndex, savedConnected
+		Config = savedConfig
+		AccountIndex = savedIndex
+		IsConnected.Store(savedConnected)
 		AccountCount, Name, Server = savedCount, savedName, savedServer
 	})
 	Config = vtParse(t, accountTestDoc)
@@ -40,8 +44,8 @@ func TestListenToChannelsOfTheAccountInUse(t *testing.T) {
 			listening <- state.ListeningChannelAdd
 		}
 	})
-	IsConnected = true
-	(&Talkkonnect{Client: client}).listeningToChannels("start")
+	IsConnected.Store(true)
+	testUnit(client, nil).listeningToChannels("start")
 	if got := <-listening; len(got) != 1 || got[0] != 50 {
 		t.Errorf("listening to channels %v, want 50, the Lobby", got)
 	}

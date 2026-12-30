@@ -144,21 +144,22 @@ func (r *replayStore) OnAudioStream(e *gumble.AudioStreamEvent) {
 // add keeps packet in call, the last one of this user, or in a new one, which it returns.
 func (r *replayStore) add(call *replayCall, user *gumble.User, packet *gumble.AudioPacket) *replayCall {
 	config := Config.Global.Software.Settings.Replay.withDefaults()
-	if !config.Enabled || user == nil || replayIgnores(user.Name) {
+	if !config.Enabled || user == nil {
+		return nil
+	}
+	userName, channelName := userAndChannel(packet.Client, user)
+	if replayIgnores(userName) {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
 	if call == nil || now.Sub(call.last) >= replayCallGap || call.duration >= replayMaxCall {
-		call = &replayCall{user: user.Name, start: now}
-		if user.Channel != nil {
-			call.channel = user.Channel.Name
-		}
+		call = &replayCall{user: userName, channel: channelName, start: now}
 		r.calls = append(r.calls, call)
-		started := call
+		started, isMuted := call, replaySpeakerIsMuted
 		SafeGo(func() { // asking the mixer takes a moment
-			if replaySpeakerIsMuted() {
+			if isMuted() {
 				r.mu.Lock()
 				started.missed = true
 				r.mu.Unlock()
@@ -397,9 +398,9 @@ func (b *Talkkonnect) replayAllowed() bool {
 	switch {
 	case !Config.Global.Software.Settings.Replay.Enabled:
 		reason = "it is disabled in the config (<replay>)"
-	case b.IsTransmitting:
+	case b.IsTransmitting.Load():
 		reason = "talkkonnect is transmitting"
-	case ReceivingVoice:
+	case ReceivingVoice.Load():
 		reason = "somebody is speaking"
 	case replaySpeakerIsMuted():
 		reason = "the speaker is muted"
@@ -460,7 +461,7 @@ func watchReplayButton(used *bool, pin uint, name string, pressed func()) {
 	SafeGo(func() {
 		state := uint(1)
 		for {
-			if !IsConnected || !*used {
+			if !IsConnected.Load() || !*used {
 				time.Sleep(time.Second)
 				continue
 			}

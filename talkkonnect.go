@@ -54,7 +54,7 @@ func talkkonnectBanner(backgroundcolor string) {
 	log.Println("info: " + backgroundcolor + "│Blog at www.talkkonnect.com, source at github.com/talkkonnect   │" + backgroundreset)
 	log.Println("info: " + backgroundcolor + "└────────────────────────────────────────────────────────────────┘" + backgroundreset)
 	releasedVersion := talkkonnectVersion
-	if IsConnected {
+	if IsConnected.Load() {
 		releasedVersion = checkGitHubVersion()
 	}
 	if talkkonnectVersion != releasedVersion {

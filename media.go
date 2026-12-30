@@ -340,11 +340,11 @@ func (b *Talkkonnect) playMultimediaMulticast(idx int) {
 func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 	profile := Config.Global.Multimedia.ID[idx]
 
-	if b.Client == nil {
+	if b.Client.Load() == nil {
 		return func() {}
 	}
 
-	previous := b.Client.VoiceTarget
+	previous := b.Client.Load().VoiceTarget.Load()
 	restore := b.borrowVoiceTarget()
 
 	if !multimediaVoicetargetEnabled(profile.Params.Voicetarget.Value) {
@@ -373,7 +373,7 @@ func (b *Talkkonnect) multimediaApplyVoiceTarget(idx int) func() {
 	// missing from <voicetargets>, and clears the target when none of its users and
 	// channels are on the server. Either way fall back to the channel rather than announcing at
 	// whatever target happened to be selected before.
-	if b.Client.VoiceTarget == nil || b.Client.VoiceTarget.ID != targetID {
+	if b.Client.Load().VoiceTarget.Load() == nil || b.Client.Load().VoiceTarget.Load().ID != targetID {
 		log.Printf("warn: voicetarget id %v could not be applied, announcing to the current channel. Check that the id exists under <voicetargets> for the active account and that its user or channel is present on the server", targetID)
 		b.useJoinedChannel()
 	}
@@ -438,7 +438,7 @@ func (b *Talkkonnect) playFileIntoMumbleStreamWithOptions(filepath string, vol f
 	if txLockedAgainst(filepath) {
 		return
 	}
-	if b.IsTransmitting {
+	if b.IsTransmitting.Load() {
 		log.Println("alert: talkkonnect was already transmitting; stopping TX before announcement stream playback")
 		b.TransmitStop(false)
 	}
@@ -532,19 +532,18 @@ func playIOMedia(inputEvent string) {
 }
 
 func (b *Talkkonnect) beaconPlay() {
-	BeaconTime = *BeaconTimePtr
 	if !Config.Global.Software.Beacon.Enabled {
 		BeaconTime.Stop()
 		return
 	}
 
 	go func() {
-		BeaconTime = time.NewTicker(time.Duration(Config.Global.Software.Beacon.BeaconTimerSecs) * time.Second)
+		BeaconTime.Reset(time.Duration(Config.Global.Software.Beacon.BeaconTimerSecs) * time.Second)
 		for range BeaconTime.C {
 			if Config.Global.Software.Beacon.Playintostream {
-				IsPlayStream = true
+				IsPlayStream.Store(true)
 				b.playIntoStream(Config.Global.Software.Beacon.BeaconFileAndPath, Config.Global.Software.Beacon.BeaconVolumeIntoStream)
-				IsPlayStream = false
+				IsPlayStream.Store(false)
 				log.Println("info: Beacon Enabled and Timed Out Auto Played File ", Config.Global.Software.Beacon.BeaconFileAndPath, " Into Stream")
 			}
 			if Config.Global.Software.Beacon.LocalPlay {

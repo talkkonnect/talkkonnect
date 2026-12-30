@@ -7,8 +7,12 @@ import (
 )
 
 func TestNextAccessableChannel(t *testing.T) {
-	savedMap, savedList := AccessableChannelMap, ChannelsList
-	defer func() { AccessableChannelMap, ChannelsList = savedMap, savedList }()
+	savedMap := AccessableChannelMap
+	savedList := ChannelsList.Load()
+	defer func() {
+		AccessableChannelMap = savedMap
+		ChannelsList.Store(savedList)
+	}()
 
 	client := &gumble.Client{Channels: gumble.Channels{}, Self: &gumble.User{}}
 	AccessableChannelMap = map[int]string{}

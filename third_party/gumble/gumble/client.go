@@ -152,18 +152,38 @@ func DialWithDialer(dialer *net.Dialer, addr string, config *Config, tlsConfig *
 		}
 	}
 
+	failure := errors.New("gumble: connection closed before synchronization")
 	select {
 	case <-timeout:
-		client.Conn.Close()
-		return nil, errors.New("gumble: synchronization timeout")
-	case err := <-client.connect:
-		if err != nil {
-			client.Conn.Close()
-			return nil, err
-		}
-
-		return client, nil
+		failure = errors.New("gumble: synchronization timeout")
+		client.Conn.Close() // ends readRoutine, unless it has synchronized just now
+	case <-client.end:
+	case err, rejected := <-client.connect:
+		return client.dialResult(err, rejected)
 	}
+
+	// connect is closed before end is, so a client that did synchronize is never reported as
+	// failed: its listeners have been told that it is connected.
+	select {
+	case err, rejected := <-client.connect:
+		return client.dialResult(err, rejected)
+	case <-client.end:
+	}
+	select {
+	case err, rejected := <-client.connect:
+		return client.dialResult(err, rejected)
+	default:
+	}
+	client.Conn.Close()
+	return nil, failure
+}
+
+func (c *Client) dialResult(err *RejectError, rejected bool) (*Client, error) {
+	if rejected {
+		c.Conn.Close()
+		return nil, err
+	}
+	return c, nil
 }
 
 // State returns the current state of the client.
@@ -239,6 +259,9 @@ func (c *Client) readRoutine() {
 			handlers[pType](c, data)
 		}
 	}
+
+	// Nothing can be received any more. This also ends a write that waits for a dead peer.
+	c.Conn.Close()
 
 	wasSynced := c.State() == StateSynced
 	atomic.StoreUint32(&c.state, uint32(StateDisconnected))

@@ -37,6 +37,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -146,8 +147,14 @@ func txRefused() {
 	}
 }
 
+// txMu makes starting and stopping wait for each other. A stop that came while the start beep
+// was playing used to find nothing to stop, and the microphone opened after it.
+var txMu sync.Mutex
+
 // startTransmitting is TransmitStart for the panic alert, which nothing holds back.
 func (b *Talkkonnect) startTransmitting() {
+	txMu.Lock()
+	defer txMu.Unlock()
 	if !(IsConnected) {
 		return
 	}
@@ -247,6 +254,8 @@ func (b *Talkkonnect) TransmitStop(withBeep bool) {
 }
 
 func (b *Talkkonnect) stopTransmitting() {
+	txMu.Lock()
+	defer txMu.Unlock()
 	stopTXTimeout()
 	if !(IsConnected) {
 		b.abandonTransmit()

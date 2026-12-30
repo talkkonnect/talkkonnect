@@ -50,10 +50,13 @@ var (
 	// errNoCaptureDevice is returned when transmit is requested but no microphone
 	// could be opened. talkkonnect keeps running receive-only in that case.
 	errNoCaptureDevice = errors.New("gumbleopenal: no capture device available")
-	lcdtext            = [4]string{"nil", "nil", "nil", ""}
-	now                = time.Now()
-	TotalStreams       int
-	NeedToKill         int
+	// errNoStream is returned while the connection is being made: gumble reports that it is
+	// connected before the audio devices are open.
+	errNoStream  = errors.New("the audio stream is not open, still connecting")
+	lcdtext      = [4]string{"nil", "nil", "nil", ""}
+	now          = time.Now()
+	TotalStreams int
+	NeedToKill   int
 
 	rxBufferDropCount   uint64
 	rxBufferDropLogMu   sync.Mutex
@@ -216,13 +219,10 @@ func (s *Stream) ensureCaptureDevice() error {
 func (b *Talkkonnect) StartSource() error {
 	// Check the microphone before the beep so a receive-only unit does not
 	// transmit a beep it cannot follow with voice.
-	micMu.Lock() // the VOX monitor lets go of the microphone now that IsTransmitting is set
-	err := b.Stream.ensureCaptureDevice()
-	if !vox.keyed.Load() {
-		b.Stream.micPending, b.Stream.micBehind = nil, 0
-		b.Stream.mic.noise.restart()
+	s, err := b.prepareMicrophone()
+	if errors.Is(err, errNoStream) {
+		return err
 	}
-	micMu.Unlock()
 	if err != nil {
 		log.Printf("error: No audio capture device, cannot transmit: %v", err)
 		return errNoCaptureDevice
@@ -236,32 +236,67 @@ func (b *Talkkonnect) StartSource() error {
 			b.splayIntoStream(eventSound.FileName, float32(v))
 		}
 	}
-	b.Stream.deviceSource.CaptureStart()
+	if !s.startCapture() {
+		return errNoStream // the connection was lost during the beep
+	}
 	// Handed over here: TransmitStop may clear the field before the goroutine runs, which
 	// would then never see the stop while StopSource waits for it to end.
 	stop := make(chan bool)
-	b.Stream.sourceStopMu.Lock()
-	b.Stream.sourceStop = stop
-	b.Stream.sourceStopMu.Unlock()
-	b.Stream.sourceWG.Add(1)
-	SafeGo(func() { b.sourceRoutine(stop) })
+	s.sourceStopMu.Lock()
+	s.sourceStop = stop
+	s.sourceStopMu.Unlock()
+	s.sourceWG.Add(1)
+	SafeGo(func() { b.sourceRoutine(s, stop) })
 	return nil
 }
 
+// prepareMicrophone returns the stream to transmit on with its microphone open.
+func (b *Talkkonnect) prepareMicrophone() (*Stream, error) {
+	micMu.Lock() // the VOX monitor lets go of the microphone now that IsTransmitting is set
+	defer micMu.Unlock()
+	s := b.Stream
+	if s == nil {
+		return nil, errNoStream
+	}
+	if err := s.ensureCaptureDevice(); err != nil {
+		return nil, err
+	}
+	if !vox.keyed.Load() {
+		s.micPending, s.micBehind = nil, 0
+		s.mic.noise.restart()
+	}
+	return s, nil
+}
+
+// startCapture reports false when the microphone has been closed.
+func (s *Stream) startCapture() bool {
+	micMu.Lock()
+	defer micMu.Unlock()
+	if s.deviceSource == nil {
+		return false
+	}
+	s.deviceSource.CaptureStart()
+	return true
+}
+
 func (b *Talkkonnect) StopSource() error {
-	b.Stream.sourceStopMu.Lock()
-	stop := b.Stream.sourceStop
-	b.Stream.sourceStop = nil
-	b.Stream.sourceStopMu.Unlock()
+	s := b.Stream
+	if s == nil {
+		return errState
+	}
+	s.sourceStopMu.Lock()
+	stop := s.sourceStop
+	s.sourceStop = nil
+	s.sourceStopMu.Unlock()
 	if stop == nil {
 		return errState
 	}
 	close(stop)
-	if b.Stream.deviceSource != nil {
-		b.Stream.deviceSource.CaptureStop()
+	if s.deviceSource != nil {
+		s.deviceSource.CaptureStop()
 	}
 	// Wait until sourceRoutine exits (roger tail + Mumble terminator on same AudioOutgoing).
-	b.Stream.sourceWG.Wait()
+	s.sourceWG.Wait()
 	// Device remains open for next transmission - only stop capture
 	if rogerBeepNeedsFallback() {
 		eventSound := findEventSound("rogerbeep")
@@ -408,28 +443,28 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 	})
 }
 
-func (b *Talkkonnect) sourceRoutine(stop <-chan bool) {
-	defer b.Stream.sourceWG.Done()
+func (b *Talkkonnect) sourceRoutine(s *Stream, stop <-chan bool) {
+	defer s.sourceWG.Done()
 
-	interval := b.Stream.client.Config.AudioInterval
-	frameSize := b.Stream.client.Config.AudioFrameSize()
+	interval := s.client.Config.AudioInterval
+	frameSize := s.client.Config.AudioFrameSize()
 
-	if frameSize != b.Stream.sourceFrameSize {
+	if frameSize != s.sourceFrameSize {
 		log.Println("error: FrameSize Error!")
-		if b.Stream.deviceSource != nil {
-			b.Stream.deviceSource.CaptureCloseDevice()
-			b.Stream.deviceSource = nil
+		if s.deviceSource != nil {
+			s.deviceSource.CaptureCloseDevice()
+			s.deviceSource = nil
 		}
-		b.Stream.sourceFrameSize = frameSize
-		deviceSource, err := openCaptureDevice(openalInputDeviceName(), b.Stream.sourceFrameSize)
+		s.sourceFrameSize = frameSize
+		deviceSource, err := openCaptureDevice(openalInputDeviceName(), s.sourceFrameSize)
 		if err != nil {
 			log.Printf("error: Failed to reopen OpenAL capture device: %v", err)
 			return
 		}
-		b.Stream.deviceSource = deviceSource
+		s.deviceSource = deviceSource
 	}
 
-	if b.Stream.deviceSource == nil {
+	if s.deviceSource == nil {
 		log.Println("error: No audio capture device, transmit aborted")
 		return
 	}
@@ -438,27 +473,27 @@ func (b *Talkkonnect) sourceRoutine(stop <-chan bool) {
 	defer ticker.Stop()
 
 	var connDone <-chan struct{}
-	if b.Stream.connCtx != nil {
-		connDone = b.Stream.connCtx.Done()
+	if s.connCtx != nil {
+		connDone = s.connCtx.Done()
 	}
 
-	outgoing := b.Stream.client.AudioOutgoing()
+	outgoing := s.client.AudioOutgoing()
 	defer close(outgoing)
 
 	for {
 		select {
 		case <-stop:
-			playRogerBeepTail(b.Stream.client, outgoing)
+			playRogerBeepTail(s.client, outgoing)
 			return
 		case <-connDone:
 			return
 		case <-ticker.C:
 			//this is for encoding (transmitting)
-			if b.Stream.txAudioActive() {
-				b.Stream.sendProcessed(outgoing, frameSize)
+			if s.txAudioActive() {
+				s.sendProcessed(outgoing, frameSize)
 				continue
 			}
-			buff := b.Stream.deviceSource.CaptureSamples(uint32(frameSize))
+			buff := s.deviceSource.CaptureSamples(uint32(frameSize))
 			if len(buff) != frameSize*2 {
 				continue
 			}
@@ -524,7 +559,12 @@ func (b *Talkkonnect) splayIntoStream(filepath string, vol float32) {
 // gumbleffmpeg only understands the offset, so the duration is enforced here with
 // a timer that stops the stream.
 func (b *Talkkonnect) splayIntoStreamWithOptions(filepath string, vol float32, offsetSecs float32, durationSecs float32) {
-	pstream = gumbleffmpeg.New(b.Stream.client, gumbleffmpeg.SourceFile(filepath), vol/100)
+	s := b.Stream
+	if s == nil {
+		log.Printf("warn: Not Playing %s Into the Channel, Still Connecting\n", filepath)
+		return
+	}
+	pstream = gumbleffmpeg.New(s.client, gumbleffmpeg.SourceFile(filepath), vol/100)
 	if offsetSecs > 0 {
 		pstream.Offset = time.Duration(float64(offsetSecs) * float64(time.Second))
 	}

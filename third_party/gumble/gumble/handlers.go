@@ -126,10 +126,12 @@ func (c *Client) handleUDPTunnel(buffer []byte) error {
 	}
 	buffer = buffer[n:]
 	// Opus audio packets set the 13th bit in the size field as the terminator.
-	audioLength := int(length) &^ 0x2000
-	if audioLength > len(buffer) {
+	// The length comes from another user and can be negative.
+	length &^= 0x2000
+	if length < 0 || length > int64(len(buffer)) {
 		return errInvalidProtobuf
 	}
+	audioLength := int(length)
 
 	opusPayload := make([]byte, audioLength)
 	copy(opusPayload, buffer[:audioLength])
@@ -549,13 +551,13 @@ func (c *Client) handleUserState(buffer []byte) error {
 			}
 		}
 		if packet.ChannelId != nil {
-			if user.Channel != nil {
-				delete(user.Channel.Users, user.Session)
-			}
 			newChannel := c.Channels[*packet.ChannelId]
 			if newChannel == nil {
-				c.volatile.Lock()
+				c.volatile.Unlock()
 				return errInvalidProtobuf
+			}
+			if user.Channel != nil {
+				delete(user.Channel.Users, user.Session)
 			}
 			if newChannel != user.Channel {
 				event.Type |= UserChangeChannel

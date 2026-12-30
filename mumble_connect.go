@@ -17,6 +17,9 @@ import (
 
 var mumbleReconnectMu sync.Mutex
 
+// mumbleDialTimeout is for connecting, the TLS handshake and the initial state together.
+const mumbleDialTimeout = 30 * time.Second
+
 // startSignalShutdownBridge listens for SIGINT/SIGTERM and cancels MasterCtx once.
 func (b *Talkkonnect) startSignalShutdownBridge() {
 	if b.MasterCtx == nil {
@@ -67,7 +70,7 @@ func (b *Talkkonnect) tryDialMumbleOnce() error {
 	if err != nil {
 		return fmt.Errorf("ping: %w", err)
 	}
-	_, err = gumble.DialWithDialer(new(net.Dialer), b.Address, b.Config, &b.TLSConfig)
+	_, err = gumble.DialWithDialer(&net.Dialer{Timeout: mumbleDialTimeout}, b.Address, b.Config, &b.TLSConfig)
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
 	}

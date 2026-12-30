@@ -31,11 +31,21 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.06"
+	talkkonnectVersion  string = "4.24.07"
 	talkkonnectReleased string = "30 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.07
+talkkonnect no longer ends when the mqtt broker cannot be reached at startup, it runs without it and keeps trying
+talkkonnect no longer ends when the mumble server is down for longer than five attempts. It tries again for as long
+as it takes, at most 30 seconds apart. Only a login that is refused five times in a row, for example for a wrong
+password, still ends it
+stopping talkkonnect while the connection is lost is no longer reported as a failure
+a blocking "message" sound no longer stops all received audio while it plays
+a remote ssh console that does not read its output no longer holds up the log and with it all of talkkonnect
+the version check on github gives up after 10 seconds and no longer leaves the file githubversion.txt behind
 
 version 4.24.06
 reduced the network traffic while transmitting, from about 418 to 91 kbit/s on a server that allows 558 kbit/s

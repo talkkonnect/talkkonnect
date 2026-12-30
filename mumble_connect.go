@@ -2,6 +2,7 @@ package talkkonnect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -40,29 +41,24 @@ func (b *Talkkonnect) startSignalShutdownBridge() {
 	})
 }
 
-// connectMumbleWithBackoff dials the Mumble server with 1s,2s,4s,8s pauses between failed attempts (5 tries). On exhaustion returns an error.
+// connectMumbleWithBackoff tries until the server is there. It only gives up when ctx is
+// cancelled, or when the server keeps refusing this unit.
 func (b *Talkkonnect) connectMumbleWithBackoff(ctx context.Context) error {
-	attempts := 1 + len(mumbleMQTTBackoffDelays)
-	var lastErr error
-	for i := 0; i < attempts; i++ {
-		if i > 0 {
-			d := mumbleMQTTBackoffDelays[i-1]
-			if err := sleepBackoff(ctx, d); err != nil {
-				return err
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-		lastErr = b.tryDialMumbleOnce()
-		if lastErr == nil {
-			return nil
-		}
-		log.Printf("warn: Mumble dial attempt %d/%d failed: %v\n", i+1, attempts, lastErr)
+	return retryWithBackoff(ctx, "Connecting to Mumble Server "+b.Address, b.tryDialMumbleOnce, loginRefused)
+}
+
+// loginRefused is true for what somebody has to put right in the config or on the server. A
+// name in use is not among them: it is that of the lost connection until the server notices.
+func loginRefused(err error) bool {
+	var reject *gumble.RejectError
+	if !errors.As(err, &reject) {
+		return false
 	}
-	return fmt.Errorf("could not connect after exponential backoff (last error: %w)", lastErr)
+	switch reject.Type {
+	case gumble.RejectVersion, gumble.RejectUserName, gumble.RejectUserCredentials, gumble.RejectServerPassword, gumble.RejectNoCertificate:
+		return true
+	}
+	return false
 }
 
 func (b *Talkkonnect) tryDialMumbleOnce() error {
@@ -103,8 +99,10 @@ func (b *Talkkonnect) scheduleMumbleReconnect(reason string) {
 		IsConnected.Store(false)
 
 		if err := b.connectMumbleWithBackoff(ctx); err != nil {
-			log.Printf("alert: Mumble reconnect failed: %v\n", err)
-			FatalCleanUp("Unable to reconnect to Mumble after backoff: " + err.Error())
+			if ctx.Err() != nil { // talkkonnect is stopping
+				return
+			}
+			FatalCleanUp("The Mumble Server " + b.Address + " Refuses the Login: " + err.Error())
 			return
 		}
 		if Register[AccountIndex] && b.Client.Load() != nil && !b.Client.Load().Self.IsRegistered() {

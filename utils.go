@@ -446,55 +446,32 @@ func generateHashName(name string) string {
 	return hex.EncodeToString(hash[:])
 }
 
+var (
+	gitHubVersionURL    = "https://raw.githubusercontent.com/talkkonnect/talkkonnect/main/version.go"
+	gitHubVersionClient = http.Client{Timeout: 10 * time.Second}
+	gitHubVersionLine   = regexp.MustCompile(`talkkonnectVersion.*"(.+)"`)
+)
+
+// checkGitHubVersion returns the version on GitHub, or that of this one if it cannot be read.
 func checkGitHubVersion() string {
-
-	tmpfileName := "githubversion.txt"
-
-	if FileExists(tmpfileName) {
-		err := os.Remove(tmpfileName)
-		if err != nil {
-			log.Println("error: Cannot Remove Version File so Cannot Check Current GitHub Version")
-			return talkkonnectVersion
-		}
-	}
-
-	file, err := os.Open(tmpfileName)
-
+	response, err := gitHubVersionClient.Get(gitHubVersionURL)
 	if err != nil {
-		defer file.Close()
-		url := "https://raw.githubusercontent.com/talkkonnect/talkkonnect/main/version.go"
-		response, err := http.Get(url)
-		if err != nil {
-			log.Println("error: Cannot Get Version from GitHub")
-			return talkkonnectVersion
-		}
-		defer response.Body.Close()
-
-		output, err := os.Create(tmpfileName)
-		if err != nil {
-			log.Println("error: Cannot Create Temporary File for Version Checking")
-			return talkkonnectVersion
-		}
-
-		_, _ = io.Copy(output, response.Body)
-	}
-
-	fileContent, err := os.ReadFile(tmpfileName)
-	if err != nil {
-		log.Println("error: Cannot Read Temporary File for Version Checking")
+		log.Println("error: Cannot Get Version from GitHub: ", err)
 		return talkkonnectVersion
 	}
-
-	temp := strings.Split(string(fileContent), "\n")
-
-	for _, item := range temp {
-		if checkRegex("talkkonnectVersion", item) {
-			regex := regexp.MustCompile(`"(.*)"`)
-			match := regex.FindStringSubmatch(item)[1]
-			return match // this will return the version found on github
-		}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		log.Println("error: Cannot Get Version from GitHub: ", response.Status)
+		return talkkonnectVersion
 	}
-
+	content, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		log.Println("error: Cannot Get Version from GitHub: ", err)
+		return talkkonnectVersion
+	}
+	if match := gitHubVersionLine.FindSubmatch(content); match != nil {
+		return string(match[1])
+	}
 	return talkkonnectVersion
 }
 

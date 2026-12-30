@@ -206,7 +206,7 @@ Accounts with `default="false"` are parsed but never used.
 | --- | --- | --- |
 | `name` (attr) | string | Label shown in logs and on screen. A missing name warns. |
 | `default` (attr) | bool | `true` adds this account to the active list. **At least one is required** — zero default accounts is a fatal `alert:`. |
-| `<serverandport>` | `host:port` | Required. Mumble's default port is 64738. Missing is fatal. |
+| `<serverandport>` | `host:port` | Required. Mumble's default port is 64738. Missing is fatal. While the server is down talkkonnect keeps trying, at most 30 seconds apart. It stops when the server refuses the login 5 times in a row, for example for a wrong password. |
 | `<username>` | string | Empty means auto-generate `talkkonnect-<MAC>`, or a random suffix if no MAC is readable. |
 | `<password>` | string | Server password. Leave empty (`<password/>`) if none. |
 | `<insecure>` | bool | `true` skips TLS certificate verification. Needed for self-signed servers. |
@@ -762,7 +762,7 @@ is not checked.)
 | --- | --- |
 | `<mqttsubtopic>` | Topic to subscribe to for commands. `+` and `#` wildcards allowed. |
 | `<mqttpubtopic>` | Topic for published status. |
-| `<mqttbroker>` | `tcp://host:port` or `ssl://host:port`. |
+| `<mqttbroker>` | `tcp://host:port` or `ssl://host:port`. When it cannot be reached at startup, talkkonnect runs without it and keeps trying, at most 30 seconds apart. |
 | `<cleansess>` | Clean-session flag. |
 | `<qos>` | `0`, `1` or `2`. |
 | `<store>` | Directory for the persistence store when `cleansess` is false. |

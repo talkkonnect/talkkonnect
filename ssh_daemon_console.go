@@ -290,7 +290,9 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 	}
 
 	var outMu sync.Mutex
-	out := &sshSyncedChannelWriter{w: connection, mu: &outMu}
+	queue := newSSHOutputQueue(connection)
+	defer queue.flush() // before connection is closed
+	out := &sshSyncedChannelWriter{w: queue, mu: &outMu}
 	st := &sshDaemonConsoleState{out: out}
 	st.rows.Store(termRows.Load())
 	st.applyScrollLayout()
@@ -319,6 +321,86 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 		if b.bottomCLIDispatchRemoteLine(aux, line, st) {
 			return
 		}
+	}
+}
+
+const (
+	sshOutputLimit     = 1 << 20 // bytes that wait for a terminal which does not read
+	sshOutputFlushTime = time.Second
+)
+
+// sshOutputQueue writes to an SSH channel without making the writer wait. A channel blocks
+// when the terminal stops reading (Ctrl-S, a suspended laptop), and all of talkkonnect would
+// wait with it, because each log line is also written here.
+type sshOutputQueue struct {
+	w       io.Writer
+	mu      sync.Mutex
+	changed *sync.Cond
+	waiting []byte
+	dropped int // writes, since there was too much waiting
+	closed  bool
+	err     error
+	done    chan struct{}
+}
+
+func newSSHOutputQueue(w io.Writer) *sshOutputQueue {
+	q := &sshOutputQueue{w: w, done: make(chan struct{})}
+	q.changed = sync.NewCond(&q.mu)
+	go q.run()
+	return q
+}
+
+func (q *sshOutputQueue) Write(p []byte) (int, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.err != nil {
+		return 0, q.err
+	}
+	if len(q.waiting)+len(p) > sshOutputLimit {
+		q.dropped++
+		return len(p), nil
+	}
+	q.waiting = append(q.waiting, p...)
+	q.changed.Signal()
+	return len(p), nil
+}
+
+func (q *sshOutputQueue) run() {
+	defer close(q.done)
+	for {
+		q.mu.Lock()
+		for len(q.waiting) == 0 && !q.closed {
+			q.changed.Wait()
+		}
+		if len(q.waiting) == 0 {
+			q.mu.Unlock()
+			return
+		}
+		output, dropped := q.waiting, q.dropped
+		q.waiting, q.dropped = nil, 0
+		q.mu.Unlock()
+
+		if dropped > 0 {
+			log.Printf("warn: Remote SSH console: the terminal did not read, %d lines or parts of lines were not shown", dropped)
+		}
+		if _, err := q.w.Write(output); err != nil {
+			q.mu.Lock()
+			q.err, q.waiting = err, nil
+			q.mu.Unlock()
+			return
+		}
+	}
+}
+
+// flush ends the queue once everything is written, or after sshOutputFlushTime.
+func (q *sshOutputQueue) flush() {
+	q.mu.Lock()
+	q.closed = true
+	q.changed.Signal()
+	q.mu.Unlock()
+	select {
+	case <-q.done:
+	case <-time.After(sshOutputFlushTime):
 	}
 }
 

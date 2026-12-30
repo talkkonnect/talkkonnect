@@ -86,6 +86,8 @@ func aplayLocal(fileNameWithPath string) {
 	}
 }
 
+var ffplayPath = "/usr/bin/ffplay"
+
 func localMediaPlayer(fileNameWithPath string, playbackvolume int, blocking bool, duration float32, loop int) {
 	localMediaPlayerWithOffset(fileNameWithPath, playbackvolume, blocking, duration, 0, loop)
 }
@@ -109,7 +111,7 @@ func localMediaPlayerWithOffset(fileNameWithPath string, playbackvolume int, blo
 
 	CmdArguments = append(CmdArguments, fileNameWithPath)
 
-	cmd := exec.Command("/usr/bin/ffplay", CmdArguments...)
+	cmd := exec.Command(ffplayPath, CmdArguments...)
 	applyLocalPlaybackDevice(cmd)
 
 	WaitForFFPlay := make(chan struct{})

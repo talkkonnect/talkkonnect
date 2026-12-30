@@ -60,8 +60,11 @@ func TestDisconnectEndsTransmit(t *testing.T) {
 	if got := amixer(); !strings.Contains(got, "Speaker unmute") {
 		t.Errorf("amixer calls = %q, want the speaker unmuted", got)
 	}
-	for i := 0; i < 100 && atomic.LoadInt32(&shutdownExitCode) == 0; i++ {
-		time.Sleep(10 * time.Millisecond) // the reconnect goroutine is done after this
+	time.Sleep(100 * time.Millisecond)
+	mumbleReconnectMu.Lock() // the reconnect goroutine is done
+	mumbleReconnectMu.Unlock()
+	if atomic.LoadInt32(&shutdownExitCode) != 0 {
+		t.Error("stopping while the connection is lost counts as a failure")
 	}
 }
 

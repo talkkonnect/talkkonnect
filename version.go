@@ -31,11 +31,21 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.12"
-	talkkonnectReleased string = "30 DEC 2026"
+	talkkonnectVersion  string = "4.24.13"
+	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.13
+cfg save changes only the values that were changed with cfg set and keeps the comments, the file permissions and a .bak
+of the previous file. It used to write the whole config anew, readable for every user of the system, and with it what
+the startup checks or commands such as mc on had switched
+cfg list no longer shows passwords and tokens
+the repeat tx loop test is key k in the cli, q always closed the cli
+tab completes cfg set from the start and lists the possible words when there are several
+the size of one remote ssh console no longer changes that of another
+added -version, and -cpuprofile and -memprofile write complete profiles when talkkonnect ends
 
 version 4.24.12
 a text message is cleared from the lcd and oled when transmitting or receiving starts, the lcd shows the channel again

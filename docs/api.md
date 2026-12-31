@@ -329,10 +329,10 @@ current channel, or is absent. Do not assume a root node exists.
 | `internetRadio.enabled` | bool | Streaming radio is configured. |
 | `internetRadio.playing` | bool | Currently playing. |
 | `internetRadio.status` | string | Player state text. |
-| `internetRadio.stationName` | string | Current station. |
+| `internetRadio.stationName` | string | Selected station, also while the radio is off. |
 | `internetRadio.stationIndex` | int | Index of the current station. |
 | `internetRadio.stationCount` | int | Number of configured stations. |
-| `internetRadio.volume` | int | Player volume. |
+| `internetRadio.volume` | int | Player volume in percent: `<MasterVolume>`, as changed by `radiovolup` and `radiovoldown`. Goes up to 200, more than 100 amplifies. |
 | `vox` | bool | VOX is switched on. `transmitting` tells whether it is transmitting. |
 | `replay.enabled` | bool | Calls are kept for replay. |
 | `replay.playing` | bool | A call is being replayed now. |

@@ -1,0 +1,1815 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+================================================================================
+  talkkonnect-sample-202612.xml            Fully commented sample, December 2026
+  Written for talkkonnect version 4.24.20
+================================================================================
+
+  Every setting that you can change is in this file, with an explanation and
+  an example. It starts on any Linux PC, VM or single board computer: everything
+  that needs extra hardware or an outside service is switched off until you want it.
+
+  QUICK START
+    1. Copy this file to talkkonnect.xml in the talkkonnect directory.
+    2. Section 1: set your Mumble server, username and channel.
+    3. Section 2.1: set outputdevice and inputdevice to your sound card.
+    4. On a Raspberry Pi or similar, section 3: change targetboard to "rpi" and
+       enable the pins you have wired.
+    5. Start it, giving the full path of the file:
+         talkkonnect -config=/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml
+    6. Read the lines starting with "warn:" in the log. They tell you what was
+       wrong in this file and which feature was switched off because of it.
+
+  CONTENTS
+    1    accounts              Mumble servers, channels, tokens, voice targets
+    2    software
+    2.1    settings            sound card, logging, transmit behaviour, VOX, replay
+    2.2    channelscan         scanning channels like a radio scanner
+    2.3    remotesshconsole    console over SSH
+    2.4    autoprovisioning    fetch this file from a web server
+    2.5    beacon              play a file at an interval
+    2.6    tts                 voice prompts for actions
+    2.7    smtp                alert email
+    2.8    sounds              event sounds, button sounds, repeater tone
+    2.9    remotecontrol       web config editor, access list, status, HTTP API, MQTT
+    2.10   printvariables      what the config listing shows
+    2.11   ttsmessages         reading text messages aloud
+    2.12   ignoreuser          do not hear some users
+    2.13   memorychannels      buttons that jump to a channel
+    2.14   presetvoicetargets  buttons that select a voice target
+    2.15   multicast           RTP to IP speakers and desk phones
+    3    hardware
+    3.1    board settings
+    3.2    io                  expander, 7 segment display, pins, rotary encoder
+    3.3    heartbeat, comment, listening
+    3.4    lcd                 3.5  oled
+    3.6    gps                 3.7  traccar tracking
+    3.8    panicfunction
+    3.9    usbkeyboard, ttykeyboard and the key map
+    3.10   audiorecordfunction
+    3.11   radio               SA818 RF module
+    3.12   quansheng           UV-K5 RF gateway
+    3.13   analogrelays        PA zones
+    4    multimedia            announcements by name or by schedule
+    5    Radio                 internet radio
+
+  RULES OF THIS FILE
+    * true and false are the only on and off values.
+    * Tag names must be spelled exactly, in lower case except in section 5. A tag
+      that talkkonnect does not know is ignored WITHOUT a warning.
+    * Some settings are attributes, enabled="true", and others are elements,
+      with the value between tags. Keep each one the way it is here.
+    * Write whole numbers where this file has whole numbers. Text or a fraction
+      in such a place makes the whole file unreadable.
+    * In values write &amp; for an ampersand, &lt; for a less-than sign, and &quot; for
+      a double quote inside an attribute, as in the MQTT example of section 2.9.
+    * Two hyphens in a row are not allowed inside a comment like this one.
+    * Give full paths for files. A sound file that is missing is switched off.
+    * Volumes are in percent, 0 to 100, unless the comment says otherwise.
+    * Passwords are readable here. Protect the file: chmod 600 talkkonnect.xml
+
+  RESTART OR RELOAD
+    Saving in the web editor (section 2.9) applies the sections and settings marked
+    [reload] without a restart. All others need a restart of talkkonnect. So does
+    every change that you make to the file with a text editor.
+    One setting can be changed at the prompt of the terminal, and kept with cfg save:
+      cfg set global.software.settings.loglevel debug
+
+  More detail: docs/CONFIGURATION.md, docs/api.md and docs/running-talkkonnect.md
+================================================================================
+-->
+<document>
+
+    <!--
+    ============================================================================
+      1. ACCOUNTS: which Mumble servers to connect to
+    ============================================================================
+      default="true"   the account can be used. At least one is needed.
+      default="false"  the account is kept here but never used.
+
+      Only one server is connected at a time. With several default="true" accounts
+      the first is used at start, see nextserverindex in 2.1, and the commands
+      connnextserver and previousserver change to the others. That restarts
+      talkkonnect, so run it under systemd (conf/systemd/talkkonnect.service).
+    -->
+    <accounts>
+
+        <account name="my-server" default="true">
+
+            <!-- host:port of the server. 64738 is the usual Mumble port. -->
+            <serverandport>mumble.talkkonnect.com:64738</serverandport>
+
+            <!-- Must be unique on the server. Empty makes a name from the MAC address,
+                 such as talkkonnect-b827eb123456. -->
+            <username></username>
+
+            <!-- Server password, or the password of your registered user. Often empty. -->
+            <password></password>
+
+            <!-- true accepts any server certificate, which most private Mumble servers need
+                 because theirs is self-signed. false only accepts a trusted certificate. -->
+            <insecure>true</insecure>
+
+            <!-- true registers this user on the server. Needs a certificate and permission. -->
+            <register>false</register>
+
+            <!-- PEM file with both certificate and private key, to log in as a registered user.
+                 Empty for none. To make one:
+                   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=mydevice -keyout key.pem -out cert.pem
+                   cat cert.pem key.pem > mumble.pem
+                 Example value: /home/talkkonnect/mumble.pem -->
+            <certificate></certificate>
+
+            <!-- Channel to join after connecting. Empty stays where the server puts you.
+                 For a channel inside others give the path below the root with commas,
+                 without spaces after them: Operations,North,Team1 -->
+            <channel></channel>
+
+            <!-- Name of this device for people. It is sent with panic messages and emails. -->
+            <ident>MyTalkkonnectDevice1</ident>
+
+            <!-- Channels to hear without joining them. Off until listentochannelsonstart
+                 (2.1), the listening pin, a key or the command listeningstart turns it on.
+                 The names are those of channels directly below the root. -->
+            <listentochannels>
+                <!-- <channel>Dispatch</channel> -->
+                <!-- <channel>Weather</channel> -->
+            </listentochannels>
+
+            <!-- Access tokens: passwords for channels that the server protects with them. -->
+            <tokens enabled="false">
+                <token>my-channel-password</token>
+            </tokens>
+
+            <!--
+              VOICE TARGETS: talk to chosen users or channels only (whisper and shout).
+                value      1 to 30. Target 0 is normal talk to the joined channel and is not
+                           listed here. The whisperuser command uses 30, so prefer 1 to 29.
+                users      names of users, they hear you wherever they are
+                channels   name       a channel directly below the root, or a path with slashes
+                           recursive  true includes its sub channels
+                           links      true includes the channels linked to it
+                           group      only members of this server group, empty for everyone
+              Select one with the key voicetargetset (3.9), a button (2.14), the rotary encoder
+              (3.2), HTTP ?command=voicetargetset&id=1 or MQTT "voicetargetset 1".
+              Select 0 to return to normal talk.
+              (Older files also have an iscurrent tag. talkkonnect sets that itself, leave it out.)
+            -->
+            <voicetargets>
+                <!-- Example: whisper to one person -->
+                <id value="1">
+                    <users>
+                        <user>alice</user>
+                    </users>
+                </id>
+                <!-- Example: whisper to a group of people -->
+                <id value="2">
+                    <users>
+                        <user>bob</user>
+                        <user>carol</user>
+                    </users>
+                </id>
+                <!-- Example: shout into a channel and everything below it -->
+                <id value="3">
+                    <channels>
+                        <channel>
+                            <name>Root/Operations</name>
+                            <recursive>true</recursive>
+                            <links>false</links>
+                            <group></group>
+                        </channel>
+                    </channels>
+                </id>
+                <!-- Example: a person and a channel together -->
+                <id value="4">
+                    <users>
+                        <user>supervisor</user>
+                    </users>
+                    <channels>
+                        <channel>
+                            <name>Security</name>
+                            <recursive>false</recursive>
+                            <links>false</links>
+                            <group></group>
+                        </channel>
+                    </channels>
+                </id>
+            </voicetargets>
+        </account>
+
+        <!-- Example of a second server. Change default to "true" to use it. -->
+        <account name="backup-server" default="false">
+            <serverandport>mumble.example.com:64738</serverandport>
+            <username>my-device</username>
+            <password>changeme</password>
+            <insecure>false</insecure>
+            <register>false</register>
+            <certificate></certificate>
+            <channel>Lobby</channel>
+            <ident>MyTalkkonnectDevice1</ident>
+            <listentochannels/>
+            <tokens enabled="false"/>
+            <voicetargets/>
+        </account>
+    </accounts>
+
+    <global>
+
+        <!--
+        ========================================================================
+          2. SOFTWARE
+        ========================================================================
+        -->
+        <software>
+
+            <!-- ================ 2.1 SETTINGS ================ -->
+            <settings>
+
+                <!-- true stops a second talkkonnect from starting on this machine. -->
+                <singleinstance>true</singleinstance>
+
+                <!--
+                  SOUND CARD: VOLUME AND MUTE
+                  The first five are names of ALSA mixer controls, not of devices. List yours
+                  with:  amixer scontrols
+                  Typical: Master, Speaker, PCM, Headphone for output; Capture, Mic for input.
+                -->
+                <!-- Muted while transmitting with simplexwithmute, and unmuted at start. -->
+                <outputdevice>Master</outputdevice>
+                <!-- Short name of the same, for the config listing. Empty copies outputdevice. -->
+                <outputdeviceshort>Master</outputdeviceshort>
+                <!-- What volume up and down change. Empty copies outputdevice. -->
+                <outputvolcontroldevice>Master</outputvolcontroldevice>
+                <!-- What the mute commands change. Empty copies outputdevice. -->
+                <outputmutecontroldevice>Master</outputmutecontroldevice>
+                <!-- What microphone volume up and down change. -->
+                <inputdevice>Capture</inputdevice>
+
+                <!--
+                  SOUND CARD: WHERE SOUND COMES FROM AND GOES TO
+                  Empty uses the system default, which is right with one sound card.
+                  With loglevel debug the log lists the OpenAL names at start.
+                -->
+                <!-- OpenAL name of the microphone -->
+                <openalinputdevice></openalinputdevice>
+                <!-- OpenAL name of the speaker for voice -->
+                <openaloutputdevice></openaloutputdevice>
+                <!-- ALSA name for prompts, beeps and announcements. Example: plughw:1,0
+                     List the cards with:  aplay -l -->
+                <localplaybackdevice></localplaybackdevice>
+
+                <!--
+                  LOGGING
+                    logging   screen                    screen only
+                              screenwithlineno          screen, with source file and line
+                              screenandfile             screen and log file
+                              screenandfilewithlineno   both, with source file and line
+                    loglevel  trace, debug, info, warning, error or alert [reload]
+                              Use debug while setting up and info afterwards.
+                  Always give a log file that can be written. It is opened even when logging
+                  is screen, and talkkonnect stops when it cannot open it.
+                -->
+                <logfilenameandpath>/var/log/talkkonnect.log</logfilenameandpath>
+                <logging>screenandfile</logging>
+                <loglevel>info</loglevel>
+
+                <!--
+                  STREAMING A FILE INTO THE CHANNEL
+                  The file is the event sound named stream in 2.8. Start and stop it with
+                  the playback command, the streamtoggle pin or the key stream-toggle.
+                -->
+                <!-- true stops the stream when somebody speaks [reload] -->
+                <cancellablestream>true</cancellablestream>
+                <!-- true starts it after connecting, streamonstartafter is a delay in seconds -->
+                <streamonstart>false</streamonstart>
+                <streamonstartafter>5</streamonstartafter>
+                <!-- true writes "(username) Streaming" in the channel chat [reload] -->
+                <streamsendmessage>true</streamsendmessage>
+
+                <!-- TRANSMITTING -->
+                <!-- true opens the microphone after connecting, for a baby monitor or a feed.
+                     txonstartafter is a delay in seconds. Set txtimeoutsecs to 0 with this. -->
+                <txonstart>false</txonstart>
+                <txonstartafter>2</txonstartafter>
+                <!-- For testing: the repeattxloop command transmits this many times, for
+                     repeattxdelay seconds with pauses as long. 0 disables it. [reload] -->
+                <repeattxtimes>3</repeattxtimes>
+                <repeattxdelay>10</repeattxdelay>
+                <!-- true mutes the speaker while you transmit, like a walkie talkie. It prevents
+                     howling. Use false with a headset. [reload] -->
+                <simplexwithmute>true</simplexwithmute>
+                <!-- true counts the presses of the PTT button in the debug log -->
+                <txcounter>false</txcounter>
+                <!-- true does not let you transmit while somebody else speaks. Plays the event
+                     sound txlockout. A panic alert is always sent. -->
+                <txlockout>false</txlockout>
+                <!-- Longest transmission in seconds, for when a PTT button is stuck. Plays the
+                     event sound txtimeout. 0 is no limit. [reload] -->
+                <txtimeoutsecs>180</txtimeoutsecs>
+                <!-- Voice quality in kbit/s, 8 to 256. 64 is good for music as well, 16 to 24
+                     is enough for speech over a slow or metered link. -->
+                <voicebitratekbps>64</voicebitratekbps>
+
+                <!-- Which default="true" account to use at start, counted from 0. The next and
+                     previous server commands change this value in the file. -->
+                <nextserverindex>0</nextserverindex>
+
+                <!-- true hears the listentochannels of the account from the start -->
+                <listentochannelsonstart>false</listentochannelsonstart>
+
+                <!--
+                  RXALC: makes loud and soft talkers sound equally loud on the speaker.
+                    targetdbfs   loudness to aim for, closer to 0 is louder
+                    maxgaindb    most that a soft voice is raised
+                    mingaindb    most that a loud voice is lowered, negative
+                    gatedbfs     anything softer is taken as a pause and is not raised
+                    attackms     how fast loud voices are lowered
+                    releasems    how fast soft voices are raised
+                  0 or a missing attribute means the value shown here.
+                -->
+                <rxalc enabled="true" targetdbfs="-18" maxgaindb="12" mingaindb="-12" gatedbfs="-50" attackms="20" releasems="400"/>
+
+                <!--
+                  TXAUDIO: what is done to the microphone before it is sent [reload]
+                    noisesuppression  reduces steady noise such as fans, engines and hiss.
+                                      Above about 20 dB the voice starts to change.
+                    agc               automatic gain, same attributes as rxalc
+                    vox               transmits when you speak, without PTT. PTT still works.
+                      thresholddbfs   how loud speech has to be. Closer to 0 needs a louder
+                                      voice: try -45 for a quiet place, -25 for a noisy one.
+                      attackms        how long it has to be that loud
+                      hangtimems      keeps transmitting this long after the last word
+                      prerollms       sound from before VOX reacted that is sent too, so the
+                                      first syllable is not lost. At most 1000.
+                      maxtxsecs       longest VOX transmission in seconds
+                      whilereceiving  true also transmits while others speak or the internet
+                                      radio plays. Only with a headset.
+                  VOX can be switched with voxon, voxoff and voxtoggle, or the pin named vox.
+                -->
+                <txaudio>
+                    <noisesuppression enabled="false" reductiondb="15"/>
+                    <agc enabled="false" targetdbfs="-18" maxgaindb="12" mingaindb="-12" gatedbfs="-50" attackms="20" releasems="400"/>
+                    <vox enabled="false" thresholddbfs="-35" attackms="40" hangtimems="1000" prerollms="250" maxtxsecs="120" whilereceiving="false"/>
+                </txaudio>
+
+                <!--
+                  REPLAY: hear the last calls again. They are kept in memory, never on disk.
+                  Commands: replaylast, replaymissed (calls that came while the speaker was
+                  muted) and replaystop. [reload]
+                    keepminutes   forget calls older than this
+                    maxcalls      keep at most this many
+                    volume        1 to 100
+                -->
+                <replay enabled="true" keepminutes="10" maxcalls="50" volume="100"/>
+            </settings>
+
+            <!--
+            ================ 2.2 CHANNELSCAN [reload] ================
+              Visits the channels you may enter one after the other and stays where somebody
+              speaks. Start and stop it with the command scanchannels.
+            -->
+            <channelscan>
+                <!-- time on each quiet channel, in milliseconds, at least 500 -->
+                <dwelltimemsecs>3000</dwelltimemsecs>
+                <!-- time to stay after the last word on a busy channel, at least 500 -->
+                <hangtimemsecs>4000</hangtimemsecs>
+                <!-- true returns to the first channel when the scan is stopped -->
+                <returntostartchannel>true</returntostartchannel>
+                <!-- names or channel numbers to leave out, with commas. Example: Root, Lobby, 42 -->
+                <skipchannels></skipchannels>
+            </channelscan>
+
+            <!--
+            ================ 2.3 REMOTESSHCONSOLE ================
+              The talkkonnect console over the network, for a unit without a screen:
+                ssh -p 9999 admin@address-of-the-unit
+              Make the host key once, without a passphrase:
+                ssh-keygen -t rsa -m PEM -f /root/.ssh/id_rsa_tk
+              Change the password before you enable this. It is switched off when any of the
+              four settings is empty.
+            -->
+            <remotesshconsole enabled="false">
+                <username>admin</username>
+                <password>changeme</password>
+                <idrsafile>/root/.ssh/id_rsa_tk</idrsafile>
+                <!-- address:port to listen on. 0.0.0.0 is every network interface,
+                     127.0.0.1 only this machine. -->
+                <listen>0.0.0.0:9999</listen>
+            </remotesshconsole>
+
+            <!--
+            ================ 2.4 AUTOPROVISIONING ================
+              Downloads the config at every start, to manage many units from one web server.
+              The address is url + tkid + ".xml", here
+                http://provisioning.example.com/configs/device-0001.xml
+              A tkid shorter than 8 characters is replaced by the MAC address without colons.
+              talkkonnect does not start when the download fails.
+              The downloaded file REPLACES savefilename.
+            -->
+            <autoprovisioning enabled="false">
+                <tkid>device-0001</tkid>
+                <url>http://provisioning.example.com/configs/</url>
+                <savefilepath>/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect</savefilepath>
+                <savefilename>talkkonnect.xml</savefilename>
+            </autoprovisioning>
+
+            <!--
+            ================ 2.5 BEACON ================
+              Plays a file at an interval, such as a station identification for a repeater.
+              At least one of localplay and playintostream has to be true.
+            -->
+            <beacon enabled="false">
+                <!-- seconds between two beacons -->
+                <beacontimersecs>300</beacontimersecs>
+                <beaconfileandpath>/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/Beacon.wav</beaconfileandpath>
+                <!-- on the speaker, for example into a radio that is connected to it -->
+                <localplay>true</localplay>
+                <localvolume>75</localvolume>
+                <!-- output pin that is on during localplay, for example to key a radio.
+                     Use the name of an output pin from 3.2. -->
+                <gpioenabled>false</gpioenabled>
+                <gpioname>relay0</gpioname>
+                <!-- into the Mumble channel. The event sound named stream in 2.8 must be
+                     enabled for this, although the beacon plays its own file. -->
+                <playintostream>false</playintostream>
+                <!-- percent: 50 is half volume. 0.5 would be too soft to hear. -->
+                <beaconvolumeintostream>50</beaconvolumeintostream>
+            </beacon>
+
+            <!--
+            ================ 2.6 TTS [reload] ================
+              Voice prompts on the speaker when something is done, such as "Channel up".
+                volumelevel  volume of all prompts
+                action       what the prompt is for. The list below is complete.
+                file         recording to play
+                blocking     true finishes the prompt before the action goes on
+              Three actions are about other people instead of commands:
+                message            reads incoming text messages aloud, see 2.11. Needs no file.
+                participants       says who joins and leaves the channel. Needs no file.
+                leftjoinedchannel  plays a file when somebody joins or leaves
+              message and participants send the text to Google Translate over the internet to
+              get the speech. Leave them off if that is a problem.
+            -->
+            <tts enabled="true" language="en">
+                <volumelevel>50</volumelevel>
+                <sound action="message" file="" blocking="false" enabled="false"/>
+                <sound action="participants" file="" blocking="false" enabled="false"/>
+                <sound action="leftjoinedchannel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/appear.wav" blocking="false" enabled="false"/>
+                <sound action="channelup" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ChannelUp.wav" blocking="false" enabled="true"/>
+                <sound action="channeldown" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ChannelDown.wav" blocking="false" enabled="true"/>
+                <sound action="mutespeaker" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/MuteSpeaker.wav" blocking="true" enabled="true"/>
+                <sound action="unmutespeaker" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/UnmuteSpeaker.wav" blocking="true" enabled="true"/>
+                <sound action="currentrxvolumelevel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/CurrentVolumeLevel.wav" blocking="false" enabled="false"/>
+                <sound action="currenttxvolumelevel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/CurrentVolumeLevel.wav" blocking="false" enabled="false"/>
+                <sound action="digitalvolumeup" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/DigitalVolumeUp.wav" blocking="false" enabled="false"/>
+                <sound action="digitalvolumedown" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/DigitalVolumeDown.wav" blocking="false" enabled="false"/>
+                <sound action="listserverchannels" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ListServerChannels.wav" blocking="false" enabled="true"/>
+                <sound action="starttransmitting" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/StartTransmitting.wav" blocking="false" enabled="false"/>
+                <sound action="stoptransmitting" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/StopTransmitting.wav" blocking="false" enabled="false"/>
+                <sound action="listonlineusers" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/ListOnlineUsers.wav" blocking="false" enabled="true"/>
+                <sound action="playstream" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/PlayChimes.wav" blocking="false" enabled="true"/>
+                <sound action="requestgpsposition" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/RequestGpsPosition.wav" blocking="false" enabled="true"/>
+                <sound action="sendemail" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/SendEmail.wav" blocking="false" enabled="true"/>
+                <sound action="panicsimulation" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/PanicSimulation.wav" blocking="false" enabled="true"/>
+                <sound action="displaymenu" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/DisplayMenu.wav" blocking="false" enabled="true"/>
+                <sound action="printxmlconfig" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/PrintXmlConfig.wav" blocking="false" enabled="true"/>
+                <sound action="quittalkkonnect" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/voiceprompts/QuitTalkkonnect.wav" blocking="true" enabled="true"/>
+                <!-- There is no recording for these yet. Give your own file to use them. -->
+                <sound action="nextserver" file="" blocking="false" enabled="false"/>
+                <sound action="previousserver" file="" blocking="false" enabled="false"/>
+                <sound action="pingservers" file="" blocking="false" enabled="false"/>
+                <sound action="startscanning" file="" blocking="false" enabled="false"/>
+                <sound action="stopscanning" file="" blocking="false" enabled="false"/>
+            </tts>
+
+            <!--
+            ================ 2.7 SMTP ================
+              Alert email through Gmail, sent by the command sendemail and by the panic
+              function when panicemail is true (3.8). Other mail servers are not supported.
+              Use a Gmail app password, not the password of the account.
+              The three gps settings add the position and need a GPS (3.6). Without a position
+              the email is sent anyway and says so.
+            -->
+            <smtp enabled="false">
+                <username>your.name@gmail.com</username>
+                <password>your-app-password</password>
+                <receiver>alerts@example.com</receiver>
+                <subject>Talkkonnect Alert</subject>
+                <message>An alert was sent from this unit.</message>
+                <gpsdatetime>false</gpsdatetime>
+                <gpslatlong>false</gpslatlong>
+                <googlemapsurl>false</googlemapsurl>
+            </smtp>
+
+            <!--
+            ================ 2.8 SOUNDS [reload] ================
+              EVENT SOUNDS
+                file      recording, or for the event stream also a http or rtsp address
+                volume    1 to 100. 0 switches the sound off with a warning.
+                blocking  true finishes the sound before going on
+            -->
+            <sounds>
+                <!-- heard on the speaker of this unit -->
+                <sound event="joinedchannel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/joined.wav" volume="50" blocking="false" enabled="true"/>
+                <sound event="leftchannel" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/left.wav" volume="50" blocking="false" enabled="true"/>
+                <!-- a text message has arrived -->
+                <sound event="message" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/events/message.wav" volume="50" blocking="true" enabled="true"/>
+                <!-- not allowed to transmit because somebody speaks, see txlockout in 2.1 -->
+                <sound event="txlockout" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/BeeBoo.wav" volume="50" blocking="false" enabled="true"/>
+                <!-- transmission was cut, see txtimeoutsecs in 2.1 -->
+                <sound event="txtimeout" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Error.wav" volume="50" blocking="false" enabled="true"/>
+
+                <!-- heard by the others in the channel -->
+                <!-- before your voice, at the start of a transmission (the name is spelled so) -->
+                <sound event="incommingbeep" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Incoming.wav" volume="50" blocking="false" enabled="false"/>
+                <!-- after your voice, at the end of a transmission -->
+                <sound event="rogerbeep" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Chirsp.wav" volume="50" blocking="false" enabled="true"/>
+                <!-- what the playback command streams. Keep it enabled: the beacon and speech
+                     into the channel do not play without it. A radio station works as well,
+                     for example file="http://stream.example.com/live.mp3" -->
+                <sound event="stream" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/alerts/chimes.wav" volume="50" blocking="false" enabled="true"/>
+
+                <!-- diagnostics of the GPS, with gpsdiagsounds (3.6). Event names have capitals. -->
+                <sound event="gpsOK" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/XPok.wav" volume="50" blocking="false" enabled="false"/>
+                <sound event="gpsNoGoodRead" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/XPError.wav" volume="50" blocking="false" enabled="false"/>
+                <sound event="gpsDeviceError" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Error.wav" volume="50" blocking="false" enabled="false"/>
+                <!-- diagnostics of tracking, with traccardiagsounds (3.7) -->
+                <!-- protocols osmand and opengts: accepted, refused by the server, no connection -->
+                <sound event="traccarHTTP2XXResponse" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/XPok.wav" volume="50" blocking="false" enabled="false"/>
+                <sound event="traccarHTTP4XXResponse" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/XPError.wav" volume="50" blocking="false" enabled="false"/>
+                <sound event="traccarTCPConnError" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Error.wav" volume="50" blocking="false" enabled="false"/>
+                <!-- protocol t55: sent, no connection -->
+                <sound event="traccarTCPConnOK" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/XPok.wav" volume="50" blocking="false" enabled="false"/>
+                <sound event="traccarTCPConnRefused" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/Error.wav" volume="50" blocking="false" enabled="false"/>
+
+                <!--
+                  BUTTON SOUNDS: played when a button, switch, knob or key is used.
+                  enabled on input is the main switch. There is no volume here, and the
+                  names are as the program has them, including the odd spellings.
+                  Events that start with io belong to pins (3.2), those with usb to keys (3.9).
+                -->
+                <input enabled="true">
+                    <sound event="iotxpttstart" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/YellowJacket.wav" enabled="true"/>
+                    <sound event="iotxpttstop" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RogerBeep3.wav" enabled="false"/>
+                    <sound event="txtogglestart" file="" enabled="false"/>
+                    <sound event="iotxtogglestop" file="" enabled="false"/>
+                    <sound event="iochannelup" file="" enabled="false"/>
+                    <sound event="iochanneldown" file="" enabled="false"/>
+                    <sound event="iovolup" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RC210#2.wav" enabled="true"/>
+                    <sound event="iovoldown" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/rogerbeeps/RC210#2.wav" enabled="true"/>
+                    <sound event="iopanic" file="" enabled="false"/>
+                    <sound event="iostreamtoggle" file="" enabled="false"/>
+                    <sound event="iocommenton" file="" enabled="false"/>
+                    <sound event="iocommentoff" file="" enabled="false"/>
+                    <sound event="iolisteningstart" file="" enabled="false"/>
+                    <sound event="iolisteningstop" file="" enabled="false"/>
+                    <sound event="iorotarycw" file="" enabled="false"/>
+                    <sound event="iorotaryccw" file="" enabled="false"/>
+                    <sound event="iorotarybutton" file="" enabled="false"/>
+                    <sound event="iotrackingon" file="" enabled="false"/>
+                    <sound event="iotrackingoff" file="" enabled="false"/>
+                    <sound event="iovoxon" file="" enabled="false"/>
+                    <sound event="iovoxoff" file="" enabled="false"/>
+                    <sound event="iomqtt0" file="" enabled="false"/>
+                    <sound event="iomqtt1" file="" enabled="false"/>
+                    <sound event="iocnextserver" file="" enabled="false"/>
+                    <sound event="iorepeatertone" file="" enabled="false"/>
+                    <!-- any of the memory channel buttons or keys -->
+                    <sound event="memorychannel" file="" enabled="false"/>
+                    <!-- the buttons presetvoicetarget1 to 5 -->
+                    <sound event="voicetarget1" file="" enabled="false"/>
+                    <sound event="voicetarget2" file="" enabled="false"/>
+                    <sound event="voicetarget3" file="" enabled="false"/>
+                    <sound event="voicetarget4" file="" enabled="false"/>
+                    <sound event="voicetarget5" file="" enabled="false"/>
+                    <sound event="shutdown" file="" enabled="false"/>
+
+                    <sound event="usbstarttx" file="" enabled="false"/>
+                    <sound event="usbstoptx" file="" enabled="false"/>
+                    <sound event="usbchannelup" file="" enabled="false"/>
+                    <sound event="usbchanneldown" file="" enabled="false"/>
+                    <sound event="changechannel" file="" enabled="false"/>
+                    <sound event="usbvolup" file="" enabled="false"/>
+                    <sound event="usbvoldown" file="" enabled="false"/>
+                    <sound event="usbcurrentrxvol" file="" enabled="false"/>
+                    <sound event="usbcurrenttxvol" file="" enabled="false"/>
+                    <sound event="usbmute" file="" enabled="false"/>
+                    <sound event="usbunmute" file="" enabled="false"/>
+                    <sound event="usbmutetoggle" file="" enabled="false"/>
+                    <sound event="usbserverup" file="" enabled="false"/>
+                    <sound event="usbpreviousserver" file="" enabled="false"/>
+                    <sound event="usbstreamtoggle" file="" enabled="false"/>
+                    <sound event="usbsetcomment" file="" enabled="false"/>
+                    <sound event="usbrecord" file="" enabled="false"/>
+                    <sound event="usbvoicetarget" file="" enabled="false"/>
+                    <sound event="usbmqttpubpayloadset" file="" enabled="false"/>
+                    <sound event="usbstartlisten" file="" enabled="false"/>
+                    <sound event="usbstopliosten" file="" enabled="false"/>
+                    <sound event="usbvoxon" file="" enabled="false"/>
+                    <sound event="usbvoxoff" file="" enabled="false"/>
+                    <sound event="usbvoxtoggle" file="" enabled="false"/>
+                    <sound event="usbreplaylast" file="" enabled="false"/>
+                    <sound event="usbreplaymissed" file="" enabled="false"/>
+                </input>
+
+                <!--
+                  REPEATER TONE: opens a repeater that needs a tone burst. Played by the pin
+                  named repeatertone or the key action repeatertoneplay.
+                    enabled on repeatertone is the switch that counts
+                    tonefrequencyhz   1750 is usual in Europe, 1000 to 2100 elsewhere
+                    tonedurationsec   whole seconds
+                    direction         local plays it on the speaker, for a radio connected to it
+                                      intostream sends it into the Mumble channel
+                  The other attributes are only shown in the config listing.
+                  The tone is made with ffmpeg the first time and then kept.
+                -->
+                <repeatertone enabled="true">
+                    <sound event="repeatertone" tonefrequencyhz="1750" tonedurationsec="1" direction="local" volume="50" blocking="false" enabled="true"/>
+                </repeatertone>
+            </sounds>
+
+            <!-- ================ 2.9 REMOTECONTROL ================ -->
+            <remotecontrol>
+
+                <!--
+                  CONFIGEDITOR: login of the web page that edits this file [reload]
+                    http://address-of-the-unit:8080/config
+                  Without a password the page only works from the unit itself. The login is not
+                  encrypted, so do not reuse a password. The http section below must be enabled.
+                -->
+                <configeditor>
+                    <username>admin</username>
+                    <password></password>
+                </configeditor>
+
+                <!--
+                  NETWORKACL: who may use the HTTP API, the web editor, uistatus and, with
+                  talkkonnect started as a daemon, the SSH console. Everyone else is refused.
+                  The HTTP API has no login of its own, so keep this enabled. [reload]
+                  This example allows the unit itself and private networks. Narrow it to yours.
+                -->
+                <networkacl enabled="true">
+                    <network cidr="127.0.0.1/32"/>
+                    <network cidr="192.168.0.0/16"/>
+                    <network cidr="10.0.0.0/8"/>
+                    <network cidr="172.16.0.0/12"/>
+                    <!-- a single computer: <network cidr="203.0.113.7/32"/> -->
+                </networkacl>
+
+                <!--
+                  UISTATUS: the state of the unit as JSON, for an external display or dashboard.
+                    curl http://127.0.0.1:8080/uistatus
+                    listenip     127.0.0.1 for programs on the unit, 0.0.0.0 for the network
+                    listenport   may be the same as that of http
+                -->
+                <uistatus enabled="true" listenip="127.0.0.1" listenport="8080" url="/uistatus"/>
+
+                <!--
+                  HTTP API: control from a browser, script or home automation.
+                    http://address-of-the-unit:8080/?command=listapi      shows all commands
+                    http://address-of-the-unit:8080/?command=channelup
+                  The commands can be changed with a reload, the port needs a restart.
+
+                  A command works when it is listed here. To forbid one REMOVE its line, because
+                  enabled="false" only hides it from listapi.
+                    action         name of the command, the list below is complete
+                    funcparamname  leave as it is here, the command fails with another value
+                    message        description for people
+
+                  Commands with funcparamname="value" take their values from the address:
+                    joinchannel      &channel=Lobby          or a path: &channel=Operations,North
+                    whisperuser      &user=alice
+                    setrxvolume      &volume=60              0 to 100
+                    voicetargetset   &id=1                   0 to 30, 0 is normal talk
+                    announcement     &mediaid=main_announcement      see section 4
+                    quanshengkeys    &keys=145500            or &keys=menu+up+menu
+                    ttsannouncement  &ttsmessage=Dinner+is+ready&ttslocalplay=true
+                       with also  &ttsplayintostream=true    speak into the channel
+                                  &language=en
+                                  &gpioenabled=true&gpioname=relay0    switch a pin meanwhile
+                                  &predelay=1&postdelay=1    seconds
+                  In a shell put the address in quotes.
+                -->
+                <http enabled="true" listenport="8080">
+                    <!-- information -->
+                    <command action="listapi"            funcparamname=""       message="List API"                 enabled="true"/>
+                    <command action="displaymenu"        funcparamname=""       message="Display Menu"             enabled="true"/>
+                    <command action="showuptime"         funcparamname=""       message="Show Uptime"              enabled="true"/>
+                    <command action="showversion"        funcparamname=""       message="Show Version"             enabled="true"/>
+                    <command action="dumpxmlconfig"      funcparamname=""       message="Print Config to the Log"  enabled="true"/>
+                    <command action="thanks"             funcparamname=""       message="Thanks"                   enabled="true"/>
+                    <command action="clearscreen"        funcparamname=""       message="Clear Screen"             enabled="true"/>
+                    <!-- channels, users and servers -->
+                    <command action="channelup"          funcparamname=""       message="Channel Up"               enabled="true"/>
+                    <command action="channeldown"        funcparamname=""       message="Channel Down"             enabled="true"/>
+                    <command action="joinchannel"        funcparamname="value"  message="Join Channel By Name"     enabled="true"/>
+                    <command action="scanchannels"       funcparamname=""       message="Start or Stop Scanning"   enabled="true"/>
+                    <command action="listserverchannels" funcparamname=""       message="List Channels"            enabled="true"/>
+                    <command action="listonlineusers"    funcparamname=""       message="List Users"               enabled="true"/>
+                    <command action="listeningstart"     funcparamname=""       message="Listen To Channels On"    enabled="true"/>
+                    <command action="listeningstop"      funcparamname=""       message="Listen To Channels Off"   enabled="true"/>
+                    <command action="connnextserver"     funcparamname=""       message="Next Server"              enabled="true"/>
+                    <command action="previousserver"     funcparamname=""       message="Previous Server"          enabled="true"/>
+                    <command action="pingservers"        funcparamname=""       message="Ping Servers"             enabled="true"/>
+                    <!-- transmitting -->
+                    <command action="starttransmitting"  funcparamname=""       message="Start Transmitting"       enabled="true"/>
+                    <command action="stoptransmitting"   funcparamname=""       message="Stop Transmitting"        enabled="true"/>
+                    <command action="voicetargetset"     funcparamname="value"  message="Set Voice Target"         enabled="true"/>
+                    <command action="whisperuser"        funcparamname="value"  message="Whisper To User"          enabled="true"/>
+                    <command action="whisperclear"       funcparamname=""       message="Clear Whisper Target"     enabled="true"/>
+                    <command action="voxon"              funcparamname=""       message="VOX On"                   enabled="true"/>
+                    <command action="voxoff"             funcparamname=""       message="VOX Off"                  enabled="true"/>
+                    <command action="voxtoggle"          funcparamname=""       message="VOX Toggle"               enabled="true"/>
+                    <command action="repeattxloop"       funcparamname=""       message="Repeat TX Loop Test"      enabled="true"/>
+                    <!-- speaker (rx) and microphone (tx) volume -->
+                    <command action="mute-toggle"        funcparamname="toggle" message="Mute Toggle"              enabled="true"/>
+                    <command action="mute"               funcparamname="mute"   message="Mute"                     enabled="true"/>
+                    <command action="unmute"             funcparamname="unmute" message="Unmute"                   enabled="true"/>
+                    <command action="currentrxvolume"    funcparamname=""       message="Current rx Volume"        enabled="true"/>
+                    <command action="volumerxup"         funcparamname=""       message="Volume rx Up"             enabled="true"/>
+                    <command action="volumerxdown"       funcparamname=""       message="Volume rx Down"           enabled="true"/>
+                    <command action="setrxvolume"        funcparamname="value"  message="Set rx Volume"            enabled="true"/>
+                    <command action="currenttxvolume"    funcparamname=""       message="Current tx Volume"        enabled="true"/>
+                    <command action="volumetxup"         funcparamname=""       message="Volume tx Up"             enabled="true"/>
+                    <command action="volumetxdown"       funcparamname=""       message="Volume tx Down"           enabled="true"/>
+                    <!-- sounds, announcements and replay -->
+                    <command action="playback"           funcparamname=""       message="Start or Stop the Stream" enabled="true"/>
+                    <command action="ttsannouncement"    funcparamname="value"  message="Speak a Text"             enabled="true"/>
+                    <command action="announcement"       funcparamname="value"  message="Play a Multimedia Profile" enabled="true"/>
+                    <command action="replaylast"         funcparamname=""       message="Replay Last Call"         enabled="true"/>
+                    <command action="replaymissed"       funcparamname=""       message="Replay Missed Calls"      enabled="true"/>
+                    <command action="replaystop"         funcparamname=""       message="Stop Replay"              enabled="true"/>
+                    <!-- alerts and position -->
+                    <command action="panicsimulation"    funcparamname=""       message="Panic Alert"              enabled="true"/>
+                    <command action="sendemail"          funcparamname=""       message="Send Email"               enabled="true"/>
+                    <command action="gpsposition"        funcparamname=""       message="GPS Position"             enabled="true"/>
+                    <!-- internet radio, section 5 -->
+                    <command action="radiotoggle"        funcparamname=""       message="Radio On or Off"          enabled="true"/>
+                    <command action="radionext"          funcparamname=""       message="Radio Next Station"       enabled="true"/>
+                    <command action="radioprev"          funcparamname=""       message="Radio Previous Station"   enabled="true"/>
+                    <command action="radiovolup"         funcparamname=""       message="Radio Volume Up"          enabled="true"/>
+                    <command action="radiovoldown"       funcparamname=""       message="Radio Volume Down"        enabled="true"/>
+                    <!-- RTP multicast, 2.15 -->
+                    <command action="multicaston"        funcparamname=""       message="Multicast On"             enabled="true"/>
+                    <command action="multicastoff"       funcparamname=""       message="Multicast Off"            enabled="true"/>
+                    <command action="multicasttoggle"    funcparamname=""       message="Multicast Toggle"         enabled="true"/>
+                    <!-- Quansheng radio, 3.12 -->
+                    <command action="quanshengstatus"    funcparamname=""       message="Quansheng Radio Status"   enabled="true"/>
+                    <command action="quanshengkeys"      funcparamname="value"  message="Quansheng Radio Keys"     enabled="true"/>
+                    <command action="quanshengptton"     funcparamname=""       message="Quansheng Radio PTT On"   enabled="true"/>
+                    <command action="quanshengpttoff"    funcparamname=""       message="Quansheng Radio PTT Off"  enabled="true"/>
+                </http>
+
+                <!--
+                  MQTT: control through an MQTT broker, for home automation or many units.
+                  Send the command as the text of a message to mqttsubtopic:
+                    mosquitto_pub -h mqtt.example.com -u user -P pass -t talkkonnect/unit1/control -m "channelup"
+                  Messages with values:
+                    muteunmute toggle       or mute, unmute
+                    voicetargetset 1        0 to 30, 0 is normal talk
+                    attention blink         or on, off: the output pin named attention
+                    relay 1 pulse           or on, off: the pins relay0, relay1, relay2
+                    announcement main_announcement
+                    quanshengkeys 145500
+                  Change only the commands with a reload, the rest needs a restart.
+                -->
+                <mqtt enabled="false">
+                    <settings enabled="true">
+                        <!-- topic to receive commands on. + stands for any one word, so that
+                             talkkonnect/+/control reaches all units at once. -->
+                        <mqttsubtopic>talkkonnect/unit1/control</mqttsubtopic>
+                        <!-- topic that the mqtt buttons and keys publish to -->
+                        <mqttpubtopic>talkkonnect/unit1/status</mqttpubtopic>
+                        <!-- tcp://host:1883, or ssl://host:8883 for encryption. The certificate
+                             of the broker is not checked. -->
+                        <mqttbroker>tcp://mqtt.example.com:1883</mqttbroker>
+                        <!-- the password may not be empty, or MQTT is switched off -->
+                        <mqttuser>mqtt_user</mqttuser>
+                        <mqttpassword>changeme</mqttpassword>
+                        <!-- has to be different for every unit -->
+                        <mqttid>talkkonnect_unit1</mqttid>
+                        <!-- delivery: 0 at most once, 1 at least once, 2 exactly once -->
+                        <qos>1</qos>
+                        <!-- true lets the broker keep the last published message -->
+                        <retained>false</retained>
+                        <!-- the command "attention blink": how often and how long -->
+                        <attentionblinktimes>3</attentionblinktimes>
+                        <attentionblinkmsecs>500</attentionblinkmsecs>
+                        <!-- Read but without effect: sessions are always clean ones. -->
+                        <cleansess>true</cleansess>
+                        <num>1</num>
+                        <payload></payload>
+                        <action></action>
+                        <store></store>
+                        <!-- What the pins mqtt0 and mqtt1 publish: item 0 and item 1. Keys can
+                             publish any text, see mqttpubpayloadset in 3.9. -->
+                        <pubpayload>
+                            <mqtt item="0" payload="{&quot;door&quot;:&quot;open&quot;}" enabled="true"/>
+                            <mqtt item="1" payload="{&quot;door&quot;:&quot;close&quot;}" enabled="true"/>
+                        </pubpayload>
+                    </settings>
+                    <!-- Not the same list as for http. enabled="false" does forbid a command here. -->
+                    <commands>
+                        <command action="displaymenu"        message="Display Menu"             enabled="true"/>
+                        <command action="showuptime"         message="Show Uptime"              enabled="true"/>
+                        <command action="dumpxmlconfig"      message="Print Config to the Log"  enabled="true"/>
+                        <command action="thanks"             message="Thanks"                   enabled="true"/>
+                        <command action="clearscreen"        message="Clear Screen"             enabled="true"/>
+                        <command action="channelup"          message="Channel Up"               enabled="true"/>
+                        <command action="channeldown"        message="Channel Down"             enabled="true"/>
+                        <command action="scanchannels"       message="Start or Stop Scanning"   enabled="true"/>
+                        <command action="listserverchannels" message="List Channels"            enabled="true"/>
+                        <command action="listonlineusers"    message="List Users"               enabled="true"/>
+                        <command action="listeningstart"     message="Listen To Channels On"    enabled="true"/>
+                        <command action="listeningstop"      message="Listen To Channels Off"   enabled="true"/>
+                        <command action="connnextserver"     message="Next Server"              enabled="true"/>
+                        <command action="previousserver"     message="Previous Server"          enabled="true"/>
+                        <command action="pingservers"        message="Ping Servers"             enabled="true"/>
+                        <command action="starttransmitting"  message="Start Transmitting"       enabled="true"/>
+                        <command action="stoptransmitting"   message="Stop Transmitting"        enabled="true"/>
+                        <command action="voicetargetset"     message="Set Voice Target"         enabled="true"/>
+                        <command action="voxon"              message="VOX On"                   enabled="true"/>
+                        <command action="voxoff"             message="VOX Off"                  enabled="true"/>
+                        <command action="voxtoggle"          message="VOX Toggle"               enabled="true"/>
+                        <command action="repeattxloop"       message="Repeat TX Loop Test"      enabled="true"/>
+                        <command action="muteunmute"         message="Mute, Unmute or Toggle"   enabled="true"/>
+                        <command action="currentrxvolume"    message="Current rx Volume"        enabled="true"/>
+                        <command action="volumerxup"         message="Volume rx Up"             enabled="true"/>
+                        <command action="volumerxdown"       message="Volume rx Down"           enabled="true"/>
+                        <command action="currenttxvolume"    message="Current tx Volume"        enabled="true"/>
+                        <command action="volumetxup"         message="Volume tx Up"             enabled="true"/>
+                        <command action="volumetxdown"       message="Volume tx Down"           enabled="true"/>
+                        <command action="playback"           message="Start or Stop the Stream" enabled="true"/>
+                        <command action="announcement"       message="Play a Multimedia Profile" enabled="true"/>
+                        <command action="replaylast"         message="Replay Last Call"         enabled="true"/>
+                        <command action="replaymissed"       message="Replay Missed Calls"      enabled="true"/>
+                        <command action="replaystop"         message="Stop Replay"              enabled="true"/>
+                        <command action="panicsimulation"    message="Panic Alert"              enabled="true"/>
+                        <command action="sendemail"          message="Send Email"               enabled="true"/>
+                        <command action="gpsposition"        message="GPS Position"             enabled="true"/>
+                        <command action="attention"          message="Attention LED"            enabled="true"/>
+                        <command action="relay"              message="Relay Control"            enabled="true"/>
+                        <command action="radiotoggle"        message="Radio On or Off"          enabled="true"/>
+                        <command action="radionext"          message="Radio Next Station"       enabled="true"/>
+                        <command action="radioprev"          message="Radio Previous Station"   enabled="true"/>
+                        <command action="radiovolup"         message="Radio Volume Up"          enabled="true"/>
+                        <command action="radiovoldown"       message="Radio Volume Down"        enabled="true"/>
+                        <command action="multicaston"        message="Multicast On"             enabled="true"/>
+                        <command action="multicastoff"       message="Multicast Off"            enabled="true"/>
+                        <command action="multicasttoggle"    message="Multicast Toggle"         enabled="true"/>
+                        <command action="quanshengstatus"    message="Quansheng Radio Status"   enabled="true"/>
+                        <command action="quanshengkeys"      message="Quansheng Radio Keys"     enabled="true"/>
+                        <command action="quanshengptton"     message="Quansheng Radio PTT On"   enabled="true"/>
+                        <command action="quanshengpttoff"    message="Quansheng Radio PTT Off"  enabled="true"/>
+                    </commands>
+                </mqtt>
+            </remotecontrol>
+
+            <!--
+            ================ 2.10 PRINTVARIABLES [reload] ================
+              Which sections are written to the log by the command dumpxmlconfig, or
+              by typing d at the prompt of the terminal. It changes nothing else.
+            -->
+            <printvariables>
+                <printaccount>true</printaccount>
+                <printsystemsettings>true</printsystemsettings>
+                <printremotesshconsole>true</printremotesshconsole>
+                <printprovisioning>true</printprovisioning>
+                <printbeacon>true</printbeacon>
+                <printtts>true</printtts>
+                <printsmtp>true</printsmtp>
+                <printsounds>true</printsounds>
+                <printhttpapi>true</printhttpapi>
+                <printmqtt>true</printmqtt>
+                <printttsmessages>true</printttsmessages>
+                <printignoreuser>true</printignoreuser>
+                <printhardware>true</printhardware>
+                <printgpioexpander>true</printgpioexpander>
+                <printmax7219>true</printmax7219>
+                <printpins>true</printpins>
+                <printrotary>true</printrotary>
+                <printpulse>true</printpulse>
+                <printvolumebuttonstep>true</printvolumebuttonstep>
+                <printheartbeat>true</printheartbeat>
+                <printcomment>true</printcomment>
+                <printlcd>true</printlcd>
+                <printoled>true</printoled>
+                <printgps>true</printgps>
+                <printtraccar>true</printtraccar>
+                <printpanic>true</printpanic>
+                <printusbkeyboard>true</printusbkeyboard>
+                <printaudiorecord>true</printaudiorecord>
+                <printkeyboardmap>true</printkeyboardmap>
+                <printradiomodule>true</printradiomodule>
+                <printquansheng>true</printquansheng>
+                <printmultimedia>true</printmultimedia>
+                <printmemorychannels>true</printmemorychannels>
+                <printpresetvoicetargets>true</printpresetvoicetargets>
+                <printmulticast>true</printmulticast>
+            </printvariables>
+
+            <!--
+            ================ 2.11 TTSMESSAGES [reload] ================
+              How incoming text messages are read aloud. The switch for it is the action
+              "message" in 2.6, not enabled here. The speech comes from Google Translate over
+              the internet and is kept in ttssounddirectory.
+            -->
+            <ttsmessages enabled="true">
+                <!-- language codes such as en, de, fr, th. Text in Thai letters is recognised
+                     and spoken with ttslanguagethai. -->
+                <ttslanguage>en</ttslanguage>
+                <ttslanguagethai>th</ttslanguagethai>
+                <!-- true says "Message from (name)" first -->
+                <ttsmessagefromtag>true</ttsmessagefromtag>
+                <ttssounddirectory>/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/audio</ttssounddirectory>
+                <!-- read on the speaker, with the volumelevel of 2.6 -->
+                <localplay>true</localplay>
+                <!-- read into the Mumble channel, with playvolumeintostream in percent. The
+                     event sound stream in 2.8 must be enabled. -->
+                <playintostream>false</playintostream>
+                <playvolumeintostream>50</playvolumeintostream>
+                <!-- volume of the HTTP command ttsannouncement, on the speaker and into the channel -->
+                <speakvolumeintostream>50</speakvolumeintostream>
+                <!-- attention tone before speech into the channel -->
+                <ttstone file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/announcements/announcement-01.wav" volume="50" enabled="false"/>
+                <!-- shown in the config listing only -->
+                <localblocking>true</localblocking>
+                <!-- output pin that is on while the speaker reads, with a delay before and after
+                     in seconds, 0 to 60. For an amplifier that needs time to switch on. -->
+                <gpio name="relay0" enabled="false"/>
+                <predelay value="1" enabled="false"/>
+                <postdelay value="1" enabled="false"/>
+            </ttsmessages>
+
+            <!--
+            ================ 2.12 IGNOREUSER [reload] ================
+              Users whose name matches are not heard. This is a regular expression of at least
+              4 characters. (?i) ignores capitals and | means or.
+              Only one name exactly: ^musicbot$
+            -->
+            <ignoreuser enabled="false">
+                <ignoreuserregex>(?i)musicbot|recorder</ignoreuserregex>
+            </ignoreuser>
+
+            <!--
+            ================ 2.13 MEMORYCHANNELS ================
+              Buttons that jump to a channel. Used by the pins memorychannel1 to 4 (3.2) and by
+              the key action memorychannel (3.9). Other gpionames switch the section off.
+              channelname is written as channel in section 1, with commas for a path.
+            -->
+            <memorychannels enabled="true">
+                <channel gpioname="memorychannel1" channelname="Lobby" enabled="true"/>
+                <channel gpioname="memorychannel2" channelname="Operations,North" enabled="true"/>
+                <channel gpioname="memorychannel3" channelname="" enabled="false"/>
+                <channel gpioname="memorychannel4" channelname="" enabled="false"/>
+            </memorychannels>
+
+            <!--
+            ================ 2.14 PRESETVOICETARGETS ================
+              Buttons that select a voice target. id is the value of a voice target in section 1,
+              0 is normal talk. Used by the pins presetvoicetarget1 to 5 (3.2).
+            -->
+            <presetvoicetargets enabled="true">
+                <voicetargetset gpioname="presetvoicetarget1" id="0" enabled="true"/>
+                <voicetargetset gpioname="presetvoicetarget2" id="1" enabled="true"/>
+                <voicetargetset gpioname="presetvoicetarget3" id="2" enabled="true"/>
+                <voicetargetset gpioname="presetvoicetarget4" id="3" enabled="true"/>
+                <voicetargetset gpioname="presetvoicetarget5" id="4" enabled="true"/>
+            </presetvoicetargets>
+
+            <!--
+            ================ 2.15 MULTICAST [reload] ================
+              Sends what is heard in the channel as RTP to IP loudspeakers and desk phones.
+              Set the same group and port in them. Listen on a computer with:
+                ffplay rtp://239.0.1.10:5004
+              Switch it with multicaston, multicastoff and multicasttoggle.
+            -->
+            <multicast enabled="false">
+                <!-- address from 224.0.0.0 to 239.255.255.255. 239.x.x.x is for private use. -->
+                <group>239.0.1.10</group>
+                <!-- an even number -->
+                <port>5004</port>
+                <!-- pcmu (G.711 u-law) works with all devices, pcma is G.711 A-law, l16 is
+                     uncompressed and silent on most phones and speakers -->
+                <codec>pcmu</codec>
+                <!-- routers it may pass. 1 stays in the local network. -->
+                <ttl>1</ttl>
+                <!-- network interface such as eth0. Empty uses the default route. -->
+                <interface></interface>
+                <!-- length of a packet: 10, 20, 30, 40 or 60 -->
+                <packetms>20</packetms>
+                <!-- only for l16: 96 to 127 -->
+                <l16payloadtype>96</l16payloadtype>
+                <!-- 1 to 200 percent, above 100 amplifies -->
+                <volume>100</volume>
+                <!-- false sends only the joined channel, true everything this unit hears -->
+                <allchannels>false</allchannels>
+                <!-- keeps the stream open this long after the last word -->
+                <hangoverms>200</hangoverms>
+                <!-- only these users. Empty is everyone. -->
+                <include>
+                    <!-- <user>dispatcher</user> -->
+                </include>
+                <!-- never these users, even if they are in include -->
+                <exclude>
+                    <!-- <user>musicbot</user> -->
+                </exclude>
+            </multicast>
+        </software>
+
+        <!--
+        ========================================================================
+          3. HARDWARE
+        ========================================================================
+          3.1 BOARD
+          targetboard="pc"    no pins, relays, LCD or OLED, whatever is enabled below
+          targetboard="rpi"   for Raspberry Pi, Orange Pi and similar boards. Needed for pins,
+                              LCD, OLED, 7 segment display and relays.
+          Keyboards, GPS, recording and the RF gateways work with both.
+        -->
+        <hardware targetboard="pc">
+            <!-- Read but without effect: the LED strip of the ReSpeaker HAT is not in the
+                 program as it is built now. -->
+            <ledstripenabled>false</ledstripenabled>
+            <!-- Added to every pinno below. 0 on a Raspberry Pi. For boards on which the numbers
+                 of the pins do not begin at 0. -->
+            <gpiooffset>0</gpiooffset>
+            <!-- milliseconds, at least 200 -->
+            <voiceactivitytimermsecs>200</voiceactivitytimermsecs>
+
+            <!-- ================ 3.2 IO ================ -->
+            <io>
+                <!--
+                  GPIOEXPANDER: 16 more outputs for each MCP23017 chip, by I2C.
+                  Look for the address with:  i2cdetect -y 1
+                    id              0 to 7, the chipid of the pins on this chip
+                    i2cbus          1 on a Raspberry Pi
+                    mcp23017device  address as a DECIMAL number: 0x20 is 32, 0x27 is 39
+                -->
+                <gpioexpander enabled="false">
+                    <chip id="0" i2cbus="1" mcp23017device="32" enabled="true"/>
+                    <chip id="1" i2cbus="1" mcp23017device="33" enabled="false"/>
+                </gpioexpander>
+
+                <!--
+                  MAX7219: 7 segment display on SPI, for the channel number (c), volume (u),
+                  radio channel (r) and voice target (t). Each is shown when that function is
+                  enabled in rotaryencoder below.
+                    max7219cascaded  number of display modules in a row
+                    brightness       1 to 15
+                -->
+                <max7219 enabled="false" max7219cascaded="1" spibus="0" spidevice="0" brightness="5"/>
+
+                <!--
+                  PINS: one line for each LED, relay, button and switch.
+                    direction  output or input
+                    device     for outputs led/relay or lcd
+                               for inputs  pushbutton, toggleswitch or rotaryencoder
+                    name       what it does. The names below are all there are.
+                    pinno      BCM number of the pin, 1 to 27, NOT the position on the header.
+                               GPIO17 is 17, although it is pin 11 of the header.
+                               On an expander 0 to 15: 0 to 7 is A0 to A7, 8 to 15 is B0 to B7.
+                    type       gpio, or mcp23017 for a pin on an expander (outputs only)
+                    chipid     id of the expander, 0 for type gpio
+                    inverted   outputs only: true for relay boards that switch on when the pin
+                               is low. On an expander it is the other way round.
+                  Wire buttons and switches between the pin and ground. No resistor is needed.
+                  Wire LEDs with a resistor of about 330 ohm to ground.
+
+                  There are more functions than pins, so numbers are used again below. Enable
+                  what you have and give every enabled pin its own number.
+                  Avoid 2 and 3 (I2C), 7 to 11 (SPI), 14 and 15 (serial port) when those are used.
+                -->
+                <pins>
+                    <!-- OUTPUTS -->
+                    <!-- on while somebody is heard -->
+                    <pin direction="output" device="led/relay" name="voiceactivity" pinno="17" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- on while others are in the channel -->
+                    <pin direction="output" device="led/relay" name="participants" pinno="27" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- on while transmitting. Can also key a radio. -->
+                    <pin direction="output" device="led/relay" name="transmit" pinno="22" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- on while connected to the server -->
+                    <pin direction="output" device="led/relay" name="online" pinno="5" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- on while a voice target is selected -->
+                    <pin direction="output" device="led/relay" name="voicetarget" pinno="6" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- blinks while talkkonnect works, see 3.3 -->
+                    <pin direction="output" device="led/relay" name="heartbeat" pinno="12" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- MQTT "attention on", "off" or "blink" -->
+                    <pin direction="output" device="led/relay" name="attention" pinno="13" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- light of a parallel LCD, see 3.4 -->
+                    <pin direction="output" device="lcd" name="backlight" pinno="6" type="gpio" chipid="0" inverted="false" enabled="false"/>
+                    <!-- MQTT "relay 0 on", "off" or "pulse". Also for the gpio settings of
+                         beacon, ttsmessages and multimedia. -->
+                    <pin direction="output" device="led/relay" name="relay0" pinno="16" type="gpio" chipid="0" inverted="true" enabled="false"/>
+                    <pin direction="output" device="led/relay" name="relay1" pinno="20" type="gpio" chipid="0" inverted="true" enabled="false"/>
+                    <pin direction="output" device="led/relay" name="relay2" pinno="21" type="gpio" chipid="0" inverted="true" enabled="false"/>
+                    <!-- PA zones, see 3.13. These two are an example of pins on an expander. -->
+                    <pin direction="output" device="led/relay" name="analogrelay1" pinno="0" type="mcp23017" chipid="0" inverted="false" enabled="false"/>
+                    <pin direction="output" device="led/relay" name="analogrelay2" pinno="1" type="mcp23017" chipid="0" inverted="false" enabled="false"/>
+
+                    <!-- INPUTS -->
+                    <!-- transmits while it is pressed -->
+                    <pin direction="input" device="pushbutton" name="txptt" pinno="26" type="gpio" chipid="0" enabled="false"/>
+                    <!-- one press starts transmitting, the next one stops -->
+                    <pin direction="input" device="pushbutton" name="txtoggle" pinno="26" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="channelup" pinno="19" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="channeldown" pinno="13" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="volup" pinno="23" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="voldown" pinno="24" type="gpio" chipid="0" enabled="false"/>
+                    <!-- panic alert, see 3.8 -->
+                    <pin direction="input" device="pushbutton" name="panic" pinno="25" type="gpio" chipid="0" enabled="false"/>
+                    <!-- starts and stops the stream, see 2.1 -->
+                    <pin direction="input" device="pushbutton" name="streamtoggle" pinno="4" type="gpio" chipid="0" enabled="false"/>
+                    <!-- changes your comment in Mumble, see 3.3 -->
+                    <pin direction="input" device="toggleswitch" name="comment" pinno="4" type="gpio" chipid="0" enabled="false"/>
+                    <!-- listentochannels of the account, on while the switch is closed -->
+                    <pin direction="input" device="toggleswitch" name="listening" pinno="4" type="gpio" chipid="0" enabled="false"/>
+                    <!-- VOX and tracking: a toggleswitch is on while closed, a pushbutton
+                         changes over with every press -->
+                    <pin direction="input" device="toggleswitch" name="vox" pinno="4" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="toggleswitch" name="tracking" pinno="4" type="gpio" chipid="0" enabled="false"/>
+                    <!-- knob, see rotaryencoder below. All three are needed. -->
+                    <pin direction="input" device="rotaryencoder" name="rotarya" pinno="17" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="rotaryencoder" name="rotaryb" pinno="18" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="rotaryencoder" name="rotarybutton" pinno="27" type="gpio" chipid="0" enabled="false"/>
+                    <!-- hear calls again, see replay in 2.1 -->
+                    <pin direction="input" device="pushbutton" name="replaylast" pinno="5" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="replaymissed" pinno="6" type="gpio" chipid="0" enabled="false"/>
+                    <!-- jump to a channel, see 2.13 -->
+                    <pin direction="input" device="pushbutton" name="memorychannel1" pinno="5" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="memorychannel2" pinno="6" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="memorychannel3" pinno="12" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="memorychannel4" pinno="16" type="gpio" chipid="0" enabled="false"/>
+                    <!-- select a voice target, see 2.14 -->
+                    <pin direction="input" device="pushbutton" name="presetvoicetarget1" pinno="5" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="presetvoicetarget2" pinno="6" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="presetvoicetarget3" pinno="12" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="presetvoicetarget4" pinno="16" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="presetvoicetarget5" pinno="20" type="gpio" chipid="0" enabled="false"/>
+                    <!-- publish pubpayload item 0 and 1, see mqtt in 2.9 -->
+                    <pin direction="input" device="pushbutton" name="mqtt0" pinno="20" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="mqtt1" pinno="21" type="gpio" chipid="0" enabled="false"/>
+                    <!-- internet radio, see section 5. Also works without a Mumble server. -->
+                    <pin direction="input" device="pushbutton" name="internetradiotoggle" pinno="5" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="internetradiochannelup" pinno="6" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="internetradiochanneldown" pinno="12" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="internetradiovolup" pinno="16" type="gpio" chipid="0" enabled="false"/>
+                    <pin direction="input" device="pushbutton" name="internetradiovoldown" pinno="20" type="gpio" chipid="0" enabled="false"/>
+                    <!-- connect to the next account -->
+                    <pin direction="input" device="pushbutton" name="nextserver" pinno="21" type="gpio" chipid="0" enabled="false"/>
+                    <!-- tone burst, see repeatertone in 2.8 -->
+                    <pin direction="input" device="pushbutton" name="repeatertone" pinno="21" type="gpio" chipid="0" enabled="false"/>
+                    <!-- stops talkkonnect and POWERS OFF the computer -->
+                    <pin direction="input" device="pushbutton" name="shutdown" pinno="21" type="gpio" chipid="0" enabled="false"/>
+                </pins>
+
+                <!--
+                  ROTARYENCODER: what the knob does. Pressing it goes to the next enabled function.
+                    mumblechannel  channel up and down
+                    localvolume    speaker volume
+                    voicetarget    next and previous voice target of the account
+                    radiochannel   channel of the SA818 module, see 3.11
+                -->
+                <rotaryencoder enabled="false">
+                    <control function="mumblechannel" enabled="true"/>
+                    <control function="localvolume" enabled="true"/>
+                    <control function="voicetarget" enabled="false"/>
+                    <control function="radiochannel" enabled="false"/>
+                </rotaryencoder>
+
+                <!-- PULSE: MQTT "relay 0 pulse" waits leadingmsecs, switches the relay on for
+                     pulsemsecs and waits trailingmsecs. Example: a door opener. -->
+                <pulse leadingmsecs="100" pulsemsecs="1000" trailingmsecs="100"/>
+
+                <!-- VOLUMEBUTTONSTEP: percent for each press or key. voldownstep is negative. -->
+                <volumebuttonstep>
+                    <volupstep>5</volupstep>
+                    <voldownstep>-5</voldownstep>
+                </volumebuttonstep>
+            </io>
+
+            <!--
+            ================ 3.3 HEARTBEAT, COMMENT, LISTENING ================
+              HEARTBEAT blinks the pin named heartbeat to show that talkkonnect works.
+              Times are in milliseconds from the start of each period, at least 100. Here the LED
+              goes on after 1000 and off after 1500, every 2000.
+            -->
+            <heartbeat enabled="false">
+                <heartbeatledpin>heartbeat</heartbeatledpin>
+                <periodmsecs>2000</periodmsecs>
+                <ledonmsecs>1000</ledonmsecs>
+                <ledoffmsecs>1500</ledoffmsecs>
+            </heartbeat>
+
+            <!-- COMMENT is your status in Mumble, set with the switch named comment in 3.2:
+                 commentmessageon while it is closed, commentmessageoff while it is open. -->
+            <comment>
+                <commentbuttonpin>comment</commentbuttonpin>
+                <commentmessageoff>Status: Available</commentmessageoff>
+                <commentmessageon>Status: Busy</commentmessageon>
+            </comment>
+
+            <!-- LISTENING is read but without effect. Use the pin named listening in 3.2. The
+                 same is true for commentbuttonpin and heartbeatledpin above. -->
+            <listening enabled="false">
+                <listeningbuttonpin>listening</listeningbuttonpin>
+            </listening>
+
+            <!--
+            ================ 3.4 LCD ================
+              Display of 4 rows with 20 characters and a HD44780 controller.
+                parallel  six wires, set the pins below (BCM numbers)
+                i2c       with a small board on the back. Find the address with
+                            i2cdetect -y 1
+                          and write it as a DECIMAL number: 0x27 is 39, 0x3f is 63
+            -->
+            <lcd enabled="false">
+                <lcdinterfacetype>i2c</lcdinterfacetype>
+                <lcdi2caddress>39</lcdi2caddress>
+                <!-- light goes off after this many seconds without activity. Also for the OLED.
+                     The light of a parallel LCD needs the pin named backlight in 3.2. -->
+                <lcdbacklighttimerenabled>false</lcdbacklighttimerenabled>
+                <lcdbacklighttimeoutsecs>30</lcdbacklighttimeoutsecs>
+                <!-- read but without effect, the pin named backlight counts -->
+                <lcdbacklightpin>6</lcdbacklightpin>
+                <!-- only for parallel -->
+                <lcdrspin>7</lcdrspin>
+                <lcdepin>8</lcdepin>
+                <lcdd4pin>25</lcdd4pin>
+                <lcdd5pin>24</lcdd5pin>
+                <lcdd6pin>23</lcdd6pin>
+                <lcdd7pin>18</lcdd7pin>
+            </lcd>
+
+            <!--
+            ================ 3.5 OLED ================
+              Display of 128 x 64 dots, by I2C. The address is a DECIMAL number: 0x3c is 60.
+              Common 1.3 inch displays (SH1106) work with the values below. For a 0.96 inch one
+              (SSD1306) try oledscreenwidth 128 and oledstartcolumn 0.
+            -->
+            <oled enabled="false">
+                <!-- only i2c -->
+                <oledinterfacetype>i2c</oledinterfacetype>
+                <!-- text rows and characters in a row -->
+                <oleddisplayrows>9</oleddisplayrows>
+                <oleddisplaycolumns>21</oleddisplaycolumns>
+                <oleddefaulti2cbus>1</oleddefaulti2cbus>
+                <oleddefaulti2caddress>60</oleddefaulti2caddress>
+                <oledscreenwidth>132</oledscreenwidth>
+                <oledscreenheight>64</oledscreenheight>
+                <!-- commands of the controller, leave these as they are -->
+                <oledcommandcolumnaddressing>33</oledcommandcolumnaddressing>
+                <oledaddressbasepagestart>176</oledaddressbasepagestart>
+                <oledcharlength>5</oledcharlength>
+                <!-- change this when the text is shifted sideways -->
+                <oledstartcolumn>1</oledstartcolumn>
+            </oled>
+
+            <!--
+            ================ 3.6 GPS ================
+              A receiver that sends NMEA on a serial port. Used by the command gpsposition,
+              tracking (3.7), the panic alert (3.8) and email (2.7).
+              See what it sends, to find the right port and speed:
+                stty -F /dev/ttyUSB0 9600 && cat /dev/ttyUSB0
+            -->
+            <gps enabled="false">
+                <!-- /dev/ttyUSB0 or /dev/ttyACM0 by USB, /dev/serial0 on the pins of a Pi -->
+                <port>/dev/ttyUSB0</port>
+                <!-- 2400, 4800, 9600, 14400, 19200, 38400, 57600 or 115200. Often 9600. -->
+                <baud>9600</baud>
+                <!-- bytes to send to the receiver first, in hexadecimal. Usually empty. -->
+                <txdata></txdata>
+                <!-- parity, both false for none -->
+                <even>false</even>
+                <odd>false</odd>
+                <!-- only for RS485 adapters -->
+                <rs485>false</rs485>
+                <rs485highduringsend>false</rs485highduringsend>
+                <rs485highaftersend>false</rs485highaftersend>
+                <stopbits>1</stopbits>
+                <databits>8</databits>
+                <!-- read but without effect -->
+                <chartimeout>100</chartimeout>
+                <minread>1</minread>
+                <!-- must be true -->
+                <rx>true</rx>
+                <!-- true writes every position to the debug log -->
+                <gpsinfoverbose>false</gpsinfoverbose>
+                <!-- true plays the event sounds with gps in their name (2.8) -->
+                <gpsdiagsounds>false</gpsdiagsounds>
+                <!-- true shows GPS trouble on the LCD -->
+                <gpsdisplayshow>true</gpsdisplayshow>
+            </gps>
+
+            <!--
+            ================ 3.7 TRACCAR ================
+              Sends the position to a Traccar server (www.traccar.org), which shows it on a map.
+              Needs the GPS above. Both enabled and track have to be true.
+            -->
+            <traccar enabled="false">
+                <track>true</track>
+                <!-- seconds between two positions, at least 10. 0 sends one only when something
+                     asks for a position, such as gpsposition or a panic alert. -->
+                <trackintervalsecs>60</trackintervalsecs>
+                <!-- the identifier of this device in Traccar -->
+                <clientid>my-device-1</clientid>
+                <!-- true shows the position on the LCD or OLED -->
+                <devicescreenenabled>true</devicescreenenabled>
+                <!-- true plays the event sounds with traccar in their name (2.8) -->
+                <traccardiagsounds>false</traccardiagsounds>
+                <!-- read but without effect (the tag is spelled so) -->
+                <traccardispayshow>true</traccardispayshow>
+                <!-- name selects one of the three: osmand, opengts or t55. The other two are
+                     ignored. serverurl begins with http:// or https://, serverip does not. -->
+                <protocol name="osmand">
+                    <osmand port="5055" serverurl="http://traccar.example.com"/>
+                    <opengts port="5177" serverurl="http://traccar.example.com"/>
+                    <t55 port="5001" serverip="traccar.example.com"/>
+                </protocol>
+            </traccar>
+
+            <!--
+            ================ 3.8 PANICFUNCTION [reload] ================
+              Emergency alert by the pin named panic or the command panicsimulation. That
+              command sends a REAL alert, so tell the others before you test it.
+              In this order: text message, alarm sound into the channel, then the microphone
+              stays open. A recording is started too when 3.10 is enabled.
+            -->
+            <panicfunction enabled="false" blocking="false">
+                <filenameandpath>/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/alerts/alert.wav</filenameandpath>
+                <volume>50</volume>
+                <panicmessage>I Need Help! Now!</panicmessage>
+                <!-- true also sends the username and ident -->
+                <sendident>true</sendident>
+                <!-- true also sends the messages to the sub channels -->
+                <recursivesendmessage>false</recursivesendmessage>
+                <!-- true also sends the position, needs 3.6 -->
+                <sendgpslocation>false</sendgpslocation>
+                <!-- true also sends an email, needs 2.7. Also without a Mumble connection. -->
+                <panicemail>false</panicemail>
+                <!-- true keeps the microphone open for this many seconds, so that the others
+                     hear what happens. Nobody at the unit can stop it. -->
+                <txlockenabled>true</txlockenabled>
+                <txlocktimeoutsecs>60</txlocktimeoutsecs>
+                <!-- true is a silent alert: no sound, light or text at the unit -->
+                <lowprofile>false</lowprofile>
+            </panicfunction>
+
+            <!--
+            ================ 3.9 KEYBOARDS ================
+              A USB keyboard, number pad, PTT button or speaker microphone with buttons. Several
+              are possible. Find the path with:  ls /dev/input/by-id/
+              Prefer the names that end in event-kbd. eventN names change after a restart.
+              talkkonnect needs permission to read it: run it as root or add the user to the
+              group input.
+                grab           true keeps the keys from the console and the desktop. Never use
+                               it for the keyboard that you log in with.
+                numlockscanid  this key gives no "not mapped" message, 69 is Num Lock
+            -->
+            <usbkeyboard enabled="false" grab="false">
+                <usbkeyboarddevs>
+                    <usbkeyboarddevpath>/dev/input/by-id/usb-YOUR_KEYPAD-event-kbd</usbkeyboarddevpath>
+                    <!-- <usbkeyboarddevpath>/dev/input/by-id/usb-YOUR_PTT_BUTTON-event-kbd</usbkeyboarddevpath> -->
+                </usbkeyboarddevs>
+                <numlockscanid>69</numlockscanid>
+            </usbkeyboard>
+
+            <!-- The built-in keyboard of a laptop, by the ttykeyboard lines in the key map.
+                 Find it with:  ls /dev/input/by-path/ -->
+            <ttykeyboard enabled="false">
+                <ttykeyboarddevs>
+                    <ttykeyboarddevpath>/dev/input/by-path/platform-i8042-serio-0-event-kbd</ttykeyboarddevpath>
+                </ttykeyboarddevs>
+                <numlockscanid>69</numlockscanid>
+            </ttykeyboard>
+
+            <!--
+              KEY MAP [reload]
+                action      what the key does. All actions are below.
+                paramname   leave as it is here, some actions need exactly this text
+                paramvalue  value for the action
+                scanid      number of the key. Find it with evtest: press the key and read "code".
+                keylabel    a number for your own use
+              A key can have one action. If it has two, the last one works.
+              PTT keys work while they are held. Channel and volume keys repeat while they are
+              held. All others act once, when you let go.
+
+              Numbers used here
+                number pad   0 is 82, 1 to 3 are 79 to 81, 4 to 6 are 75 to 77, 7 to 9 are 71 to 73,
+                             + is 78, - is 74, * is 55, / is 98, dot is 83, Enter is 96
+                F1 to F10    59 to 68, F11 is 87 and F12 is 88
+                media keys   mute 113, volume down 114, volume up 115, next 163, play 164, previous 165
+            -->
+            <keyboard>
+                <!-- TRANSMITTING -->
+                <command action="pttkey" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="82" keylabel="0" enabled="true"/>
+                    <!-- example of a key on the built-in keyboard as well: F12 -->
+                    <ttykeyboard scanid="88" keylabel="12" enabled="true"/>
+                </command>
+                <!-- the same, for the button of a speaker microphone with its own sound card.
+                     Many of these send volume up, 115. -->
+                <command action="soundinterfacepttkey" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="115" keylabel="0" enabled="true"/>
+                </command>
+                <!-- separate keys to start and to stop -->
+                <command action="transmitstart" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="59" keylabel="1" enabled="true"/>
+                </command>
+                <command action="transmitstop" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="60" keylabel="2" enabled="true"/>
+                </command>
+                <command action="voxtoggle" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="98" keylabel="0" enabled="true"/>
+                </command>
+                <command action="voxon" paramname="" paramvalue="" enabled="false"/>
+                <command action="voxoff" paramname="" paramvalue="" enabled="false"/>
+
+                <!-- CHANNELS -->
+                <command action="channelup" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="79" keylabel="1" enabled="true"/>
+                </command>
+                <command action="channeldown" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="80" keylabel="2" enabled="true"/>
+                </command>
+                <!-- a channel by name, paths with commas -->
+                <command action="changechannel" paramname="channelname" paramvalue="Lobby" enabled="true">
+                    <usbkeyboard scanid="81" keylabel="3" enabled="true"/>
+                </command>
+                <!-- memorychannel1 to memorychannel4, see 2.13 -->
+                <command action="memorychannel" paramname="" paramvalue="memorychannel1" enabled="false">
+                    <usbkeyboard scanid="61" keylabel="3" enabled="true"/>
+                </command>
+                <command action="listentochannelon" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="62" keylabel="4" enabled="true"/>
+                </command>
+                <command action="listentochanneloff" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="63" keylabel="5" enabled="true"/>
+                </command>
+                <!-- next and previous account -->
+                <command action="serverup" paramname="" paramvalue="" enabled="false"/>
+                <command action="serverdown" paramname="" paramvalue="" enabled="false"/>
+
+                <!-- VOICE TARGETS: paramvalue is the number, 0 is normal talk -->
+                <command action="voicetargetset" paramname="" paramvalue="0" enabled="true">
+                    <usbkeyboard scanid="71" keylabel="7" enabled="true"/>
+                </command>
+                <command action="voicetargetset" paramname="" paramvalue="1" enabled="true">
+                    <usbkeyboard scanid="72" keylabel="8" enabled="true"/>
+                </command>
+                <command action="voicetargetset" paramname="" paramvalue="2" enabled="true">
+                    <usbkeyboard scanid="73" keylabel="9" enabled="true"/>
+                </command>
+
+                <!-- SPEAKER: volumeup, volumerxup and volup do the same, and so do the three
+                     for down. Only volumeup and volumedown repeat while held. -->
+                <command action="volumeup" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="78" keylabel="0" enabled="true"/>
+                </command>
+                <command action="volumedown" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="74" keylabel="0" enabled="true"/>
+                </command>
+                <command action="volumerxup" paramname="" paramvalue="" enabled="false"/>
+                <command action="volumerxdown" paramname="" paramvalue="" enabled="false"/>
+                <command action="volup" paramname="" paramvalue="" enabled="false"/>
+                <command action="voldown" paramname="" paramvalue="" enabled="false"/>
+                <command action="currentrxvolume" paramname="" paramvalue="" enabled="false"/>
+                <command action="mute-toggle" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="55" keylabel="0" enabled="true"/>
+                </command>
+                <command action="mute" paramname="" paramvalue="" enabled="false"/>
+                <command action="unmute" paramname="" paramvalue="" enabled="false"/>
+
+                <!-- MICROPHONE -->
+                <command action="volumetxup" paramname="" paramvalue="" enabled="false"/>
+                <command action="volumetxdown" paramname="" paramvalue="" enabled="false"/>
+                <command action="currenttxvolume" paramname="" paramvalue="" enabled="false"/>
+
+                <!-- REPLAY, see 2.1 -->
+                <command action="replaylast" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="75" keylabel="4" enabled="true"/>
+                </command>
+                <command action="replaymissed" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="76" keylabel="5" enabled="true"/>
+                </command>
+                <command action="replaystop" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="77" keylabel="6" enabled="true"/>
+                </command>
+
+                <!-- INTERNET RADIO, see section 5 -->
+                <command action="radiotoggle" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="164" keylabel="0" enabled="true"/>
+                </command>
+                <command action="radionext" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="163" keylabel="0" enabled="true"/>
+                </command>
+                <command action="radioprev" paramname="" paramvalue="" enabled="true">
+                    <usbkeyboard scanid="165" keylabel="0" enabled="true"/>
+                </command>
+                <command action="radiovolup" paramname="" paramvalue="" enabled="false"/>
+                <command action="radiovoldown" paramname="" paramvalue="" enabled="false"/>
+
+                <!-- OTHER -->
+                <!-- the stream of 2.1 -->
+                <command action="stream-toggle" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="64" keylabel="6" enabled="true"/>
+                </command>
+                <!-- your comment in Mumble -->
+                <command action="setcomment" paramname="setcomment" paramvalue="Away from terminal" enabled="false">
+                    <usbkeyboard scanid="65" keylabel="7" enabled="true"/>
+                </command>
+                <!-- starts the recording of 3.10 -->
+                <command action="record" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="66" keylabel="8" enabled="true"/>
+                </command>
+                <!-- publishes any text to mqttpubtopic, see 2.9 -->
+                <command action="mqttpubpayloadset" paramname="payloadvalue" paramvalue="doorbell" enabled="false">
+                    <usbkeyboard scanid="67" keylabel="9" enabled="true"/>
+                </command>
+                <!-- tone burst, see 2.8 -->
+                <command action="repeatertoneplay" paramname="" paramvalue="" enabled="false">
+                    <usbkeyboard scanid="68" keylabel="10" enabled="true"/>
+                </command>
+                <!-- lets a button or LED work or not: paramname is the name of the pin,
+                     paramvalue is on, off or toggle. This does not switch a relay. -->
+                <command action="gpioinput" paramname="txptt" paramvalue="toggle" enabled="false">
+                    <usbkeyboard scanid="87" keylabel="11" enabled="true"/>
+                </command>
+                <command action="gpiooutput" paramname="voiceactivity" paramvalue="toggle" enabled="false">
+                    <usbkeyboard scanid="83" keylabel="0" enabled="true"/>
+                </command>
+            </keyboard>
+
+            <!--
+            ================ 3.10 AUDIORECORDFUNCTION ================
+              Records everything that is heard to files. Tell people that they are recorded
+              where the law asks for that.
+            -->
+            <audiorecordfunction enabled="false">
+                <!-- true starts after connecting, false waits for the key record or a panic alert -->
+                <recordonstart>true</recordonstart>
+                <!-- only traffic, which writes .mrec files with the packets of all talkers -->
+                <recordmode>traffic</recordmode>
+                <!-- directory that talkkonnect can write to -->
+                <recordsavepath>/var/spool/talkkonnect/recordings/</recordsavepath>
+                <!-- start of the file names -->
+                <recordbasename>talkkonnect</recordbasename>
+                <!-- bytes, then a new file is started. 104857600 is 100 MB. -->
+                <maxfilesize>104857600</maxfilesize>
+                <!-- list of the recordings -->
+                <recordindexlog>recording_index.log</recordindexlog>
+                <!-- packets that may wait for a slow disk -->
+                <channelbuffersize>4096</channelbuffersize>
+                <!-- milliseconds between two writes to the disk -->
+                <writeflushinterval>1000</writeflushinterval>
+                <!-- also lists who spoke when in MySQL or MariaDB. Create the database and the
+                     user first, talkkonnect creates the tables. -->
+                <recorddb enabled="false">
+                    <host>127.0.0.1</host>
+                    <port>3306</port>
+                    <user>talkkonnect</user>
+                    <password>changeme</password>
+                    <database>talkkonnect_recordings</database>
+                </recorddb>
+            </audiorecordfunction>
+
+            <!--
+            ================ 3.11 RADIO: SA818 RF MODULE ================
+              Sets up an SA818 or DRA818 module on a serial port, to connect Mumble with VHF or
+              UHF radios. Not to be confused with the internet radio in section 5.
+              Transmit only on frequencies that you have a licence for.
+              Change the channel with the rotary encoder function radiochannel.
+            -->
+            <radio enabled="false">
+                <!-- id of the channel to use at start -->
+                <connectchannelid>1</connectchannelid>
+                <sa818 enabled="true">
+                    <!-- shown in the config listing only -->
+                    <enabled>true</enabled>
+                    <serial enabled="true">
+                        <port>/dev/ttyS0</port>
+                        <baud>9600</baud>
+                        <stopbits>1</stopbits>
+                        <databits>8</databits>
+                    </serial>
+                    <channels>
+                        <!-- Example: simplex, sends and receives on the same frequency -->
+                        <channel id="1" name="Simplex" enabled="true">
+                            <!-- 0 is 12.5 kHz and 1 is 25 kHz. The module takes no other value. -->
+                            <bandwidth>0</bandwidth>
+                            <!-- MHz -->
+                            <rxfreq>145.500</rxfreq>
+                            <txfreq>145.500</txfreq>
+                            <!-- 0 is open, 8 needs the strongest signal -->
+                            <squelch>3</squelch>
+                            <!-- number of the CTCSS tone, 1 to 38, not its frequency. 0 is none.
+                                 12 is 100.0 Hz, see the data sheet of the module. -->
+                            <ctcsstone>0</ctcsstone>
+                            <!-- DCS code, 0 is none -->
+                            <dcstone>0</dcstone>
+                            <!-- audio filters. The module takes 0 as on and 1 as bypassed. -->
+                            <predeemph>0</predeemph>
+                            <highpass>0</highpass>
+                            <lowpass>0</lowpass>
+                            <!-- 1 to 8 -->
+                            <volume>5</volume>
+                            <!-- shown in the config listing only, set the power by wiring -->
+                            <txpower>L</txpower>
+                        </channel>
+                        <!-- Example: repeater that listens 0.6 MHz lower and needs a tone -->
+                        <channel id="2" name="Repeater" enabled="true">
+                            <bandwidth>0</bandwidth>
+                            <rxfreq>145.600</rxfreq>
+                            <txfreq>145.000</txfreq>
+                            <squelch>3</squelch>
+                            <ctcsstone>12</ctcsstone>
+                            <dcstone>0</dcstone>
+                            <predeemph>0</predeemph>
+                            <highpass>0</highpass>
+                            <lowpass>0</lowpass>
+                            <volume>5</volume>
+                            <txpower>L</txpower>
+                        </channel>
+                    </channels>
+                </sa818>
+            </radio>
+
+            <!--
+            ================ 3.12 QUANSHENG ================
+              Uses a Quansheng UV-K5 as an RF gateway. The radio needs the nicsure dock firmware
+              and the program qdock (github.com/talkkonnect/quansheng) has to run: qdock serve
+              For voice it also needs an audio cable such as an AIOC. See docs/quansheng.md
+              Transmit only on frequencies that you have a licence for.
+            -->
+            <quansheng enabled="false">
+                <url>http://127.0.0.1:8099</url>
+                <!-- the token that qdock was started with, empty for none -->
+                <token></token>
+                <!-- how long to wait for an answer -->
+                <timeoutmsecs>3000</timeoutmsecs>
+                <!-- keys to press at start: 145500 enters a frequency, or for example
+                     menu up up menu   Empty for none. -->
+                <startupkeys></startupkeys>
+                <!-- Mumble to radio: transmits by radio while somebody speaks in Mumble -->
+                <mumbletoradio enabled="false">
+                    <!-- qdock stops transmitting by itself when talkkonnect is gone this long -->
+                    <ptttimeoutsecs>30</ptttimeoutsecs>
+                    <!-- keeps transmitting this long after the last word -->
+                    <hangtimemsecs>300</hangtimemsecs>
+                    <!-- longest radio transmission -->
+                    <maxtxsecs>180</maxtxsecs>
+                </mumbletoradio>
+                <!-- radio to Mumble: transmits into Mumble while the radio receives -->
+                <radiotomumble enabled="false">
+                    <hangtimemsecs>500</hangtimemsecs>
+                </radiotomumble>
+            </quansheng>
+
+            <!--
+            ================ 3.13 ANALOGRELAYS ================
+              Switches amplifiers or loudspeaker zones while somebody speaks in a channel.
+                listenchannel  name of the channel, exactly as on the server and without a path
+                pins           analogrelay1 and analogrelay2 of 3.2, one or both
+              The channel has to be heard: join it or add it to listentochannels (section 1).
+            -->
+            <analogrelays enabled="false">
+                <zones>
+                    <zone enabled="true" name="Warehouse" listenchannel="Warehouse">
+                        <pins>
+                            <name>analogrelay1</name>
+                        </pins>
+                    </zone>
+                    <zone enabled="true" name="All Zones" listenchannel="Emergency">
+                        <pins>
+                            <name>analogrelay1</name>
+                            <name>analogrelay2</name>
+                        </pins>
+                    </zone>
+                </zones>
+            </analogrelays>
+        </hardware>
+
+        <!--
+        ========================================================================
+          4. MULTIMEDIA [reload, except for schedule]
+        ========================================================================
+          Announcements that are played by name. Each id is one of them:
+            HTTP   ?command=announcement&mediaid=main_announcement
+            MQTT   announcement main_announcement
+          Use small letters without spaces in value, MQTT cannot find it otherwise.
+          At least one of localplay, playintostream and multicast has to be true.
+        -->
+        <multimedia>
+            <!-- Example: a tone and an announcement on the speaker -->
+            <id value="main_announcement" enabled="true">
+                <params>
+                    <!-- played before the media. For all volumes here 0 means 50. -->
+                    <announcementtone file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/alerts/chimes.wav" volume="50" blocking="true" enabled="true"/>
+                    <!-- on the speaker -->
+                    <localplay>true</localplay>
+                    <!-- into the Mumble channel. streamvolume is used where a file has volume 0. -->
+                    <playintostream>false</playintostream>
+                    <streamvolume>50</streamvolume>
+                    <!-- to the multicast group of 2.15 -->
+                    <multicast>false</multicast>
+                    <!-- With playintostream only. false is the joined channel. true with an id
+                         from 1 to 30 is that voice target of section 1, and true with id 0 the
+                         one that is selected at the time. -->
+                    <voicetarget id="0">false</voicetarget>
+                    <!-- output pin that is on meanwhile, such as the relay of an amplifier -->
+                    <gpio name="relay0" enabled="false"/>
+                    <!-- seconds before and after -->
+                    <predelay value="1" enabled="false"/>
+                    <postdelay value="1" enabled="false"/>
+                </params>
+                <!-- repeats it every so many seconds. 3600 is each hour. Needs a restart. -->
+                <schedule intervalsecs="3600" enabled="false"/>
+                <!--
+                  The files, played from top to bottom
+                    file      path, or a http, https or rtsp address
+                    duration  seconds to play, 0 is all of it
+                    offset    seconds to skip at the start
+                    loop      how often, 1 to 3
+                    blocking  true waits for the end. With false on the speaker the next file
+                              starts at the same time.
+                -->
+                <media>
+                    <source name="first" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/announcements/announcement-02.wav" volume="50" duration="0" offset="0" loop="1" blocking="true" enabled="true"/>
+                    <source name="second" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/announcements/announcement-03.wav" volume="50" duration="0" offset="0" loop="1" blocking="true" enabled="false"/>
+                </media>
+            </id>
+
+            <!-- Example: an alarm to voice target 3, twice, without the speaker of this unit -->
+            <id value="evacuate" enabled="false">
+                <params>
+                    <announcementtone file="" volume="50" blocking="true" enabled="false"/>
+                    <localplay>false</localplay>
+                    <playintostream>true</playintostream>
+                    <streamvolume>80</streamvolume>
+                    <multicast>false</multicast>
+                    <voicetarget id="3">true</voicetarget>
+                    <gpio name="relay0" enabled="false"/>
+                    <predelay value="0" enabled="false"/>
+                    <postdelay value="0" enabled="false"/>
+                </params>
+                <schedule intervalsecs="300" enabled="false"/>
+                <media>
+                    <source name="siren" file="/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/soundfiles/alerts/alertsiren.wav" volume="80" duration="0" offset="0" loop="2" blocking="true" enabled="true"/>
+                </media>
+            </id>
+        </multimedia>
+
+        <!--
+        ========================================================================
+          5. RADIO: INTERNET RADIO [reload]
+        ========================================================================
+          Plays internet stations on the speaker while nobody speaks in Mumble. The tags in this
+          section have CAPITALS and need them. Needs ffmpeg.
+          Control it with radiotoggle, radionext, radioprev, radiovolup and radiovoldown.
+        -->
+        <Radio>
+            <Enabled>false</Enabled>
+            <!-- When somebody speaks:  stop or pause silences it, duck makes it softer.
+                 It plays again afterwards with all three. -->
+            <InterruptionMode>duck</InterruptionMode>
+            <!-- volume while ducked, percent of the normal one, 1 to 100 -->
+            <DuckVolumePercent>10</DuckVolumePercent>
+            <!-- seconds of silence before it plays again. 0 means 15. -->
+            <AutoResumeDelay>15</AutoResumeDelay>
+            <!-- 1 to 100 -->
+            <MasterVolume>50</MasterVolume>
+            <!-- ALSA device such as plughw:1,0, see aplay -l -->
+            <AlsaDevice>default</AlsaDevice>
+            <FFmpegPath>/usr/bin/ffmpeg</FFmpegPath>
+            <!-- seconds before a station that failed is tried again. It doubles each time, up to
+                 5 minutes. 0 means 5. -->
+            <StreamRetrySecs>5</StreamRetrySecs>
+            <!-- true says the name of the station when it changes, by Google Translate -->
+            <AnnounceStationTTS>false</AnnounceStationTTS>
+            <!-- true plays YouTube addresses. Needs yt-dlp. -->
+            <YoutubeMusicPlayback>false</YoutubeMusicPlayback>
+            <YtDlpPath>/usr/bin/yt-dlp</YtDlpPath>
+            <YtDlpFormat>bestaudio/best</YtDlpFormat>
+            <!--
+              Name     shown on the display
+              URL      address of the stream itself, not of the web page of the station
+              Volume   percent, to make all stations equally loud. 0 means 100.
+              Backend  auto, http for ffmpeg only, or youtube to always use yt-dlp
+            -->
+            <Stations>
+                <Station>
+                    <Name>WBEZ 91.5</Name>
+                    <URL>http://stream.wbez.org/wbez128.mp3</URL>
+                    <Volume>80</Volume>
+                    <Backend>auto</Backend>
+                </Station>
+                <Station>
+                    <Name>NPR News</Name>
+                    <URL>https://npr-ice.streamguys1.com/live.mp3</URL>
+                    <Volume>80</Volume>
+                    <Backend>http</Backend>
+                </Station>
+            </Stations>
+        </Radio>
+    </global>
+</document>

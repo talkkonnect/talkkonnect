@@ -482,7 +482,8 @@
         <recordchunksize/>
       </audiorecordfunction>
       <usbkeyboard enabled="true">
-        <usbkeyboarddevpath>/dev/input/event0</usbkeyboarddevpath>
+        <!-- put the path of your keyboard here, see: ls /dev/input/by-id/ -->
+        <usbkeyboarddevpath>/dev/input/by-id/usb-YOUR_KEYBOARD-event-kbd</usbkeyboarddevpath>
         <numlockscanid>69</numlockscanid>
       </usbkeyboard>
       <keyboard>

@@ -5,74 +5,258 @@
 package talkkonnect
 
 import (
+	"context"
 	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	evdev "github.com/gvalkov/golang-evdev"
 )
 
-func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel string, lookup func(scanID rune) (KBStruct, bool), numlockScanID rune) {
-	device, err := evdev.Open(devicePath)
+const (
+	keyboardRetryInterval = 2 * time.Second
+	keyboardQueueLength   = 16
+	evdevSynDropped       = 3 // SYN_DROPPED: the kernel lost events, a release may be among them
+)
+
+// keyboardDevice is the part of evdev.InputDevice that the listener needs.
+type keyboardDevice interface {
+	Read() ([]evdev.InputEvent, error)
+	Grab() error
+	Close() error
+}
+
+type evdevDevice struct{ *evdev.InputDevice }
+
+func (d evdevDevice) Close() error { return d.File.Close() }
+
+func openEvdevDevice(path string) (keyboardDevice, error) {
+	device, err := evdev.Open(path)
 	if err != nil {
-		log.Printf("error: Unable to open %s input device %s: %v It will now be disabled\n", deviceLabel, devicePath, err)
-		return
+		return nil, err
 	}
+	return evdevDevice{device}, nil
+}
 
-	log.Printf("info: %s listener started on %s\n", deviceLabel, devicePath)
+// heldKey is a key that is down, with the command it had when it was pressed: a config reload
+// must not take away the release of a PTT key.
+type heldKey struct {
+	kb       KBStruct
+	mapped   bool
+	repeated bool // it has acted while it was held, so its release does nothing
+}
 
-	var keyPrevStateDown bool
+type keyboardCommand struct {
+	kb     KBStruct
+	repeat bool
+}
 
+// keyboardListener reads one input device. PTT keys act at once in the reading goroutine. All
+// other commands are queued in order, so that a slow one does not hold up the release of PTT.
+type keyboardListener struct {
+	b             *Talkkonnect
+	path          string
+	label         string
+	lookup        func(scanID rune) (KBStruct, bool)
+	numlockScanID rune
+	grab          bool // keep the keys from the console and the desktop
+	open          func(path string) (keyboardDevice, error)
+	retryInterval time.Duration
+	execute       func(command keyboardCommand)
+
+	held  map[uint16]*heldKey
+	queue chan keyboardCommand
+}
+
+func (b *Talkkonnect) newKeyboardListener(devicePath string, deviceLabel string, lookup func(scanID rune) (KBStruct, bool), numlockScanID rune) *keyboardListener {
+	return &keyboardListener{
+		b:             b,
+		path:          devicePath,
+		label:         deviceLabel,
+		lookup:        lookup,
+		numlockScanID: numlockScanID,
+		open:          openEvdevDevice,
+		retryInterval: keyboardRetryInterval,
+		execute: func(command keyboardCommand) {
+			if command.repeat {
+				b.executeKeyboardRepeatCommand(command.kb)
+			} else {
+				b.executeKeyboardCommand(command.kb)
+			}
+		},
+		held:  make(map[uint16]*heldKey),
+		queue: make(chan keyboardCommand, keyboardQueueLength),
+	}
+}
+
+func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel string, lookup func(scanID rune) (KBStruct, bool), numlockScanID rune, grab bool) {
+	ctx := b.MasterCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	l := b.newKeyboardListener(devicePath, deviceLabel, lookup, numlockScanID)
+	l.grab = grab
+	l.run(ctx)
+}
+
+// run listens until ctx ends. A device that is missing or unplugged is opened again when it is back.
+func (l *keyboardListener) run(ctx context.Context) {
+	go l.runCommands(ctx)
+
+	missing := false // reported once, not at every try
+	for ctx.Err() == nil {
+		device, err := l.open(l.path)
+		if err != nil {
+			if !missing {
+				log.Printf("error: Unable to open %s input device %s: %v Waiting for it to appear\n", l.label, l.path, err)
+			}
+			missing = true
+		} else {
+			missing = false
+			log.Printf("info: %s listener started on %s\n", l.label, l.path)
+			if l.grab {
+				if err := device.Grab(); err != nil {
+					log.Printf("warn: Unable to grab %s %s, its keys also reach other programs: %v\n", l.label, l.path, err)
+				}
+			}
+			err = l.read(device)
+			l.releaseAll()
+			device.Close()
+			log.Printf("error: Unable to read event from %s %s: %v Waiting for it to come back\n", l.label, l.path, err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(l.retryInterval):
+		}
+	}
+}
+
+func (l *keyboardListener) read(device keyboardDevice) error {
 	for {
 		events, err := device.Read()
 		if err != nil {
-			log.Printf("error: Unable to read event from %s %s: %v\n", deviceLabel, devicePath, err)
+			return err
+		}
+		for i := range events {
+			l.handleEvent(&events[i])
+		}
+	}
+}
+
+func (l *keyboardListener) runCommands(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
 			return
+		case command := <-l.queue:
+			l.execute(command)
 		}
+	}
+}
 
-		for _, ev := range events {
-			if ev.Type != evdev.EV_KEY {
-				continue
-			}
+func (l *keyboardListener) handleEvent(ev *evdev.InputEvent) {
+	if ev.Type == evdev.EV_SYN && ev.Code == evdevSynDropped {
+		log.Printf("warn: %s %s lost key events\n", l.label, l.path)
+		l.releaseAll()
+		return
+	}
+	if ev.Type != evdev.EV_KEY {
+		return
+	}
+	switch evdev.KeyEventState(ev.Value) {
+	case evdev.KeyDown:
+		l.keyDown(ev.Code)
+	case evdev.KeyHold:
+		l.keyHold(ev.Code)
+	case evdev.KeyUp:
+		l.keyUp(ev.Code)
+	}
+}
 
-			ke := evdev.NewKeyEvent(&ev)
-			kb, mapped := lookup(rune(ke.Scancode))
+func isPTTCommand(kb KBStruct) bool {
+	return strings.EqualFold(kb.Command, "pttkey") || strings.EqualFold(kb.Command, "soundinterfacepttkey")
+}
 
-			if ke.State == evdev.KeyDown {
-				keyPrevStateDown = true
-				if mapped && strings.EqualFold(kb.Command, "pttkey") {
-					pttKeyTimedOut.Store(false)
-				}
-				if mapped && strings.EqualFold(kb.Command, "soundinterfacepttkey") {
-					b.TransmitStart()
-				}
-			}
+// repeatsWhileHeld is for the commands of executeKeyboardRepeatCommand. The others act once, on release.
+func repeatsWhileHeld(kb KBStruct) bool {
+	switch strings.ToLower(kb.Command) {
+	case "channelup", "channeldown", "volumeup", "volumedown", "volumetxup", "volumetxdown", "radiovolup", "radiovoldown":
+		return true
+	}
+	return false
+}
 
-			if ke.State == evdev.KeyHold {
-				keyPrevStateDown = false
-				if mapped {
-					b.executeKeyboardRepeatCommand(kb)
-				} else if ke.Scancode != uint16(numlockScanID) {
-					log.Printf("error: %s key not mapped scanid %v\n", deviceLabel, ke.Scancode)
-				}
-				continue
-			}
-
-			if ke.State == evdev.KeyUp {
-				if mapped && strings.EqualFold(kb.Command, "pttkey") {
-					b.pttKeyReleased()
-				}
-			}
-
-			if keyPrevStateDown && ke.State == evdev.KeyUp {
-				keyPrevStateDown = false
-				if mapped {
-					b.executeKeyboardCommand(kb)
-				} else if ke.Scancode != uint16(numlockScanID) {
-					log.Printf("error: %s key not mapped scanid %v\n", deviceLabel, ke.Scancode)
-				}
-			}
+func (l *keyboardListener) keyDown(code uint16) *heldKey {
+	kb, mapped := l.lookup(rune(code))
+	key := &heldKey{kb: kb, mapped: mapped}
+	l.held[code] = key
+	if !mapped {
+		if rune(code) != l.numlockScanID {
+			log.Printf("error: %s key not mapped scanid %v\n", l.label, code)
 		}
+		return key
+	}
+	if isPTTCommand(kb) {
+		pttKeyTimedOut.Store(false)
+		l.b.TransmitStart()
+	}
+	return key
+}
+
+func (l *keyboardListener) keyHold(code uint16) {
+	key, found := l.held[code]
+	if !found { // it was down before the device was opened, or its press was lost
+		key = l.keyDown(code)
+	}
+	if !key.mapped {
+		return
+	}
+	if isPTTCommand(key.kb) {
+		l.b.executeKeyboardRepeatCommand(key.kb) // pttkey asks again, after txlockout for one
+		return
+	}
+	if repeatsWhileHeld(key.kb) && len(l.queue) == 0 { // repeats that pile up would go on after the release
+		key.repeated = true
+		l.enqueue(keyboardCommand{key.kb, true})
+	}
+}
+
+func (l *keyboardListener) keyUp(code uint16) {
+	key, found := l.held[code]
+	if !found {
+		return
+	}
+	delete(l.held, code)
+	if !key.mapped {
+		return
+	}
+	if isPTTCommand(key.kb) {
+		l.b.pttKeyReleased()
+		return
+	}
+	if !key.repeated {
+		l.enqueue(keyboardCommand{key.kb, false})
+	}
+}
+
+// releaseAll forgets the keys that are down, as their release will not come, and ends PTT.
+func (l *keyboardListener) releaseAll() {
+	ptt := false
+	for _, key := range l.held {
+		ptt = ptt || key.mapped && isPTTCommand(key.kb)
+	}
+	clear(l.held)
+	if ptt {
+		l.b.pttKeyReleased()
+	}
+}
+
+func (l *keyboardListener) enqueue(command keyboardCommand) {
+	select {
+	case l.queue <- command:
+	default:
+		log.Printf("warn: %s is busy, ignoring %s\n", l.label, command.kb.Command)
 	}
 }
 
@@ -208,14 +392,16 @@ func (b *Talkkonnect) executeKeyboardCommand(kb KBStruct) {
 	case "listentochanneloff":
 		playIOMedia("usbstopliosten")
 		b.listeningToChannels("stop")
-	case "soundinterfacepttkey":
-		b.TransmitStop(false)
 	case "gpioinput":
 		GPIOInputPinControl(kb.ParamName, kb.ParamValue)
 	case "gpiooutput":
 		GPIOOutputPinControl(kb.ParamName, kb.ParamValue)
 	case "radiotoggle":
 		b.cmdInternetRadioToggle()
+	case "radiovolup":
+		b.cmdInternetRadioVolUp()
+	case "radiovoldown":
+		b.cmdInternetRadioVolDown()
 	case "radionext":
 		b.cmdInternetRadioNext()
 	case "radioprev":

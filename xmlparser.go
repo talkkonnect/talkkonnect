@@ -47,6 +47,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	evdev "github.com/gvalkov/golang-evdev"
 	goled "github.com/talkkonnect/go-oled-i2c"
 	"github.com/talkkonnect/gumble/gumble"
 	"github.com/talkkonnect/gumble/gumbleffmpeg"
@@ -540,6 +541,7 @@ type ConfigStruct struct {
 			} `xml:"panicfunction"`
 			USBKeyboard struct {
 				Enabled         bool `xml:"enabled,attr"`
+				Grab            bool `xml:"grab,attr"`
 				USBKeyboardDevs struct {
 					Paths []string `xml:"usbkeyboarddevpath"`
 				} `xml:"usbkeyboarddevs"`
@@ -1702,6 +1704,7 @@ func printxmlconfig() {
 		log.Println("info: USBKeyboardEnabled", Config().Global.Hardware.USBKeyboard.Enabled)
 		log.Println("info: USBKeyboardPaths", Config().Global.Hardware.USBKeyboard.USBKeyboardPaths)
 		log.Println("info: NumLockScanID", Config().Global.Hardware.USBKeyboard.NumlockScanID)
+		log.Println("info: USBKeyboardGrab", Config().Global.Hardware.USBKeyboard.Grab)
 	}
 
 	if !Config().Global.Software.PrintVariables.PrintAudioRecord {
@@ -2451,21 +2454,21 @@ func checkConfig(config *ConfigStruct) (fatal string) {
 
 	for index, keyboard := range config.Global.Hardware.Keyboard.Command {
 		if keyboard.Enabled {
-			if !(keyboard.Action == "channelup" || keyboard.Action == "channeldown" || keyboard.Action == "serverup" || keyboard.Action == "serverdown" || keyboard.Action == "mute" || keyboard.Action == "unmute" || keyboard.Action == "mute-toggle" || keyboard.Action == "stream-toggle" || keyboard.Action == "volumeup" || keyboard.Action == "volumedown" || keyboard.Action == "volumerxup" || keyboard.Action == "volumerxdown" || keyboard.Action == "setcomment" || keyboard.Action == "transmitstart" || keyboard.Action == "transmitstop" || keyboard.Action == "pttkey" || keyboard.Action == "soundinterfacepttkey" || keyboard.Action == "record" || keyboard.Action == "voicetargetset" || keyboard.Action == "volup" || keyboard.Action == "voldown" || keyboard.Action == "mqttpubpayloadset" || keyboard.Action == "changechannel" || keyboard.Action == "memorychannel" || keyboard.Action == "listentochannelon" || keyboard.Action == "listentochanneloff" || keyboard.Action == "gpioinput" || keyboard.Action == "gpiooutput" || keyboard.Action == "volumetxup" || keyboard.Action == "volumetxdown" || keyboard.Action == "radiotoggle" || keyboard.Action == "radionext" || keyboard.Action == "radioprev" || keyboard.Action == "radiovolup" || keyboard.Action == "radiovoldown" || keyboard.Action == "voxon" || keyboard.Action == "voxoff" || keyboard.Action == "voxtoggle" || keyboard.Action == "replaylast" || keyboard.Action == "replaymissed" || keyboard.Action == "replaystop") {
+			if !(keyboard.Action == "channelup" || keyboard.Action == "channeldown" || keyboard.Action == "serverup" || keyboard.Action == "serverdown" || keyboard.Action == "mute" || keyboard.Action == "unmute" || keyboard.Action == "mute-toggle" || keyboard.Action == "stream-toggle" || keyboard.Action == "volumeup" || keyboard.Action == "volumedown" || keyboard.Action == "volumerxup" || keyboard.Action == "volumerxdown" || keyboard.Action == "setcomment" || keyboard.Action == "transmitstart" || keyboard.Action == "transmitstop" || keyboard.Action == "pttkey" || keyboard.Action == "soundinterfacepttkey" || keyboard.Action == "record" || keyboard.Action == "voicetargetset" || keyboard.Action == "volup" || keyboard.Action == "voldown" || keyboard.Action == "mqttpubpayloadset" || keyboard.Action == "changechannel" || keyboard.Action == "memorychannel" || keyboard.Action == "listentochannelon" || keyboard.Action == "listentochanneloff" || keyboard.Action == "gpioinput" || keyboard.Action == "gpiooutput" || keyboard.Action == "volumetxup" || keyboard.Action == "volumetxdown" || keyboard.Action == "radiotoggle" || keyboard.Action == "radionext" || keyboard.Action == "radioprev" || keyboard.Action == "radiovolup" || keyboard.Action == "radiovoldown" || keyboard.Action == "voxon" || keyboard.Action == "voxoff" || keyboard.Action == "voxtoggle" || keyboard.Action == "replaylast" || keyboard.Action == "replaymissed" || keyboard.Action == "replaystop" || keyboard.Action == "currentrxvolume" || keyboard.Action == "currenttxvolume" || keyboard.Action == "repeatertoneplay") {
 				log.Printf("warn: Config Error [Section Keyboard] Enabled Keyboard Action %v Invalid\n", keyboard.Action)
 				config.Global.Hardware.Keyboard.Command[index].Enabled = false
 				Warnings++
 
 			}
 			if keyboard.Usbkeyboard.Enabled {
-				if keyboard.Usbkeyboard.Scanid == 0 || keyboard.Usbkeyboard.Scanid > 255 {
+				if keyboard.Usbkeyboard.Scanid <= 0 || keyboard.Usbkeyboard.Scanid > evdev.KEY_MAX {
 					log.Printf("warn: Config Error [Section Keyboard] Enabled USBKeyboard ScanID %v Invalid\n", keyboard.Usbkeyboard.Scanid)
 					config.Global.Hardware.Keyboard.Command[index].Usbkeyboard.Enabled = false
 					Warnings++
 				}
 			}
 			if keyboard.Ttykeyboard.Enabled {
-				if keyboard.Ttykeyboard.Scanid == 0 || keyboard.Ttykeyboard.Scanid > 255 {
+				if keyboard.Ttykeyboard.Scanid <= 0 || keyboard.Ttykeyboard.Scanid > evdev.KEY_MAX {
 					log.Printf("warn: Config Error [Section Keyboard] Enabled TTYKeyboard ScanID %v Invalid\n", keyboard.Ttykeyboard.Scanid)
 					config.Global.Hardware.Keyboard.Command[index].Ttykeyboard.Enabled = false
 					Warnings++
@@ -2482,6 +2485,8 @@ func checkConfig(config *ConfigStruct) (fatal string) {
 		}
 	}
 
+	Warnings += warnDuplicateKeys(config)
+
 	if Warnings+Alerts > 0 {
 		if Alerts > 0 {
 			fatal = "alert: Fatal Errors Found In talkkonnect.xml config file please fix errors, talkkonnect stopping now!"
@@ -2494,6 +2499,30 @@ func checkConfig(config *ConfigStruct) (fatal string) {
 		log.Println("info: Finished XML Configuration Sanity and Logical Checks Without Any Alerts/Errors/Warnings")
 	}
 	return fatal
+}
+
+// warnDuplicateKeys reports the keys that have more than one command, and returns how many.
+func warnDuplicateKeys(config *ConfigStruct) (duplicates int) {
+	usbActions, ttyActions := make(map[rune]string), make(map[rune]string)
+	check := func(label string, actions map[rune]string, scanID rune, action string) {
+		if previous, found := actions[scanID]; found {
+			log.Printf("warn: Config Error [Section Keyboard] %s ScanID %v is Used by %v and %v, Only the Last One Works\n", label, scanID, previous, action)
+			duplicates++
+		}
+		actions[scanID] = action
+	}
+	for _, command := range config.Global.Hardware.Keyboard.Command {
+		if !command.Enabled {
+			continue
+		}
+		if key := command.Usbkeyboard; key.Enabled {
+			check("USBKeyboard", usbActions, key.Scanid, command.Action)
+		}
+		if key := command.Ttykeyboard; key.Enabled {
+			check("TTYKeyboard", ttyActions, key.Scanid, command.Action)
+		}
+	}
+	return duplicates
 }
 
 // hideURLPassword is for logging an address that may have a user and password in it.

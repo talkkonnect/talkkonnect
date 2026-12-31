@@ -1333,6 +1333,10 @@ sound cards present their buttons as a HID keyboard. A single legacy
 `<usbkeyboarddevpath>` directly under `<usbkeyboard>` is still accepted.
 `<numlockscanid>` is the scan code treated as Num Lock.
 
+A device that is missing at startup or gets unplugged is tried again every 2 seconds. Unplugging it
+while a PTT key is held stops transmitting. This needs a path that stays the same, another reason for
+`by-id`. `pttkey` and `soundinterfacepttkey` transmit from press to release.
+
 #### `<keyboard>`
 
 Maps key scan codes to actions. Each `<command>` is one action; the nested

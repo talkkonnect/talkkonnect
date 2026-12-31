@@ -31,11 +31,17 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.14"
+	talkkonnectVersion  string = "4.24.15"
 	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.15
+the internet radio can be switched off while it waits to try a failing station again, the toggle started another try
+spoken text and multimedia announcements on the local speaker pause or duck the internet radio, it resumes after them
+the internet radio shows as playing when there is sound, and as idle while it is still connecting
+a silent station is tried again whatever its kind, before this was only noticed with http and https
 
 version 4.24.14
 the internet radio comes back on the station it was switched off at, it went back to the first one

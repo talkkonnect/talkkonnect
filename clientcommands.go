@@ -187,7 +187,7 @@ func (b *Talkkonnect) startTransmitting() {
 		return
 	}
 
-	internetRadioNotifyVoiceOrTX()
+	internetRadioTXStarted(&b.IsTransmitting)
 	interruptReplay()
 
 	b.BackLightTimer()
@@ -256,6 +256,7 @@ func (b *Talkkonnect) abandonTransmit() {
 	}
 	log.Println("info: Transmission Ended by Disconnect")
 	b.IsTransmitting.Store(false)
+	internetRadioTXEnded()
 	if Config().Global.Hardware.TargetBoard == "rpi" {
 		GPIOOutPin("transmit", "off")
 	}
@@ -300,6 +301,7 @@ func (b *Talkkonnect) stopTransmitting() {
 
 	b.StopSource()
 	b.IsTransmitting.Store(false)
+	internetRadioTXEnded()
 
 	if Config().Global.Software.Settings.SimplexWithMute {
 		err := mixerUnmute(Config().Global.Software.Settings.OutputDevice)

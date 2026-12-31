@@ -1570,12 +1570,12 @@ names** in this section — they differ from the rest of the file and are case-s
 | --- | --- | --- | --- |
 | `<Enabled>` | bool | — | Element, not an attribute. |
 | `<InterruptionMode>` | `stop`, `pause`, `duck` | `stop` | What happens to the radio when Mumble audio arrives. `duck` lowers it to `<DuckVolumePercent>`. Invalid values warn and fall back to `stop`. |
-| `<AutoResumeDelay>` | seconds | `15` | Silence after which the radio resumes. `0` or negative becomes 15. |
+| `<AutoResumeDelay>` | seconds | `15` | Silence after which the radio resumes, counted from the end of the last voice or transmission. Users in `<ignoreuser>` do not interrupt the radio. `0` or negative becomes 15. |
 | `<MasterVolume>` | 1–100 | `50` | Out-of-range warns and resets to 50. |
 | `<DuckVolumePercent>` | 1–100 | `10` | Volume while ducked. |
 | `<AlsaDevice>` | ALSA device | `default` | e.g. `plughw:1,0`. |
 | `<FFmpegPath>` | path | `/usr/bin/ffmpeg` | Required — this is the playback engine. |
-| `<StreamRetrySecs>` | seconds | `5` | Reconnect delay after a stream drop. `0` or negative becomes 5. |
+| `<StreamRetrySecs>` | seconds | `5` | Reconnect delay after a stream drop. It doubles with each failure in a row, up to 5 minutes. A station on http or https that sends nothing for 15 seconds counts as dropped. `0` or negative becomes 5. |
 | `<AnnounceStationTTS>` | bool | `false` | Speak the station name on change (uses [`<ttsmessages>`](#511-ttsmessages)). |
 | `<YoutubeMusicPlayback>` | bool | `false` | Enable YouTube/YouTube Music URLs via `yt-dlp`. |
 | `<YtDlpPath>` | path or command | `/usr/bin/yt-dlp` | If `YoutubeMusicPlayback` is on and this is not found on disk or `PATH`, you get a warning. |

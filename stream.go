@@ -398,7 +398,6 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 					return
 				}
 				userName, channelName := userAndChannel(s.client, e.User)
-				internetRadioNotifyVoiceOrTX()
 				TalkedTicker.Reset(Config().Global.Hardware.VoiceActivityTimermsecs * time.Millisecond)
 				if ScanIsRunning() {
 					noteScanVoiceActivity(channelName)
@@ -411,6 +410,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 					}
 				}
 
+				internetRadioNotifyVoiceOrTX()
 				interruptReplay()
 
 				// only the first of several who start to speak ends the stream

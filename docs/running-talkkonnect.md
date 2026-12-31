@@ -174,6 +174,12 @@ Type `?`, `help` or `menu` at the prompt for this banner:
   vt whisper <name>         Whisper to one online user, no config entry needed
   vt add <id> user|channel  Add a target to the XML config (help vt for options)
 ------------------------------------------------------------------------------------
+ Internet Radio Commands:
+  radio list                List the stations, * marks the selected one
+  radio next / prev         Change the station
+  radio <number or name>    Play this station, such as radio 2 or radio news
+  radio on / off            Switch the radio on or off, like v
+------------------------------------------------------------------------------------
  Multicast (RTP to IP speakers / SIP phones) Commands:
   mc status                 Destination, filters and live mixing state
   mc on / off / toggle      Start or stop sending received audio to the group
@@ -233,11 +239,12 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `clearhist` | Clear the command history |
 | `cfg get <path>` / `cfg list [text]` / `cfg set <path> <value>` / `cfg diff` / `cfg save` / `cfg restart` | Read and change any setting in the running config by dotted path, e.g. `cfg set global.software.settings.loglevel debug`. `cfg save` writes the changed values back to `talkkonnect.xml`, `cfg restart` re-execs |
 | `vt …` | Voice targets — see [Voice Targets and the vt Command](#voice-targets-and-the-vt-command) |
+| `radio …` | Internet radio: `radio list`, `radio next`, `radio prev`, `radio on`, `radio off`, or a station by number or part of its name, e.g. `radio 2` or `radio news` — see [The Internet Radio Section](#the-internet-radio-section) |
 | `mc …` | Multicast output — see [The Multicast Section](#the-multicast-section-rtp-to-ip-speakers-and-sip-phones) |
 | any HTTP API action name | Typed directly, e.g. `announcement main_announcement`, `voicetargetset 3`, `joinchannel Root/Ops`, `showuptime`. These go through the same allow-list as the HTTP API, so the action must be enabled under `<http>` |
 
-Tab completes commands, `cfg` paths, voice target ids, and the names of online users and channels, and lists
-the choices when there are several. Names with spaces go in double quotes. The line can be edited as in a
+Tab completes commands, `cfg` paths, voice target ids, and the names of online users, channels and radio
+stations, and lists the choices when there are several. Names with spaces go in double quotes. The line can be edited as in a
 shell:
 
 | Key | What it does |
@@ -1942,7 +1949,7 @@ the background, and gets out of the way when Mumble audio arrives.
   Music use a specific track or watch URL, not the site home page
 * enabling the section with no stations warns and falls back to built-in demo stations
 
-Control it with the `v` key, or `radiotoggle`, `radionext`, `radioprev`, `radiovolup` and
+Control it with the `v` key and the `radio` command of the terminal CLI, or `radiotoggle`, `radionext`, `radioprev`, `radiovolup` and
 `radiovoldown` over the HTTP API, MQTT and the keyboard. The shipped configs omit the `radiovolup` /
 `radiovoldown` `<command>` entries, so add them to reach those two over HTTP.
 

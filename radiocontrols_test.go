@@ -29,6 +29,7 @@ func TestInternetRadioRemembersStation(t *testing.T) {
 		t.Errorf("switched off: %+v", st)
 	}
 	internetRadioQuickToggle(nil)
+	time.Sleep(300 * time.Millisecond)
 	if st := InternetRadioStatusSnapshot(); !st.Playing || st.StationName != "two" {
 		t.Errorf("switched on again: %+v", st)
 	}

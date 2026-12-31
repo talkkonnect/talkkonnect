@@ -96,6 +96,11 @@ func localMediaPlayer(fileNameWithPath string, playbackvolume int, blocking bool
 // offset seconds into it and stopping after duration seconds. Options are passed
 // ahead of the url because that is the order ffplay documents.
 func localMediaPlayerWithOffset(fileNameWithPath string, playbackvolume int, blocking bool, duration float32, offset float32, loop int) {
+	localMediaPlayerThen(fileNameWithPath, playbackvolume, blocking, duration, offset, loop, func() {})
+}
+
+// localMediaPlayerThen also calls ended when the file has been played, whether blocking or not.
+func localMediaPlayerThen(fileNameWithPath string, playbackvolume int, blocking bool, duration float32, offset float32, loop int, ended func()) {
 
 	loop = mediaSourceLoop(loop)
 
@@ -117,6 +122,7 @@ func localMediaPlayerWithOffset(fileNameWithPath string, playbackvolume int, blo
 	WaitForFFPlay := make(chan struct{})
 	go func() {
 		cmd.Run()
+		ended()
 		if blocking {
 			WaitForFFPlay <- struct{}{} // signal that the routine has completed
 		}
@@ -406,11 +412,15 @@ func (b *Talkkonnect) multimediaApplyDelay(config *ConfigStruct, idx int, pre bo
 func (b *Talkkonnect) playMultimediaLocal(config *ConfigStruct, idx int) {
 	profile := config.Global.Multimedia.ID[idx]
 
+	// Each file has its own as well, those that do not block play on after this returns.
+	ended := internetRadioAnnouncement()
+	defer ended()
+
 	b.multimediaApplyDelay(config, idx, true)
 
 	if profile.Params.Announcementtone.Enabled && multimediaFilePlayable(profile.Params.Announcementtone.File) {
 		vol := defaultPlaybackVolume(profile.Params.Announcementtone.Volume)
-		localMediaPlayer(profile.Params.Announcementtone.File, vol, profile.Params.Announcementtone.Blocking, 0, 1)
+		localMediaPlayerThen(profile.Params.Announcementtone.File, vol, profile.Params.Announcementtone.Blocking, 0, 0, 1, internetRadioAnnouncement())
 	}
 
 	for _, source := range profile.Media.Source {
@@ -418,7 +428,7 @@ func (b *Talkkonnect) playMultimediaLocal(config *ConfigStruct, idx int) {
 			continue
 		}
 		log.Printf("debug: local multimedia playing %q file %q", source.Name, source.File)
-		localMediaPlayerWithOffset(source.File, defaultPlaybackVolume(source.Volume), source.Blocking, source.Duration, source.Offset, mediaSourceLoop(source.Loop))
+		localMediaPlayerThen(source.File, defaultPlaybackVolume(source.Volume), source.Blocking, source.Duration, source.Offset, mediaSourceLoop(source.Loop), internetRadioAnnouncement())
 	}
 
 	b.multimediaApplyDelay(config, idx, false)

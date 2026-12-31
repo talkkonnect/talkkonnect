@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,6 +39,8 @@ type irPlayer struct {
 	ytdlpCmd *exec.Cmd
 	in       io.WriteCloser
 	exited   chan struct{}
+	stalled  *time.Timer  // ends the player when it has played nothing new for too long
+	heard    atomic.Int64 // when the first sound was played in Unix nanoseconds, 0 before that
 }
 
 type streamingFFmpeg struct {
@@ -55,10 +58,86 @@ var irQuitTimeout = time.Second
 // it ffmpeg waits forever, and the radio is silent while it seems to play.
 const irNetworkTimeout = 15 * time.Second
 
+// How long a player may take to its first sound, and then between sounds. These also cover
+// what irNetworkTimeout does not: rtsp, and yt-dlp, which can take long to start on a small
+// board. Longer than irNetworkTimeout, because ffmpeg gives the reason.
+var (
+	irFirstSoundTimeout        = 30 * time.Second
+	irFirstSoundTimeoutYoutube = time.Minute
+	irStallTimeout             = 20 * time.Second
+)
+
+// playing reports if there is a player, which may still be connecting.
 func (f *streamingFFmpeg) playing() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.current != nil
+}
+
+// audible reports if the player has started to play sound.
+func (f *streamingFFmpeg) audible() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.current != nil && f.current.heard.Load() != 0
+}
+
+// waitReleased returns when the players that were stopped have released the sound device.
+func (f *streamingFFmpeg) waitReleased() {
+	f.mu.Lock()
+	last := f.last
+	f.mu.Unlock()
+	if last == nil {
+		return
+	}
+	select {
+	case <-last:
+	case <-time.After(2 * irQuitTimeout):
+	}
+}
+
+// irProgress reads what ffmpeg -progress writes, and calls advanced each time more has been
+// played. While a station stalls ffmpeg repeats the same time.
+type irProgress struct {
+	line     []byte
+	played   int64
+	advanced func()
+}
+
+func (w *irProgress) Write(data []byte) (int, error) {
+	for _, c := range data {
+		if c != '\n' {
+			if len(w.line) < 100 {
+				w.line = append(w.line, c)
+			}
+			continue
+		}
+		name, value, _ := strings.Cut(strings.TrimSpace(string(w.line)), "=")
+		w.line = w.line[:0]
+		if name != "out_time_us" && name != "out_time_ms" { // older versions only have the second, also in microseconds
+			continue
+		}
+		if played, err := strconv.ParseInt(value, 10, 64); err == nil && played > w.played {
+			w.played = played
+			w.advanced()
+		}
+	}
+	return len(data), nil
+}
+
+// watch makes p notice its first sound, and ends it when there is none for too long.
+func (f *streamingFFmpeg) watch(p *irPlayer, firstSound time.Duration) *irProgress {
+	p.stalled = time.AfterFunc(firstSound, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.current == p && p.cmd != nil {
+			log.Println("warn: internet radio station sends no sound")
+			_ = p.cmd.Process.Kill()
+		}
+	})
+	return &irProgress{advanced: func() {
+		p.heard.CompareAndSwap(0, time.Now().UnixNano())
+		p.stalled.Reset(irStallTimeout)
+	}}
 }
 
 // close stops the player without waiting for it to exit.
@@ -94,7 +173,7 @@ func (f *streamingFFmpeg) stop(kill bool) {
 
 // start replaces the player by one for streamURL and returns at once. The new player starts
 // when the old one has exited, because many sound devices can only be opened once. onExit
-// learns if the end was planned, and how long the player ran.
+// learns if the end was planned, and how long there was sound.
 func (f *streamingFFmpeg) start(streamURL string, gain float64, alsaDevice, ffmpegPath string, useYtDlp bool, ytDlpPath, ytFormat string, onExit func(wasPlanned bool, played time.Duration)) {
 	f.close()
 	p := &irPlayer{exited: make(chan struct{})}
@@ -108,18 +187,20 @@ func (f *streamingFFmpeg) start(streamURL string, gain float64, alsaDevice, ffmp
 			<-previous
 		}
 		var err error
-		started := time.Now()
 		f.mu.Lock()
 		if f.current == p { // not stopped or replaced while waiting
 			if useYtDlp {
-				err = p.startYoutube(streamURL, gain, alsaDevice, ffmpegPath, ytDlpPath, ytFormat)
+				err = p.startYoutube(streamURL, gain, alsaDevice, ffmpegPath, ytDlpPath, ytFormat, f.watch(p, irFirstSoundTimeoutYoutube))
 			} else {
-				err = p.startDirect(streamURL, gain, alsaDevice, ffmpegPath)
+				err = p.startDirect(streamURL, gain, alsaDevice, ffmpegPath, f.watch(p, irFirstSoundTimeout))
 			}
 		}
 		f.mu.Unlock()
 		if p.cmd != nil {
 			err = p.wait()
+		}
+		if p.stalled != nil {
+			p.stalled.Stop()
 		}
 		close(p.exited)
 
@@ -132,7 +213,11 @@ func (f *streamingFFmpeg) start(streamURL string, gain float64, alsaDevice, ffmp
 		if err != nil && !wasPlanned {
 			log.Printf("warn: internet radio player failed: %v\n", err)
 		}
-		onExit(wasPlanned, time.Since(started))
+		var played time.Duration
+		if heard := p.heard.Load(); heard != 0 {
+			played = time.Since(time.Unix(0, heard))
+		}
+		onExit(wasPlanned, played)
 	})
 }
 
@@ -147,15 +232,16 @@ func (p *irPlayer) wait() error {
 }
 
 func irFFmpegArgs(input string, gain float64, alsaDevice string) []string {
-	args := []string{"-hide_banner", "-loglevel", "error"}
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1"}
 	if u := strings.ToLower(input); strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
 		args = append(args, "-rw_timeout", fmt.Sprint(irNetworkTimeout.Microseconds()))
 	}
 	return append(args, "-i", input, "-filter:a", fmt.Sprintf("volume=%.6f", gain), "-f", "alsa", alsaDevice)
 }
 
-func (p *irPlayer) startDirect(streamURL string, gain float64, alsaDevice, ffmpegPath string) error {
+func (p *irPlayer) startDirect(streamURL string, gain float64, alsaDevice, ffmpegPath string, progress io.Writer) error {
 	cmd := exec.Command(ffmpegPath, irFFmpegArgs(streamURL, gain, alsaDevice)...)
+	cmd.Stdout, cmd.WaitDelay = progress, time.Second
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -169,7 +255,7 @@ func (p *irPlayer) startDirect(streamURL string, gain float64, alsaDevice, ffmpe
 
 // startYoutube streams YouTube / YouTube Music pages via yt-dlp stdout → ffmpeg (pipe:0) → ALSA.
 // The pipe connects the two directly, so that each notices when the other ends.
-func (p *irPlayer) startYoutube(pageURL string, gain float64, alsaDevice, ffmpegPath, ytDlpPath, format string) error {
+func (p *irPlayer) startYoutube(pageURL string, gain float64, alsaDevice, ffmpegPath, ytDlpPath, format string, progress io.Writer) error {
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err
@@ -182,6 +268,7 @@ func (p *irPlayer) startYoutube(pageURL string, gain float64, alsaDevice, ffmpeg
 	ytCmd.Stderr = os.Stderr
 	ffCmd := exec.Command(ffmpegPath, irFFmpegArgs("pipe:0", gain, alsaDevice)...)
 	ffCmd.Stdin = pr
+	ffCmd.Stdout, ffCmd.WaitDelay = progress, time.Second
 
 	if err := ytCmd.Start(); err != nil {
 		return err
@@ -211,6 +298,8 @@ type internetRadioMgr struct {
 	failures       int          // in a row, each makes the wait for the next retry longer
 	transmitting   *atomic.Bool // of the unit, nil before its first transmission
 	playback       irPlayback   // what the player was last started with
+	announcements  int          // playing on the local speaker
+	resumeAfter    bool         // the last of them, because nothing else interrupted the radio
 }
 
 // irPlayback is everything the player is started with.
@@ -294,6 +383,7 @@ func internetRadioConfigureFromXML() {
 		ir.ff.close()
 		ir.intentOn = false
 		ir.interrupted = false
+		ir.resumeAfter = false
 		ir.ducking = false
 		ir.manualPaused = false
 		return
@@ -414,7 +504,9 @@ func (ir *internetRadioMgr) tryAutoResumeLocked() {
 		ir.resetAutoResumeTimerLocked()
 		return
 	}
-	if ir.interrupted {
+	if ir.interrupted && ir.announcements > 0 {
+		ir.resumeAfter = true
+	} else if ir.interrupted {
 		ir.resumePlaybackLocked()
 	}
 }
@@ -564,6 +656,7 @@ func (ir *internetRadioMgr) resumePlaybackLocked() {
 		}
 	}
 	ir.interrupted = false
+	ir.resumeAfter = false
 	ir.ducking = false
 	ir.inhibitRetries = true
 	ir.ff.close()
@@ -586,6 +679,7 @@ func internetRadioNotifyVoiceOrTX() {
 		return
 	}
 	ir.resetAutoResumeTimerLocked()
+	ir.resumeAfter = false // but AutoResumeDelay after the voice
 	if ir.interrupted {
 		return
 	}
@@ -610,6 +704,40 @@ func internetRadioTXEnded() {
 	}
 }
 
+// internetRadioAnnouncement interrupts the radio for an announcement on the local speaker, and
+// returns when the speaker is free. The radio resumes when ended is called, unless somebody
+// has spoken: then it waits for AutoResumeDelay as usual.
+func internetRadioAnnouncement() (ended func()) {
+	ir.mu.Lock()
+	ir.announcements++
+	if ir.intentOn && !ir.interrupted && Config().Global.StreamingRadio.Enabled {
+		ir.resumeAfter = true
+		ir.applyInterruptLocked()
+	}
+	silent := ir.intentOn && !ir.ducking
+	ir.mu.Unlock()
+	if silent {
+		ir.ff.waitReleased()
+	}
+
+	return sync.OnceFunc(func() {
+		ir.mu.Lock()
+		defer ir.mu.Unlock()
+		ir.announcements--
+		if ir.announcements == 0 && ir.resumeAfter && ir.intentOn && ir.interrupted {
+			ir.resumePlaybackLocked()
+		}
+	})
+}
+
+// internetRadioInMicrophone reports if a microphone near the speaker may hear the radio, or an
+// announcement that interrupts it. A player that seems to connect may already be heard.
+func internetRadioInMicrophone() bool {
+	ir.mu.Lock()
+	defer ir.mu.Unlock()
+	return ir.ff.playing() || ir.intentOn && ir.announcements > 0
+}
+
 func internetRadioQuickToggle(b *Talkkonnect) {
 	if !Config().Global.StreamingRadio.Enabled {
 		log.Println("warn: Internet streaming radio is disabled in config (<Radio><Enabled>)")
@@ -625,13 +753,13 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 		return
 	}
 
-	onAir := ir.intentOn && (ir.ff.playing() || ir.interrupted)
-	if onAir {
+	if ir.intentOn { // also while it waits to try a failing station again
 		ir.cancelTimerLocked()
 		ir.cancelRetryLocked()
 		ir.intentOn = false
 		ir.manualPaused = false
 		ir.interrupted = false
+		ir.resumeAfter = false
 		ir.ducking = false
 		ir.inhibitRetries = true
 		ir.ff.close()
@@ -650,6 +778,9 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 	ir.failures = 0
 	if ir.isTransmittingLocked() { // starts when that ends
 		ir.resetAutoResumeTimerLocked()
+		ir.applyInterruptLocked()
+	} else if ir.announcements > 0 {
+		ir.resumeAfter = true
 		ir.applyInterruptLocked()
 	} else {
 		ir.resumePlaybackLocked()
@@ -809,13 +940,13 @@ func InternetRadioStatusSnapshot() InternetRadioStatus {
 		st.Status = "off"
 	case ir.ducking:
 		st.Status = "ducking"
-		st.Playing = ir.ff.playing()
+		st.Playing = ir.ff.audible()
 	case ir.interrupted || ir.manualPaused:
 		st.Status = "paused"
-	case ir.ff.playing():
+	case ir.ff.audible():
 		st.Status = "playing"
 		st.Playing = true
-	default:
+	default: // connecting, or waiting to try again
 		st.Status = "idle"
 	}
 

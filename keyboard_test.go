@@ -2,8 +2,10 @@ package talkkonnect
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +24,8 @@ const (
 type fakeKeyboard struct {
 	events chan []evdev.InputEvent // closing it unplugs the keyboard
 	closed atomic.Bool
+	grabs  atomic.Int32
+	noGrab bool
 }
 
 func newFakeKeyboard() *fakeKeyboard {
@@ -38,6 +42,14 @@ func (k *fakeKeyboard) Read() ([]evdev.InputEvent, error) {
 
 func (k *fakeKeyboard) Close() error {
 	k.closed.Store(true)
+	return nil
+}
+
+func (k *fakeKeyboard) Grab() error {
+	k.grabs.Add(1)
+	if k.noGrab {
+		return errors.New("device or resource busy")
+	}
 	return nil
 }
 
@@ -242,5 +254,91 @@ func TestKeyboardUnpluggedLeavesOtherTransmissions(t *testing.T) {
 	l.releaseAll()
 	if !l.b.IsTransmitting.Load() {
 		t.Error("unplugging a keyboard ends a transmission it did not start")
+	}
+}
+
+func TestKeyboardSlowPress(t *testing.T) {
+	l := testListener(t)
+	l.press(testMute, evdev.KeyDown, evdev.KeyHold, evdev.KeyHold)
+	if got := l.queued(); got != nil {
+		t.Errorf("commands while held = %v, want none", got)
+	}
+	l.press(testMute, evdev.KeyUp)
+	if got := l.queued(); !slices.Equal(got, []string{"mute"}) {
+		t.Errorf("commands = %v, want mute once", got)
+	}
+}
+
+func TestKeyboardGrab(t *testing.T) {
+	for _, test := range []struct{ grab, noGrab bool }{{false, false}, {true, false}, {true, true}} {
+		l := testListener(t)
+		l.grab = test.grab
+		first, second := newFakeKeyboard(), newFakeKeyboard()
+		first.noGrab, second.noGrab = test.noGrab, test.noGrab
+		keyboards := []*fakeKeyboard{first, second}
+		l.open = func(string) (keyboardDevice, error) {
+			if len(keyboards) == 0 {
+				return nil, errors.New("no such file")
+			}
+			next := keyboards[0]
+			keyboards = keyboards[1:]
+			return next, nil
+		}
+		l.start(t)
+		close(first.events)
+		second.send(testPTT, evdev.KeyDown)
+		waitUntil(t, "transmitting", l.b.IsTransmitting.Load) // also when it cannot be grabbed
+		close(second.events)
+		want := int32(0)
+		if test.grab {
+			want = 1
+		}
+		if first.grabs.Load() != want || second.grabs.Load() != want {
+			t.Errorf("%+v: grabbed %d and %d times, want %d", test, first.grabs.Load(), second.grabs.Load(), want)
+		}
+	}
+}
+
+func TestKeyboardRadioVolumeShortPress(t *testing.T) {
+	b := txTest(t)
+	for _, command := range []string{"radiovolup", "radiovoldown"} {
+		if got := logged(t, func() { b.executeKeyboardCommand(KBStruct{Command: command}) }); strings.Contains(got, "Not Defined") {
+			t.Errorf("%s: %s", command, got)
+		}
+	}
+}
+
+func TestKeyboardConfigCheck(t *testing.T) {
+	config := &ConfigStruct{}
+	err := xml.Unmarshal([]byte(`<document><global><hardware><usbkeyboard enabled="true" grab="true"/><keyboard>
+		<command action="currentrxvolume" enabled="true"><usbkeyboard scanid="256" enabled="true"/></command>
+		<command action="currenttxvolume" enabled="true"><usbkeyboard scanid="767" enabled="true"/></command>
+		<command action="repeatertoneplay" enabled="true"><usbkeyboard scanid="30" enabled="true"/><ttykeyboard scanid="31" enabled="true"/></command>
+		<command action="mute" enabled="true"><usbkeyboard scanid="31" enabled="true"/><ttykeyboard scanid="768" enabled="true"/></command>
+		<command action="unmute" enabled="true"><usbkeyboard scanid="0" enabled="true"/></command>
+		<command action="record" enabled="false"><usbkeyboard scanid="30" enabled="true"/></command>
+		</keyboard></hardware></global></document>`), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !config.Global.Hardware.USBKeyboard.Grab {
+		t.Error("grab is not read")
+	}
+	if got := logged(t, func() { checkConfig(config) }); strings.Contains(got, "is Used by") {
+		t.Errorf("a key used once is reported: %s", got)
+	}
+	commands := config.Global.Hardware.Keyboard.Command
+	for i, want := range []bool{true, true, true, true, false} {
+		if !commands[i].Enabled || commands[i].Usbkeyboard.Enabled != want {
+			t.Errorf("%s: command %v, key %v, want %v", commands[i].Action, commands[i].Enabled, commands[i].Usbkeyboard.Enabled, want)
+		}
+	}
+	if commands[3].Ttykeyboard.Enabled {
+		t.Error("key 768 is accepted")
+	}
+
+	commands[5].Enabled = true
+	if got := logged(t, func() { checkConfig(config) }); !strings.Contains(got, "ScanID 30 is Used by repeatertoneplay and record") {
+		t.Errorf("the key used twice is not reported: %s", got)
 	}
 }

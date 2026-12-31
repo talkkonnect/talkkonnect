@@ -1335,7 +1335,12 @@ sound cards present their buttons as a HID keyboard. A single legacy
 
 A device that is missing at startup or gets unplugged is tried again every 2 seconds. Unplugging it
 while a PTT key is held stops transmitting. This needs a path that stays the same, another reason for
-`by-id`. `pttkey` and `soundinterfacepttkey` transmit from press to release.
+`by-id`. `pttkey` and `soundinterfacepttkey` transmit from press to release. Channel and volume keys
+repeat while they are held, all others act once when released.
+
+`grab="true"` on `<usbkeyboard>` keeps the keys for talkkonnect alone, so that a numpad does not also
+type at the login prompt or change the volume of the desktop. It is off by default. It covers all keys
+of all listed devices, so do not use it with the keyboard you log in with.
 
 #### `<keyboard>`
 
@@ -1358,7 +1363,7 @@ Maps key scan codes to actions. Each `<command>` is one action; the nested
 | `action` | Must be in the list below, otherwise the command is disabled with a warning. |
 | `paramname` / `paramvalue` | Argument for actions that need one — e.g. the target slot for `voicetargetset`, the comment text for `setcomment`. |
 | `enabled` | Per-command switch. |
-| `<usbkeyboard scanid>` | Linux input scan code, **1–255**. `0` or >255 disables the binding with a warning. |
+| `<usbkeyboard scanid>` | Linux input key code, **1–767**. Anything else disables the binding with a warning. |
 | `<usbkeyboard keylabel>` | Numeric label shown in the on-screen key map. |
 | `<usbkeyboard enabled>` | Per-binding switch. |
 
@@ -1369,11 +1374,15 @@ Maps key scan codes to actions. Each `<command>` is one action; the nested
 `voicetargetset`, `mqttpubpayloadset`, `changechannel`, `listentochannelon`,
 `listentochanneloff`, `gpioinput`, `gpiooutput`, `radiotoggle`, `radionext`,
 `radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`,
-`replaylast`, `replaymissed`, `replaystop`.
+`replaylast`, `replaymissed`, `replaystop`, `currentrxvolume`, `currenttxvolume`,
+`memorychannel`, `repeatertoneplay`.
 
-`<ttykeyboard>` elements appear in shipped configs but are **not parsed** — only
-`<usbkeyboard>` bindings take effect. Find scan codes with `evtest` or
-`showkey --scancodes`.
+When two commands use the same key the last one works, and the config check warns.
+
+A `<ttykeyboard>` element binds a key of the built-in keyboard in the same way. It needs a
+`<ttykeyboard enabled="true">` section under `<hardware>` with the device in
+`<ttykeyboarddevs><ttykeyboarddevpath>`, like `<usbkeyboard>`. Find key codes with `evtest` or
+`showkey --keycodes`.
 
 ### 6.10 `<audiorecordfunction>`
 

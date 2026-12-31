@@ -23,6 +23,7 @@ const (
 // keyboardDevice is the part of evdev.InputDevice that the listener needs.
 type keyboardDevice interface {
 	Read() ([]evdev.InputEvent, error)
+	Grab() error
 	Close() error
 }
 
@@ -43,7 +44,7 @@ func openEvdevDevice(path string) (keyboardDevice, error) {
 type heldKey struct {
 	kb       KBStruct
 	mapped   bool
-	repeated bool
+	repeated bool // it has acted while it was held, so its release does nothing
 }
 
 type keyboardCommand struct {
@@ -59,6 +60,7 @@ type keyboardListener struct {
 	label         string
 	lookup        func(scanID rune) (KBStruct, bool)
 	numlockScanID rune
+	grab          bool // keep the keys from the console and the desktop
 	open          func(path string) (keyboardDevice, error)
 	retryInterval time.Duration
 	execute       func(command keyboardCommand)
@@ -88,12 +90,14 @@ func (b *Talkkonnect) newKeyboardListener(devicePath string, deviceLabel string,
 	}
 }
 
-func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel string, lookup func(scanID rune) (KBStruct, bool), numlockScanID rune) {
+func (b *Talkkonnect) evdevKeyboardListener(devicePath string, deviceLabel string, lookup func(scanID rune) (KBStruct, bool), numlockScanID rune, grab bool) {
 	ctx := b.MasterCtx
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	b.newKeyboardListener(devicePath, deviceLabel, lookup, numlockScanID).run(ctx)
+	l := b.newKeyboardListener(devicePath, deviceLabel, lookup, numlockScanID)
+	l.grab = grab
+	l.run(ctx)
 }
 
 // run listens until ctx ends. A device that is missing or unplugged is opened again when it is back.
@@ -111,6 +115,11 @@ func (l *keyboardListener) run(ctx context.Context) {
 		} else {
 			missing = false
 			log.Printf("info: %s listener started on %s\n", l.label, l.path)
+			if l.grab {
+				if err := device.Grab(); err != nil {
+					log.Printf("warn: Unable to grab %s %s, its keys also reach other programs: %v\n", l.label, l.path, err)
+				}
+			}
 			err = l.read(device)
 			l.releaseAll()
 			device.Close()
@@ -169,6 +178,15 @@ func isPTTCommand(kb KBStruct) bool {
 	return strings.EqualFold(kb.Command, "pttkey") || strings.EqualFold(kb.Command, "soundinterfacepttkey")
 }
 
+// repeatsWhileHeld is for the commands of executeKeyboardRepeatCommand. The others act once, on release.
+func repeatsWhileHeld(kb KBStruct) bool {
+	switch strings.ToLower(kb.Command) {
+	case "channelup", "channeldown", "volumeup", "volumedown", "volumetxup", "volumetxdown", "radiovolup", "radiovoldown":
+		return true
+	}
+	return false
+}
+
 func (l *keyboardListener) keyDown(code uint16) *heldKey {
 	kb, mapped := l.lookup(rune(code))
 	key := &heldKey{kb: kb, mapped: mapped}
@@ -191,7 +209,6 @@ func (l *keyboardListener) keyHold(code uint16) {
 	if !found { // it was down before the device was opened, or its press was lost
 		key = l.keyDown(code)
 	}
-	key.repeated = true
 	if !key.mapped {
 		return
 	}
@@ -199,7 +216,8 @@ func (l *keyboardListener) keyHold(code uint16) {
 		l.b.executeKeyboardRepeatCommand(key.kb) // pttkey asks again, after txlockout for one
 		return
 	}
-	if len(l.queue) == 0 { // repeats that pile up would go on after the release
+	if repeatsWhileHeld(key.kb) && len(l.queue) == 0 { // repeats that pile up would go on after the release
+		key.repeated = true
 		l.enqueue(keyboardCommand{key.kb, true})
 	}
 }
@@ -380,6 +398,10 @@ func (b *Talkkonnect) executeKeyboardCommand(kb KBStruct) {
 		GPIOOutputPinControl(kb.ParamName, kb.ParamValue)
 	case "radiotoggle":
 		b.cmdInternetRadioToggle()
+	case "radiovolup":
+		b.cmdInternetRadioVolUp()
+	case "radiovoldown":
+		b.cmdInternetRadioVolDown()
 	case "radionext":
 		b.cmdInternetRadioNext()
 	case "radioprev":

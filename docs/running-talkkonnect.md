@@ -1655,7 +1655,12 @@ single legacy `<usbkeyboarddevpath>` directly under `<usbkeyboard>` is still acc
 
 A device that is missing at startup or gets unplugged is tried again every 2 seconds. Unplugging it
 while a PTT key is held stops transmitting. This needs a path that stays the same, another reason for
-`by-id`. `pttkey` and `soundinterfacepttkey` transmit from press to release.
+`by-id`. `pttkey` and `soundinterfacepttkey` transmit from press to release. Channel and volume keys
+repeat while they are held, all others act once when released.
+
+`grab="true"` on `<usbkeyboard>` keeps the keys for talkkonnect alone, so that a numpad does not also
+type at the login prompt or change the volume of the desktop. It is off by default. It covers all keys
+of all listed devices, so do not use it with the keyboard you log in with.
 
 #### The KeyboardCommands Section
 
@@ -1676,8 +1681,8 @@ binds a key to it.
 * `action` must be in the list below or the command is disabled with a warning
 * `paramname` / `paramvalue` carry the argument for actions that need one — the slot for
   `voicetargetset`, the text for `setcomment`
-* `scanid` is the Linux input scan code, **1–255**; `0` or over 255 disables the binding with a
-  warning. Find codes with `evtest` or `showkey --scancodes`
+* `scanid` is the Linux input key code, **1–767**; anything else disables the binding with a
+  warning. Find codes with `evtest` or `showkey --keycodes`
 * `keylabel` is the label shown in the on-screen key map
 
 Valid `action` values: `channelup`, `channeldown`, `serverup`, `serverdown`, `mute`, `unmute`,
@@ -1685,11 +1690,16 @@ Valid `action` values: `channelup`, `channeldown`, `serverup`, `serverdown`, `mu
 `volumetxdown`, `volup`, `voldown`, `setcomment`, `transmitstart`, `transmitstop`, `pttkey`,
 `soundinterfacepttkey`, `record`, `voicetargetset`, `mqttpubpayloadset`, `changechannel`,
 `listentochannelon`, `listentochanneloff`, `gpioinput`, `gpiooutput`, `radiotoggle`, `radionext`,
-`radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`.
+`radioprev`, `radiovolup`, `radiovoldown`, `voxon`, `voxoff`, `voxtoggle`,
+`replaylast`, `replaymissed`, `replaystop`, `currentrxvolume`, `currenttxvolume`, `memorychannel`,
+`repeatertoneplay`.
 
-**`<ttykeyboard>` elements appear in shipped configs but are not parsed** — only `<usbkeyboard>`
-bindings take effect. Terminal keys come from the [bottom CLI](#driving-talkkonnect-from-the-terminal)
-instead.
+When two commands use the same key the last one works, and the config check warns.
+
+A `<ttykeyboard>` element binds a key of the built-in keyboard in the same way. It needs a
+`<ttykeyboard enabled="true">` section under `<hardware>` with the device in
+`<ttykeyboarddevs><ttykeyboarddevpath>`, like `<usbkeyboard>`. Keys typed in the
+terminal belong to the [bottom CLI](#driving-talkkonnect-from-the-terminal) instead.
 
 #### The AudioRecordFunction Section
 

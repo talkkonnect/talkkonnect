@@ -31,11 +31,19 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.12"
-	talkkonnectReleased string = "30 DEC 2026"
+	talkkonnectVersion  string = "4.24.13"
+	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.13
+the internet radio no longer comes back during a long transmission, autoresumedelay counts from the end of it
+a radio station that sends nothing for 15 seconds is connected again, it stayed silent while the radio seemed to play
+the wait before connecting to a failing radio station again doubles each time, up to 5 minutes
+youtube playback is tried again when ffmpeg fails, it got stuck
+the next radio station starts when the last one has released the sound device, which could be busy
+users in ignoreuser no longer interrupt the internet radio
 
 version 4.24.12
 a text message is cleared from the lcd and oled when transmitting or receiving starts, the lcd shows the channel again

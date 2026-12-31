@@ -1885,11 +1885,11 @@ the background, and gets out of the way when Mumble audio arrives.
 * `<Enabled>` is an element here, not an attribute
 * `<InterruptionMode>` is what happens when Mumble audio arrives: `stop`, `pause`, or `duck` (lower the
   volume to `<DuckVolumePercent>`). Invalid values warn and fall back to `stop`
-* `<AutoResumeDelay>` is the silence in seconds after which the radio resumes; 0 or negative becomes 15
+* `<AutoResumeDelay>` is the silence in seconds after which the radio resumes, counted from the end of the last voice or transmission; 0 or negative becomes 15
 * `<MasterVolume>` and `<DuckVolumePercent>` are 1–100; an out-of-range master volume resets to 50
 * `<AlsaDevice>` is the output device, e.g. `plughw:1,0`. `<FFmpegPath>` is required — it is the
   playback engine
-* `<StreamRetrySecs>` is the reconnect delay after a stream drops; 0 or negative becomes 5
+* `<StreamRetrySecs>` is the reconnect delay after a stream drops, it doubles with each failure in a row up to 5 minutes; 0 or negative becomes 5
 * `<AnnounceStationTTS>` speaks the station name on change, using
   [`<ttsmessages>`](#ttsmessages-section)
 * `<YoutubeMusicPlayback>` enables YouTube and YouTube Music URLs through `yt-dlp`. If it is on and

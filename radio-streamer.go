@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,221 +30,166 @@ type irStation struct {
 	backend string
 }
 
+// irPlayer is one ffmpeg, with yt-dlp in front of it for YouTube.
+type irPlayer struct {
+	cmd      *exec.Cmd // nil until the player before it has exited
+	ytdlpCmd *exec.Cmd
+	in       io.WriteCloser
+	exited   chan struct{}
+}
+
 type streamingFFmpeg struct {
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	ytdlpCmd  *exec.Cmd
-	pipeW     io.WriteCloser
-	in        io.WriteCloser
-	isPlaying bool
+	mu      sync.Mutex
+	current *irPlayer     // nil when stopped
+	last    chan struct{} // closed when the player started last has exited, nil before the first
 }
 
 // irQuitTimeout is how long ffmpeg gets to act on "q" before it is killed. It does not
-// read its keyboard input while it is stuck connecting to a station.
-var irQuitTimeout = 2 * time.Second
+// read its keyboard input while it is stuck connecting to a station. The next station
+// waits for this.
+var irQuitTimeout = time.Second
+
+// irNetworkTimeout is how long a station may send nothing before ffmpeg gives up. Without
+// it ffmpeg waits forever, and the radio is silent while it seems to play.
+const irNetworkTimeout = 15 * time.Second
 
 func (f *streamingFFmpeg) playing() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.isPlaying
+	return f.current != nil
 }
 
-// finished records that the ffmpeg process proc has exited and reports whether that was
-// planned. close and forceKill drop f.cmd first, so a process that is no longer the
-// current one was stopped on purpose, and the state may already belong to the player
-// that replaced it: leave that alone.
-func (f *streamingFFmpeg) finished(proc *exec.Cmd) (wasPlanned bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.cmd != proc {
-		return true
-	}
-	f.isPlaying = false
-	f.cmd = nil
-	f.ytdlpCmd = nil
-	f.pipeW = nil
-	f.in = nil
-	return false
-}
-
+// close stops the player without waiting for it to exit.
 func (f *streamingFFmpeg) close() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if !f.isPlaying && f.cmd == nil && f.ytdlpCmd == nil {
-		return
-	}
-	f.isPlaying = false
-
-	if f.ytdlpCmd != nil && f.ytdlpCmd.Process != nil {
-		_ = f.ytdlpCmd.Process.Kill()
-	}
-	if f.pipeW != nil {
-		_ = f.pipeW.Close()
-		f.pipeW = nil
-	}
-	if f.cmd != nil && f.cmd.Process != nil {
-		if f.in != nil {
-			_, _ = f.in.Write([]byte("q"))
-			_ = f.in.Close()
-			f.in = nil
-			proc := f.cmd.Process
-			time.AfterFunc(irQuitTimeout, func() { _ = proc.Kill() }) // no-op once it has exited
-		} else {
-			_ = f.cmd.Process.Kill()
-		}
-	} else if f.in != nil {
-		_ = f.in.Close()
-		f.in = nil
-	}
-	f.cmd = nil
-	f.ytdlpCmd = nil
+	f.stop(false)
 }
 
 // forceKill terminates the ffmpeg child immediately (graceful quit via stdin is not reliable on exit).
 func (f *streamingFFmpeg) forceKill() {
+	f.stop(true)
+}
+
+func (f *streamingFFmpeg) stop(kill bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.ytdlpCmd != nil && f.ytdlpCmd.Process != nil {
-		_ = f.ytdlpCmd.Process.Kill()
+	p := f.current
+	f.current = nil
+	if p == nil || p.cmd == nil {
+		return
 	}
-	if f.pipeW != nil {
-		_ = f.pipeW.Close()
-		f.pipeW = nil
+	if p.ytdlpCmd != nil {
+		_ = p.ytdlpCmd.Process.Kill()
 	}
-	if f.cmd != nil && f.cmd.Process != nil {
-		_ = f.cmd.Process.Kill()
+	if kill || p.in == nil {
+		_ = p.cmd.Process.Kill()
+		return
 	}
-	if f.in != nil {
-		_ = f.in.Close()
-		f.in = nil
-	}
-	f.cmd = nil
-	f.ytdlpCmd = nil
-	f.isPlaying = false
+	_, _ = p.in.Write([]byte("q"))
+	_ = p.in.Close()
+	proc := p.cmd.Process
+	time.AfterFunc(irQuitTimeout, func() { _ = proc.Kill() }) // no-op once it has exited
 }
 
-func (f *streamingFFmpeg) start(streamURL string, gain float64, alsaDevice, ffmpegPath string, useYtDlp bool, ytDlpPath, ytFormat string, onExit func(wasPlanned bool)) error {
-	if useYtDlp {
-		return f.startYoutubePipe(streamURL, gain, alsaDevice, ffmpegPath, ytDlpPath, ytFormat, onExit)
-	}
-	return f.startDirectHTTP(streamURL, gain, alsaDevice, ffmpegPath, onExit)
-}
-
-func (f *streamingFFmpeg) startDirectHTTP(streamURL string, gain float64, alsaDevice, ffmpegPath string, onExit func(wasPlanned bool)) error {
+// start replaces the player by one for streamURL and returns at once. The new player starts
+// when the old one has exited, because many sound devices can only be opened once. onExit
+// learns if the end was planned, and how long the player ran.
+func (f *streamingFFmpeg) start(streamURL string, gain float64, alsaDevice, ffmpegPath string, useYtDlp bool, ytDlpPath, ytFormat string, onExit func(wasPlanned bool, played time.Duration)) {
+	f.close()
+	p := &irPlayer{exited: make(chan struct{})}
 	f.mu.Lock()
-	if f.isPlaying {
-		f.mu.Unlock()
-		f.close()
+	previous := f.last
+	f.current, f.last = p, p.exited
+	f.mu.Unlock()
+
+	SafeGo(func() {
+		if previous != nil {
+			<-previous
+		}
+		var err error
+		started := time.Now()
 		f.mu.Lock()
+		if f.current == p { // not stopped or replaced while waiting
+			if useYtDlp {
+				err = p.startYoutube(streamURL, gain, alsaDevice, ffmpegPath, ytDlpPath, ytFormat)
+			} else {
+				err = p.startDirect(streamURL, gain, alsaDevice, ffmpegPath)
+			}
+		}
+		f.mu.Unlock()
+		if p.cmd != nil {
+			err = p.wait()
+		}
+		close(p.exited)
+
+		f.mu.Lock()
+		wasPlanned := f.current != p
+		if !wasPlanned {
+			f.current = nil
+		}
+		f.mu.Unlock()
+		if err != nil && !wasPlanned {
+			log.Printf("warn: internet radio player failed: %v\n", err)
+		}
+		onExit(wasPlanned, time.Since(started))
+	})
+}
+
+// wait returns when ffmpeg has exited. yt-dlp has nobody to download for after that.
+func (p *irPlayer) wait() error {
+	err := p.cmd.Wait()
+	if p.ytdlpCmd != nil {
+		_ = p.ytdlpCmd.Process.Kill()
+		_ = p.ytdlpCmd.Wait()
 	}
-	volStr := fmt.Sprintf("%.6f", gain)
-	args := []string{
-		"-hide_banner", "-loglevel", "error",
-		"-i", streamURL,
-		"-filter:a", "volume=" + volStr,
-		"-f", "alsa", alsaDevice,
+	return err
+}
+
+func irFFmpegArgs(input string, gain float64, alsaDevice string) []string {
+	args := []string{"-hide_banner", "-loglevel", "error"}
+	if u := strings.ToLower(input); strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+		args = append(args, "-rw_timeout", fmt.Sprint(irNetworkTimeout.Microseconds()))
 	}
-	cmd := exec.Command(ffmpegPath, args...)
+	return append(args, "-i", input, "-filter:a", fmt.Sprintf("volume=%.6f", gain), "-f", "alsa", alsaDevice)
+}
+
+func (p *irPlayer) startDirect(streamURL string, gain float64, alsaDevice, ffmpegPath string) error {
+	cmd := exec.Command(ffmpegPath, irFFmpegArgs(streamURL, gain, alsaDevice)...)
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		f.mu.Unlock()
 		return err
 	}
 	if err := cmd.Start(); err != nil {
-		f.mu.Unlock()
-		_ = in.Close()
 		return err
 	}
-	f.cmd = cmd
-	f.in = in
-	f.ytdlpCmd = nil
-	f.pipeW = nil
-	f.isPlaying = true
-	proc := cmd
-	f.mu.Unlock()
-
-	go func() {
-		err := proc.Wait()
-		wasPlanned := f.finished(proc)
-		if err != nil && !wasPlanned {
-			log.Printf("warn: internet radio ffmpeg exited: %v\n", err)
-		}
-		if onExit != nil {
-			onExit(wasPlanned)
-		}
-	}()
+	p.cmd, p.in = cmd, in
 	return nil
 }
 
-// startYoutubePipe streams YouTube / YouTube Music pages via yt-dlp stdout → ffmpeg (pipe:0) → ALSA.
-func (f *streamingFFmpeg) startYoutubePipe(pageURL string, gain float64, alsaDevice, ffmpegPath, ytDlpPath, format string, onExit func(wasPlanned bool)) error {
-	f.mu.Lock()
-	if f.isPlaying {
-		f.mu.Unlock()
-		f.close()
-		f.mu.Lock()
+// startYoutube streams YouTube / YouTube Music pages via yt-dlp stdout → ffmpeg (pipe:0) → ALSA.
+// The pipe connects the two directly, so that each notices when the other ends.
+func (p *irPlayer) startYoutube(pageURL string, gain float64, alsaDevice, ffmpegPath, ytDlpPath, format string) error {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return err
 	}
-	volStr := fmt.Sprintf("%.6f", gain)
+	defer pr.Close()
+	defer pw.Close()
 
-	pr, pw := io.Pipe()
-	ytArgs := []string{
-		"-f", format,
-		"-o", "-",
-		"--no-playlist",
-		"--no-warnings",
-		pageURL,
-	}
-	ytCmd := exec.Command(ytDlpPath, ytArgs...)
+	ytCmd := exec.Command(ytDlpPath, "-f", format, "-o", "-", "--no-playlist", "--no-warnings", pageURL)
 	ytCmd.Stdout = pw
 	ytCmd.Stderr = os.Stderr
-
-	ffArgs := []string{
-		"-hide_banner", "-loglevel", "error",
-		"-i", "pipe:0",
-		"-filter:a", "volume=" + volStr,
-		"-f", "alsa", alsaDevice,
-	}
-	ffCmd := exec.Command(ffmpegPath, ffArgs...)
+	ffCmd := exec.Command(ffmpegPath, irFFmpegArgs("pipe:0", gain, alsaDevice)...)
 	ffCmd.Stdin = pr
 
-	if err := ffCmd.Start(); err != nil {
-		_ = pw.Close()
-		_ = pr.Close()
-		f.mu.Unlock()
-		return err
-	}
 	if err := ytCmd.Start(); err != nil {
-		if ffCmd.Process != nil {
-			_ = ffCmd.Process.Kill()
-		}
-		_ = pw.Close()
-		_ = pr.Close()
-		f.mu.Unlock()
 		return err
 	}
-
-	f.cmd = ffCmd
-	f.ytdlpCmd = ytCmd
-	f.pipeW = pw
-	f.in = nil
-	f.isPlaying = true
-	ffProc := ffCmd
-	ytProc := ytCmd
-	pipeWriter := pw
-	f.mu.Unlock()
-
-	go func() {
-		_ = ytProc.Wait()
-		_ = pipeWriter.Close()
-		err := ffProc.Wait()
-		wasPlanned := f.finished(ffProc)
-		if err != nil && !wasPlanned {
-			log.Printf("warn: internet radio ffmpeg (youtube pipe) exited: %v\n", err)
-		}
-		if onExit != nil {
-			onExit(wasPlanned)
-		}
-	}()
+	if err := ffCmd.Start(); err != nil {
+		_ = ytCmd.Process.Kill()
+		_ = ytCmd.Wait()
+		return err
+	}
+	p.cmd, p.ytdlpCmd = ffCmd, ytCmd
 	return nil
 }
 
@@ -260,6 +206,8 @@ type internetRadioMgr struct {
 	ff             streamingFFmpeg
 	retryTimer     *time.Timer
 	inhibitRetries bool
+	failures       int          // in a row, each makes the wait for the next retry longer
+	transmitting   *atomic.Bool // of the unit, nil before its first transmission
 }
 
 var ir internetRadioMgr
@@ -408,9 +356,17 @@ func (ir *internetRadioMgr) tryAutoResumeLocked() {
 	if !Config().Global.StreamingRadio.Enabled || !ir.intentOn || ir.manualPaused {
 		return
 	}
-	if ir.interrupted {
-		ir.resumePlaybackLocked(false)
+	if ir.isTransmittingLocked() { // the open microphone would pick it up
+		ir.resetAutoResumeTimerLocked()
+		return
 	}
+	if ir.interrupted {
+		ir.resumePlaybackLocked()
+	}
+}
+
+func (ir *internetRadioMgr) isTransmittingLocked() bool {
+	return ir.transmitting != nil && ir.transmitting.Load()
 }
 
 func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
@@ -459,10 +415,7 @@ func (ir *internetRadioMgr) applyInterruptLocked() {
 		ir.ff.close()
 		ir.inhibitRetries = false
 		st := ir.stations[ir.currentIdx]
-		err := ir.ff.start(st.url, g, irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat(), ir.makeExitHandler())
-		if err != nil {
-			log.Println("error: internet radio duck playback:", err)
-		}
+		ir.ff.start(st.url, g, irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat(), ir.makeExitHandler())
 		internetRadioLCDStatus("[Radio: Duck]")
 	default:
 		ir.ducking = false
@@ -474,12 +427,15 @@ func (ir *internetRadioMgr) applyInterruptLocked() {
 	}
 }
 
-func (ir *internetRadioMgr) makeExitHandler() func(bool) {
-	return func(wasPlanned bool) {
+func (ir *internetRadioMgr) makeExitHandler() func(bool, time.Duration) {
+	return func(wasPlanned bool, played time.Duration) {
 		ir.mu.Lock()
 		defer ir.mu.Unlock()
-		if wasPlanned || ir.inhibitRetries {
+		if wasPlanned || ir.inhibitRetries || ir.ff.playing() { // or replaced just after it failed
 			return
+		}
+		if played > irSteadyAfter {
+			ir.failures = 0
 		}
 		if !ir.intentOn || ir.manualPaused || !Config().Global.StreamingRadio.Enabled {
 			return
@@ -492,12 +448,31 @@ func (ir *internetRadioMgr) makeExitHandler() func(bool) {
 	}
 }
 
+const (
+	// irSteadyAfter is how long a station has to play for its next failure to count as the first.
+	irSteadyAfter = time.Minute
+	// irMaxRetryWait limits the wait, unless StreamRetrySecs is longer.
+	irMaxRetryWait = 5 * time.Minute
+)
+
+// irRetryWait is the pause after that many failures in a row, it doubles with each.
+func irRetryWait(first time.Duration, failures int) time.Duration {
+	wait := first
+	for i := 1; i < failures && wait < irMaxRetryWait; i++ {
+		wait *= 2
+	}
+	return max(first, min(wait, irMaxRetryWait))
+}
+
 func (ir *internetRadioMgr) scheduleReconnectLocked() {
 	ir.cancelRetryLocked()
-	wait := time.Duration(Config().Global.StreamingRadio.StreamRetrySecs) * time.Second
-	if wait <= 0 {
-		wait = 5 * time.Second
+	first := time.Duration(Config().Global.StreamingRadio.StreamRetrySecs) * time.Second
+	if first <= 0 {
+		first = 5 * time.Second
 	}
+	ir.failures++
+	wait := irRetryWait(first, ir.failures)
+	log.Printf("info: internet radio stream ended, reconnecting in %v\n", wait)
 	ir.retryTimer = time.AfterFunc(wait, func() {
 		ir.mu.Lock()
 		defer ir.mu.Unlock()
@@ -508,12 +483,11 @@ func (ir *internetRadioMgr) scheduleReconnectLocked() {
 		if ir.interrupted || ir.ff.playing() {
 			return
 		}
-		log.Println("info: internet radio reconnecting after stream error…")
-		ir.resumePlaybackLocked(false)
+		ir.resumePlaybackLocked()
 	})
 }
 
-func (ir *internetRadioMgr) resumePlaybackLocked(fromUser bool) {
+func (ir *internetRadioMgr) resumePlaybackLocked() {
 	if ir.currentIdx < 0 || ir.currentIdx >= len(ir.stations) {
 		if len(ir.stations) > 0 {
 			ir.currentIdx = 0
@@ -528,14 +502,7 @@ func (ir *internetRadioMgr) resumePlaybackLocked(fromUser bool) {
 	ir.ff.close()
 	ir.inhibitRetries = false
 	st := ir.stations[ir.currentIdx]
-	err := ir.ff.start(st.url, g, irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat(), ir.makeExitHandler())
-	if err != nil {
-		log.Println("error: internet radio playback:", err)
-		if !fromUser {
-			ir.scheduleReconnectLocked()
-		}
-		return
-	}
+	ir.ff.start(st.url, g, irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat(), ir.makeExitHandler())
 	internetRadioLCDNowPlaying(ir.stations[ir.currentIdx].name)
 }
 
@@ -557,6 +524,24 @@ func internetRadioNotifyVoiceOrTX() {
 		return
 	}
 	ir.applyInterruptLocked()
+}
+
+// internetRadioTXStarted interrupts the radio until transmitting has become false again and
+// AutoResumeDelay has passed.
+func internetRadioTXStarted(transmitting *atomic.Bool) {
+	ir.mu.Lock()
+	ir.transmitting = transmitting
+	ir.mu.Unlock()
+	internetRadioNotifyVoiceOrTX()
+}
+
+// internetRadioTXEnded makes AutoResumeDelay count from the end of the transmission.
+func internetRadioTXEnded() {
+	ir.mu.Lock()
+	defer ir.mu.Unlock()
+	if ir.intentOn && ir.interrupted {
+		ir.resetAutoResumeTimerLocked()
+	}
 }
 
 func internetRadioQuickToggle(b *Talkkonnect) {
@@ -597,7 +582,13 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 	}
 	ir.cancelTimerLocked()
 	ir.cancelRetryLocked()
-	ir.resumePlaybackLocked(true)
+	ir.failures = 0
+	if ir.isTransmittingLocked() { // starts when that ends
+		ir.resetAutoResumeTimerLocked()
+		ir.applyInterruptLocked()
+	} else {
+		ir.resumePlaybackLocked()
+	}
 	internetRadioAnnounceIfNeeded(b, ir.stations[ir.currentIdx].name)
 }
 
@@ -612,8 +603,9 @@ func internetRadioNextStation(b *Talkkonnect) {
 	}
 	ir.currentIdx = (ir.currentIdx + 1) % len(ir.stations)
 	name := ir.stations[ir.currentIdx].name
+	ir.failures = 0
 	if ir.intentOn && !ir.interrupted {
-		ir.resumePlaybackLocked(true)
+		ir.resumePlaybackLocked()
 	} else if ir.intentOn && ir.interrupted {
 		internetRadioLCDNowPlaying(name)
 	} else {
@@ -636,8 +628,9 @@ func internetRadioPrevStation(b *Talkkonnect) {
 		ir.currentIdx = len(ir.stations) - 1
 	}
 	name := ir.stations[ir.currentIdx].name
+	ir.failures = 0
 	if ir.intentOn && !ir.interrupted {
-		ir.resumePlaybackLocked(true)
+		ir.resumePlaybackLocked()
 	} else {
 		internetRadioLCDNowPlaying(name)
 	}
@@ -658,7 +651,7 @@ func internetRadioVolUp() {
 		ir.gainTrim = 4.0
 	}
 	if ir.intentOn && !ir.interrupted && ir.ff.playing() {
-		ir.resumePlaybackLocked(false)
+		ir.resumePlaybackLocked()
 	}
 }
 
@@ -676,7 +669,7 @@ func internetRadioVolDown() {
 		ir.gainTrim = 0.2
 	}
 	if ir.intentOn && !ir.interrupted && ir.ff.playing() {
-		ir.resumePlaybackLocked(false)
+		ir.resumePlaybackLocked()
 	}
 }
 

@@ -31,11 +31,15 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.18"
+	talkkonnectVersion  string = "4.24.19"
 	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.19
+added the radio command to the cli for the internet radio: radio list, next, prev, on and off, and radio with the number
+or a part of the name of a station plays it
 
 version 4.24.18
 a usb keyboard that is unplugged or missing at the start works again when it is plugged in, before only after a restart

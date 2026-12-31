@@ -33,6 +33,9 @@ Typed commands, with **Tab completion** throughout:
   values changed this way back to `talkkonnect.xml`, keeping its comments and a `.bak` of the previous
   file. `cfg list` shows passwords and tokens as `****`
 * `vt …` — voice targets, see [Voice Targets (Whisper and Shout)](./voice-targets.md)
+* `radio list` / `radio next` / `radio prev` / `radio <number or name>` / `radio on` / `radio off` — internet
+  radio, e.g. `radio 2` or `radio news`. A number or name also switches the radio on. See
+  [`<Radio>`](./CONFIGURATION.md#8-globalradio-internet-streaming-radio)
 * `mc …` — multicast output, see [Multicast to IP Speakers and SIP Phones](./multicast.md)
 * `vox …` — transmit by voice, see [`<txaudio>`](./CONFIGURATION.md#51-settings)
 * `replay …` — hear the last or the missed calls again, see [`<replay>`](./CONFIGURATION.md#51-settings)
@@ -40,8 +43,8 @@ Typed commands, with **Tab completion** throughout:
   `voicetargetset 3` or `showuptime`. These go through the same allow-list as the HTTP API, so the action
   must be enabled under `<http>` in the XML
 
-Tab completes commands, `cfg` paths, voice target ids, and the names of online users and channels, and lists
-the choices when there are several. Names with spaces go in double quotes. The line can be edited as in a
+Tab completes commands, `cfg` paths, voice target ids, and the names of online users, channels and radio
+stations, and lists the choices when there are several. Names with spaces go in double quotes. The line can be edited as in a
 shell:
 
 | Key | What it does |

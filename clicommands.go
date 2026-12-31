@@ -128,6 +128,13 @@ func init() {
 				{"vt whisper <name>", "Whisper to one online user, no config entry needed"},
 				{"vt add <id> user|channel", "Add a target to the XML config (help vt for options)"}},
 			run: func(b *Talkkonnect, c *cliConsole, line string) { b.bottomCLIHandleVoiceTargetLine(c.w, line) }},
+		{names: []string{"radio"}, section: "Internet Radio", args: true, complete: radioComplete, usage: radioCLIUsage,
+			forms: [][2]string{
+				{"radio list", "List the stations, * marks the selected one"},
+				{"radio next / prev", "Change the station"},
+				{"radio <number or name>", "Play this station, such as radio 2 or radio news"},
+				{"radio on / off", "Switch the radio on or off, like v"}},
+			run: func(b *Talkkonnect, c *cliConsole, line string) { b.bottomCLIHandleRadioLine(c.w, line) }},
 		{names: []string{"mc"}, section: "Multicast (RTP to IP speakers / SIP phones)", args: true, usage: multicastCLIUsage,
 			forms: [][2]string{
 				{"mc status", "Destination, filters and live mixing state"},

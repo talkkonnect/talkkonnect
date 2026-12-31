@@ -768,6 +768,10 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 		return
 	}
 
+	ir.switchOnLocked(b)
+}
+
+func (ir *internetRadioMgr) switchOnLocked(b *Talkkonnect) {
 	ir.intentOn = true
 	ir.manualPaused = false
 	if ir.currentIdx < 0 {
@@ -788,7 +792,11 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 	internetRadioAnnounceIfNeeded(b, ir.stations[ir.currentIdx].name)
 }
 
-func internetRadioNextStation(b *Talkkonnect) {
+func internetRadioNextStation(b *Talkkonnect) { internetRadioStep(b, 1) }
+
+func internetRadioPrevStation(b *Talkkonnect) { internetRadioStep(b, -1) }
+
+func internetRadioStep(b *Talkkonnect, step int) {
 	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
@@ -797,40 +805,37 @@ func internetRadioNextStation(b *Talkkonnect) {
 	if len(ir.stations) == 0 {
 		return
 	}
-	ir.currentIdx = (ir.currentIdx + 1) % len(ir.stations)
-	name := ir.stations[ir.currentIdx].name
+	ir.selectLocked(b, (ir.currentIdx+step+len(ir.stations))%len(ir.stations))
+}
+
+// selectLocked changes the station. When the radio is off or interrupted it plays later.
+func (ir *internetRadioMgr) selectLocked(b *Talkkonnect, idx int) {
+	ir.currentIdx = idx
+	name := ir.stations[idx].name
 	ir.failures = 0
 	if ir.intentOn && !ir.interrupted {
 		ir.resumePlaybackLocked()
-	} else if ir.intentOn && ir.interrupted {
-		internetRadioLCDNowPlaying(name)
 	} else {
 		internetRadioLCDNowPlaying(name)
 	}
 	internetRadioAnnounceIfNeeded(b, name)
 }
 
-func internetRadioPrevStation(b *Talkkonnect) {
-	if !Config().Global.StreamingRadio.Enabled {
-		return
-	}
+// internetRadioPlayStation plays the station with this number or name, and switches the radio on for it.
+func internetRadioPlayStation(b *Talkkonnect, wanted string) error {
 	ir.mu.Lock()
 	defer ir.mu.Unlock()
-	if len(ir.stations) == 0 {
-		return
+	idx, err := irMatchStation(ir.stations, wanted)
+	if err != nil {
+		return err
 	}
-	ir.currentIdx--
-	if ir.currentIdx < 0 {
-		ir.currentIdx = len(ir.stations) - 1
+	if !ir.intentOn {
+		ir.currentIdx = idx
+		ir.switchOnLocked(b) // announces the station too
+	} else if idx != ir.currentIdx || !ir.interrupted && !ir.ff.playing() {
+		ir.selectLocked(b, idx)
 	}
-	name := ir.stations[ir.currentIdx].name
-	ir.failures = 0
-	if ir.intentOn && !ir.interrupted {
-		ir.resumePlaybackLocked()
-	} else {
-		internetRadioLCDNowPlaying(name)
-	}
-	internetRadioAnnounceIfNeeded(b, name)
+	return nil
 }
 
 func internetRadioVolUp() {
@@ -957,14 +962,16 @@ func InternetRadioStatusSnapshot() InternetRadioStatus {
 // remote caller (SSH console, HTTP API) sees the result of the toggle or station
 // change and not just an acknowledgement that the command was accepted.
 func internetRadioReply(action string) {
+	sshRemoteReplyF("%s", internetRadioState(action))
+}
+
+func internetRadioState(action string) string {
 	st := InternetRadioStatusSnapshot()
 	if !st.Enabled {
-		sshRemoteReplyF("%s: internet radio is disabled in the configuration\n", action)
-		return
+		return fmt.Sprintf("%s: internet radio is disabled in the configuration\n", action)
 	}
 	if st.StationCount == 0 {
-		sshRemoteReplyF("%s: no internet radio stations are configured\n", action)
-		return
+		return fmt.Sprintf("%s: no internet radio stations are configured\n", action)
 	}
 
 	// "idle" means intent is on but ffmpeg has not reported audio yet.
@@ -974,15 +981,14 @@ func internetRadioReply(action string) {
 	}
 
 	if st.StationIndex < 0 || st.StationIndex >= st.StationCount {
-		sshRemoteReplyF("%s: %s - %d station(s) configured\n", action, state, st.StationCount)
-		return
+		return fmt.Sprintf("%s: %s - %d station(s) configured\n", action, state, st.StationCount)
 	}
 
 	name := st.StationName
 	if name == "" {
 		name = "unknown station"
 	}
-	sshRemoteReplyF("%s: %s - station %d/%d %q at volume %d%%\n",
+	return fmt.Sprintf("%s: %s - station %d/%d %q at volume %d%%\n",
 		action, state, st.StationIndex+1, st.StationCount, name, st.Volume)
 }
 

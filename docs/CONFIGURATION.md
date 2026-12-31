@@ -1612,7 +1612,8 @@ VOX does not transmit while the radio plays, because the microphone would hear i
 set `whilereceiving="true"` on [`<vox>`](#51-settings) to allow it. Push-to-talk always works.
 
 Control at runtime with `radiotoggle`, `radionext`, `radioprev`, `radiovolup`,
-`radiovoldown`.
+`radiovoldown`, or in the terminal CLI with `radio list`, `radio next`, `radio prev`, `radio on`,
+`radio off` and `radio <number or name>`.
 
 ---
 

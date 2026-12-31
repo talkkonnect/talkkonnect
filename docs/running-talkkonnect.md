@@ -179,6 +179,7 @@ Type `?`, `help` or `menu` at the prompt for this banner:
   radio next / prev         Change the station
   radio <number or name>    Play this station, such as radio 2 or radio news
   radio on / off            Switch the radio on or off, like v
+  radio volume up / down    Change its volume, or set it with radio volume 60
 ------------------------------------------------------------------------------------
  Multicast (RTP to IP speakers / SIP phones) Commands:
   mc status                 Destination, filters and live mixing state
@@ -239,7 +240,7 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `clearhist` | Clear the command history |
 | `cfg get <path>` / `cfg list [text]` / `cfg set <path> <value>` / `cfg diff` / `cfg save` / `cfg restart` | Read and change any setting in the running config by dotted path, e.g. `cfg set global.software.settings.loglevel debug`. `cfg save` writes the changed values back to `talkkonnect.xml`, `cfg restart` re-execs |
 | `vt …` | Voice targets — see [Voice Targets and the vt Command](#voice-targets-and-the-vt-command) |
-| `radio …` | Internet radio: `radio list`, `radio next`, `radio prev`, `radio on`, `radio off`, or a station by number or part of its name, e.g. `radio 2` or `radio news` — see [The Internet Radio Section](#the-internet-radio-section) |
+| `radio …` | Internet radio: `radio list`, `radio next`, `radio prev`, `radio on`, `radio off`, or a station by number or part of its name, e.g. `radio 2` or `radio news`. `radio volume` shows the volume, `radio volume up`, `radio volume down` and `radio volume 60` change it until the next restart — see [The Internet Radio Section](#the-internet-radio-section) |
 | `mc …` | Multicast output — see [The Multicast Section](#the-multicast-section-rtp-to-ip-speakers-and-sip-phones) |
 | any HTTP API action name | Typed directly, e.g. `announcement main_announcement`, `voicetargetset 3`, `joinchannel Root/Ops`, `showuptime`. These go through the same allow-list as the HTTP API, so the action must be enabled under `<http>` |
 

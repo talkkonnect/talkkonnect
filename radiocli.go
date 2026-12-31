@@ -43,9 +43,14 @@ const radioCLIUsage = `Usage:
   radio <number>            play the station with this number in the list
   radio <name>              play the station with this name, a part of it is enough
   radio on / off            switch the radio on or off
+  radio volume              show the volume and what it can be set to
+  radio volume up / down    change the volume by one step
+  radio volume <percent>    set the volume, more than 100 amplifies
 Notes:
   A number or name also switches the radio on. next and prev do not, while it is
   off they only select what plays when it is switched on.
+  The volume stays until talkkonnect restarts, <MasterVolume> is the one it starts
+  with. While a station plays, it is connected again to change its volume.
   The stations are in the <Radio> section of talkkonnect.xml.`
 
 // bottomCLIHandleRadioLine runs one "radio ..." line.
@@ -65,6 +70,11 @@ func (b *Talkkonnect) bottomCLIHandleRadioLine(w io.Writer, line string) {
 		return
 	}
 
+	if first, _, _ := strings.Cut(sub, " "); first == "volume" || first == "vol" {
+		radioCLIVolume(w, strings.TrimSpace(strings.TrimPrefix(sub, first)))
+		return
+	}
+
 	switch sub {
 	case "", "list", "status":
 		radioCLIList(w)
@@ -80,6 +90,30 @@ func (b *Talkkonnect) bottomCLIHandleRadioLine(w io.Writer, line string) {
 	default:
 		if err := internetRadioPlayStation(b, wanted); err != nil {
 			fmt.Fprintf(w, "%v\n", err)
+			return
+		}
+	}
+	fmt.Fprint(w, internetRadioState("Radio"))
+}
+
+func radioCLIVolume(w io.Writer, value string) {
+	switch value {
+	case "":
+		lowest, highest := irVolumeRange()
+		fmt.Fprintf(w, "Radio volume %d%%, it can be %d to %d.\n", InternetRadioStatusSnapshot().Volume, lowest, highest)
+		return
+	case "up", "+":
+		internetRadioVolUp()
+	case "down", "-":
+		internetRadioVolDown()
+	default:
+		percent, err := strconv.ParseUint(strings.TrimSuffix(value, "%"), 10, 16) // +5 is not 5
+		if err != nil {
+			fmt.Fprintf(w, "Unknown volume %q, use up, down or a number such as 60.\n", value)
+			return
+		}
+		if err := internetRadioSetVolume(int(percent)); err != nil {
+			fmt.Fprintf(w, "Not changed, %v.\n", err)
 			return
 		}
 	}
@@ -145,10 +179,13 @@ func irMatchStation(stations []irStation, wanted string) (int, error) {
 }
 
 func radioComplete(words []string) []string {
+	if len(words) == 1 && (strings.EqualFold(words[0], "volume") || strings.EqualFold(words[0], "vol")) {
+		return []string{"down", "up"}
+	}
 	if len(words) > 0 {
 		return nil
 	}
-	out := []string{"list", "next", "off", "on", "prev"}
+	out := []string{"list", "next", "off", "on", "prev", "volume"}
 	if internetRadioStationCount() == 0 {
 		return out
 	}

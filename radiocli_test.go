@@ -107,3 +107,69 @@ func TestRadioCLITyped(t *testing.T) {
 		t.Errorf("typed %q: %s", line, out)
 	}
 }
+
+func TestRadioCLIVolume(t *testing.T) {
+	count := irTestSetup(t, irQuittingPlayer)
+	ir.mu.Lock()
+	saved := ir.gainTrim
+	ir.gainTrim = 1
+	ir.mu.Unlock()
+	t.Cleanup(func() {
+		ir.mu.Lock()
+		ir.gainTrim = saved
+		ir.mu.Unlock()
+	})
+	internetRadioQuickToggle(nil)
+	time.Sleep(200 * time.Millisecond)
+	for _, tc := range []struct {
+		line, want string
+		volume     int
+	}{
+		{"radio volume", "Radio volume 50%, it can be 10 to 200.", 50},
+		{"radio volume 70", "at volume 70%", 70},
+		{"radio vol 70%", "at volume 70%", 70}, // no restart for nothing
+		{"radio volume up", "at volume 78%", 78},
+		{"radio VOLUME Down", "at volume 70%", 70},
+		{"radio volume 200", "at volume 200%", 200},
+		{"radio volume 10", "at volume 10%", 10},
+		{"radio volume 9", "10 to 200", 10},
+		{"radio volume 201", "10 to 200", 10},
+		{"radio volume +20", "Unknown volume", 10},
+		{"radio volume loud", "Unknown volume", 10},
+	} {
+		var out strings.Builder
+		(&Talkkonnect{}).bottomCLIHandleRadioLine(&out, tc.line)
+		if !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%s: %q does not contain %q", tc.line, out.String(), tc.want)
+		}
+		if got := InternetRadioStatusSnapshot().Volume; got != tc.volume {
+			t.Errorf("%s: volume %d, want %d", tc.line, got, tc.volume)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if alive, started := count(); alive != 1 || started != 6 {
+		t.Errorf("players alive=%d started=%d, want 1 and 6", alive, started)
+	}
+}
+
+// Every volume in the range can be set exactly, whatever MasterVolume is.
+func TestRadioVolumeRange(t *testing.T) {
+	irTestSetup(t, irQuittingPlayer)
+	ir.mu.Lock()
+	saved := ir.gainTrim
+	ir.mu.Unlock()
+	t.Cleanup(func() {
+		ir.mu.Lock()
+		ir.gainTrim = saved
+		ir.mu.Unlock()
+	})
+	for master := 1; master <= 100; master++ {
+		Config().Global.StreamingRadio.MasterVolume = master
+		lowest, highest := irVolumeRange()
+		for percent := lowest; percent <= highest; percent++ {
+			if err := internetRadioSetVolume(percent); err != nil || InternetRadioStatusSnapshot().Volume != percent {
+				t.Fatalf("master %d: set %d, got %d, %v", master, percent, InternetRadioStatusSnapshot().Volume, err)
+			}
+		}
+	}
+}

@@ -34,7 +34,8 @@ Typed commands, with **Tab completion** throughout:
   file. `cfg list` shows passwords and tokens as `****`
 * `vt …` — voice targets, see [Voice Targets (Whisper and Shout)](./voice-targets.md)
 * `radio list` / `radio next` / `radio prev` / `radio <number or name>` / `radio on` / `radio off` — internet
-  radio, e.g. `radio 2` or `radio news`. A number or name also switches the radio on. See
+  radio, e.g. `radio 2` or `radio news`. A number or name also switches the radio on.
+  `radio volume up` / `radio volume down` / `radio volume 60` change its volume until the next restart. See
   [`<Radio>`](./CONFIGURATION.md#8-globalradio-internet-streaming-radio)
 * `mc …` — multicast output, see [Multicast to IP Speakers and SIP Phones](./multicast.md)
 * `vox …` — transmit by voice, see [`<txaudio>`](./CONFIGURATION.md#51-settings)

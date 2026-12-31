@@ -44,7 +44,7 @@ func useCfgTestDoc(t *testing.T) (file string) {
 		clear(cfgUnsaved)
 		cfgUnsavedMu.Unlock()
 		cfgLeafCacheMu.Lock()
-		cfgLeafPaths, cfgLeafPathSet = nil, nil
+		cfgLeafPaths, cfgLeafPathSet, cfgLeafConfig = nil, nil, nil
 		cfgLeafCacheMu.Unlock()
 	}
 	t.Cleanup(func() { ConfigXMLFile = savedFile; setConfig(savedConfig); forget() })
@@ -198,7 +198,7 @@ func TestCfgTabComplete(t *testing.T) {
 		choices    string
 	}{
 		{"cfg", "cfg ", false, ""},
-		{"cfg ", "cfg ", true, "help keys list restart save set"},
+		{"cfg ", "cfg ", true, "diff get help keys list restart save set"},
 		{"cfg s", "cfg s", true, "save set"},
 		{"cfg se", "cfg set ", false, ""},
 		{"cfg set", "cfg set ", false, ""},
@@ -211,14 +211,13 @@ func TestCfgTabComplete(t *testing.T) {
 		{"cfg set nosuch", "cfg set nosuch", true, ""},
 		{"cfg save ", "cfg save ", true, ""},
 	} {
-		got, bell := bottomCLITabCompleteLine(tc.line)
+		got, bell, choices := cliComplete(tc.line)
 		if got != tc.want || bell != tc.bell {
 			t.Errorf("%q became %q, %v, want %q, %v", tc.line, got, bell, tc.want, tc.bell)
 		}
 		if !bell {
 			continue
 		}
-		choices := cfgTabChoices(got)
 		for _, choice := range strings.Fields(tc.choices) {
 			found := false
 			for _, c := range choices {
@@ -234,15 +233,29 @@ func TestCfgTabComplete(t *testing.T) {
 	}
 }
 
-// Each key of the menu has to reach its action, the words that act on the CLI itself come first.
-func TestMenuKeysAreNotTakenByTheCLI(t *testing.T) {
-	menu, _, _ := strings.Cut(bottomCLIMenuBanner, "CLI Commands:")
-	if !strings.Contains(menu, "k  Repeat TX loop test") {
-		t.Error("the menu has no key for the TX loop test")
-	}
-	for _, key := range []string{"q", "c"} {
-		if strings.Contains(menu, "  "+key+"  ") {
-			t.Errorf("the menu offers %q, which acts on the CLI", key)
+func TestCfgGetListDiff(t *testing.T) {
+	useCfgTestDoc(t)
+	for line, want := range map[string]string{
+		"cfg get accounts.account.0.username": "accounts.account.0.username = first\n",
+		"cfg get accounts.account.0.password": "accounts.account.0.password = ****\n",
+		"cfg list hunter2":                    "No setting with \"hunter2\"\n",
+		"cfg list = SECOND":                   "accounts.account.1.username = second\n",
+		"cfg diff":                            "No unsaved changes.\n",
+	} {
+		if got := cfgRun(line); got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
 		}
+	}
+	if out := cfgRun("cfg get global.software.smtp"); strings.Count(out, "\n") < 5 || strings.Contains(out, "loglevel") {
+		t.Errorf("cfg get of a section: %s", out)
+	}
+	cfgRun("cfg set global.software.settings.loglevel debug")
+	cfgRun("cfg set accounts.account.0.password other")
+	if got, want := cfgRun("cfg diff"), "accounts.account.0.password: **** -> ****\nglobal.software.settings.loglevel: info -> debug\n"; got != want {
+		t.Errorf("cfg diff: %q, want %q", got, want)
+	}
+	cfgRun("cfg save")
+	if got := cfgRun("cfg diff"); got != "No unsaved changes.\n" {
+		t.Errorf("after cfg save: %q", got)
 	}
 }

@@ -31,11 +31,22 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.16"
+	talkkonnectVersion  string = "4.24.17"
 	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.17
+thai and other letters can be typed in the cli, before only english ones
+the line in the cli can be edited as in a shell, with arrows, home, end and ctrl-a e u k w, and ctrl-r searches older lines
+older lines are still there after a restart, in .talkkonnect_history in the home directory, without passwords
+tab completes user and channel names, vox and replay, and lists the choices when there are several
+added cfg get, cfg diff, cfg list with a text to look for, help for one command, and log pause, only and on, which hold
+the log back on the console while reading
+the panic simulation (p) and shutting down (...) ask first in the cli, p yes and ... yes do not
+joinchannel and setrxvolume work when typed in the cli, their value was lost
+the log file no longer contains the control characters that draw the prompt
 
 version 4.24.16
 cfg save changes only the values that were changed with cfg set and keeps the comments, the file permissions and a .bak

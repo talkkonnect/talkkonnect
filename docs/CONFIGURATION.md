@@ -1634,6 +1634,7 @@ cfg keys                                       # list settable paths
 cfg list                                       # show current values
 cfg set global.software.settings.loglevel debug
 cfg set accounts.account.0.username mycall
+cfg diff                                       # show what is not saved yet
 cfg save                                       # write back to talkkonnect.xml
 cfg restart                                    # re-exec talkkonnect
 ```

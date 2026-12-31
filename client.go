@@ -293,18 +293,21 @@ func (b *Talkkonnect) setupCologOutputAndStartBottomCLI() {
 	}
 
 	logOut := io.Writer(os.Stdout)
+	var logFile io.Writer
 	switch Config().Global.Software.Settings.Logging {
 	case "screenandfile":
 		log.Println("info: Logging is set to: ", Config().Global.Software.Settings.Logging)
+		logFile = f
 		logOut = io.MultiWriter(os.Stdout, f)
 		prefixLogSetFlags(log.Ldate | log.Ltime)
 	case "screenandfilewithlineno":
 		log.Println("info: Logging is set to: ", Config().Global.Software.Settings.Logging)
+		logFile = f
 		logOut = io.MultiWriter(os.Stdout, f)
 		prefixLogSetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 	}
 	if bottomTerminalCLIShouldWrap() {
-		logOut = newBottomCLILogWriter(logOut)
+		logOut = newBottomCLILogWriter(os.Stdout, logFile)
 		SafeGo(b.runBottomTerminalCLI)
 	} else if Config().Global.Software.RemoteSSHConsole.Enabled && DaemonMode {
 		// Daemon: stdout is usually not a TTY, so the bottom CLI log wrapper is skipped.

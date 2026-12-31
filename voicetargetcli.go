@@ -131,76 +131,34 @@ func voiceTargetCLIParseBool(s string, def bool) (bool, error) {
 // completion never has to pick between an alias and its long name.
 var voiceTargetCLISubcommands = []string{"add", "clear", "help", "list", "next", "prev", "set", "whisper"}
 
-// bottomCLITabCompleteVT completes "vt" lines: the subcommand, then the ids that
-// are actually configured for "vt set" and the users who are actually online for
-// "vt whisper", so the caller does not have to run "vt list" first.
-func bottomCLITabCompleteVT(line string) (newLine string, bell bool) {
-	trailingSpace := len(line) > 0 && (line[len(line)-1] == ' ' || line[len(line)-1] == '\t')
-	lineTR := strings.TrimRight(line, " \t")
-	fields := strings.Fields(lineTR)
-
-	filter := func(cands []string, prefix string) []string {
-		var out []string
-		for _, c := range cands {
-			if strings.HasPrefix(strings.ToLower(c), strings.ToLower(prefix)) {
-				out = append(out, c)
-			}
+// voiceTargetComplete offers what may follow "vt" and words: the ids that are configured, and
+// the users and channels that are on the server.
+func voiceTargetComplete(words []string) []string {
+	if len(words) == 0 {
+		return voiceTargetCLISubcommands
+	}
+	switch strings.ToLower(words[0]) {
+	case "set", "s":
+		if len(words) == 1 {
+			return voiceTargetConfiguredIDs()
 		}
-		return out
-	}
-
-	var matches []string
-	switch {
-	case len(fields) == 1 && !trailingSpace:
-		if !strings.HasPrefix("vt", strings.ToLower(fields[0])) {
-			return line, true
+	case "whisper", "wh":
+		if len(words) == 1 {
+			return voiceTargetOnlineUserNames()
 		}
-		return "vt ", false
-	case len(fields) == 1 && trailingSpace:
-		matches = voiceTargetCLISubcommands
-	case len(fields) == 2 && !trailingSpace:
-		matches = filter(voiceTargetCLISubcommands, fields[1])
-	case len(fields) == 2 && trailingSpace, len(fields) == 3 && !trailingSpace:
-		arg := ""
-		if len(fields) == 3 {
-			arg = fields[2]
+	case "add", "a":
+		switch {
+		case len(words) == 2:
+			return []string{"channel", "user"}
+		case len(words) >= 3 && strings.EqualFold(words[2], "user"):
+			return voiceTargetOnlineUserNames()
+		case len(words) == 3 && strings.EqualFold(words[2], "channel"):
+			return mumbleChannelPaths()
+		case len(words) >= 4 && strings.EqualFold(words[2], "channel"):
+			return []string{"links=true", "recursive=true"}
 		}
-		switch strings.ToLower(fields[1]) {
-		case "set", "s":
-			matches = filter(voiceTargetConfiguredIDs(), arg)
-		case "whisper", "wh":
-			matches = filter(voiceTargetOnlineUserNames(), arg)
-		default:
-			return line, true
-		}
-	default:
-		return line, true
 	}
-
-	if len(matches) == 0 {
-		return line, true
-	}
-
-	// Rebuild from the fields that are already complete so the caret keeps the
-	// spacing the user typed for them.
-	prefixFields := fields
-	if !trailingSpace {
-		prefixFields = fields[:len(fields)-1]
-	}
-	pre := strings.Join(prefixFields, " ") + " "
-
-	if len(matches) == 1 {
-		return pre + matches[0] + " ", false
-	}
-	lcp := bottomCLILongestCommonPrefix(matches)
-	typed := ""
-	if !trailingSpace {
-		typed = fields[len(fields)-1]
-	}
-	if len(lcp) <= len(typed) {
-		return line, true
-	}
-	return pre + lcp, false
+	return nil
 }
 
 // voiceTargetConfiguredIDs lists the ids selectable right now, 0 included because
@@ -218,8 +176,7 @@ func voiceTargetConfiguredIDs() []string {
 }
 
 // voiceTargetOnlineUserNames lists the other users on the server, since whispering
-// to yourself is not useful. Names with spaces are quoted so the completed line
-// tokenizes back to one name.
+// to yourself is not useful.
 func voiceTargetOnlineUserNames() []string {
 	b := appTalkkonnect
 	if !IsConnected.Load() || b == nil || b.Client.Load() == nil {
@@ -230,10 +187,6 @@ func voiceTargetOnlineUserNames() []string {
 	client.Do(func() {
 		for _, user := range client.Users {
 			if user == nil || user.Name == "" || (client.Self != nil && user.Name == client.Self.Name) {
-				continue
-			}
-			if strings.ContainsAny(user.Name, " \t") {
-				out = append(out, `"`+user.Name+`"`)
 				continue
 			}
 			out = append(out, user.Name)

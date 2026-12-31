@@ -20,11 +20,14 @@ Type `?`, `help` or `menu` at the prompt for the full banner. In short:
 | `k` | Repeat TX loop test |
 | `c` / `clear` | Clear the screen and repaint the prompt |
 | `q` / `quit` | Close the CLI, leaving talKKonnect running |
-| `...` | Shut talKKonnect down |
+| `p` | Panic simulation, asks first |
+| `...` | Shut talKKonnect down, asks first |
 
 Typed commands, with **Tab completion** throughout:
 
-* `cfg keys` / `cfg list` / `cfg set <path> <value>` / `cfg save` / `cfg restart` — read and change any
+* `help <command>` — explain one command
+* `log pause` / `log only <text>` / `log on` — hold the log back on this console while you read
+* `cfg get <path>` / `cfg list [text]` / `cfg set <path> <value>` / `cfg diff` / `cfg save` / `cfg restart` — read and change any
   setting in the running configuration by its dotted path, e.g.
   `cfg set global.software.settings.loglevel debug`. `cfg save` writes the
   values changed this way back to `talkkonnect.xml`, keeping its comments and a `.bak` of the previous
@@ -36,6 +39,22 @@ Typed commands, with **Tab completion** throughout:
 * any HTTP API action name, typed directly — for example `announcement main_announcement`,
   `voicetargetset 3` or `showuptime`. These go through the same allow-list as the HTTP API, so the action
   must be enabled under `<http>` in the XML
+
+Tab completes commands, `cfg` paths, voice target ids, and the names of online users and channels, and lists
+the choices when there are several. Names with spaces go in double quotes. The line can be edited as in a
+shell:
+
+| Key | What it does |
+| --- | --- |
+| Left / Right, Home / End, `Ctrl-A` / `Ctrl-E` | Move in the line |
+| `Ctrl-Left` / `Ctrl-Right` | Move by a word |
+| `Ctrl-W`, `Ctrl-U`, `Ctrl-K` | Delete the word before the cursor, everything before it, everything after it |
+| Up / Down | Older and newer lines |
+| `Ctrl-R` | Search the older lines, again for the next match, `Ctrl-G` to cancel |
+| `Ctrl-L`, `Ctrl-C` | Clear the screen, clear the line |
+
+The last 100 lines are kept in `~/.talkkonnect_history`, without those that set a password or token.
+`clearhist` empties it.
 
 Set `TALKKONNECT_NO_BOTTOM_CLI=1` to turn the bottom prompt off when running talKKonnect under a
 harness, in a pipeline, or anywhere you want plain unadorned log output. It is also skipped

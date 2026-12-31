@@ -111,11 +111,11 @@ func sshParseWindowChange(payload []byte) (cols, rows uint32, ok bool) {
 
 // sshDaemonConsoleState keeps the same DECSTBM fixed-bottom layout as the local bottom CLI.
 type sshDaemonConsoleState struct {
-	out     *sshSyncedChannelWriter
-	rows    atomic.Int32
-	draft   []byte
-	draftMu sync.Mutex
-	logSk   *bottomCLISSHLogSink
+	out   *sshSyncedChannelWriter
+	rows  atomic.Int32
+	view  cliLogView
+	input cliInput
+	logSk *bottomCLISSHLogSink
 }
 
 func (s *sshDaemonConsoleState) rowsSnap() int {
@@ -126,23 +126,9 @@ func (s *sshDaemonConsoleState) rowsSnap() int {
 	return r
 }
 
-func (s *sshDaemonConsoleState) draftSnap() []byte {
-	s.draftMu.Lock()
-	defer s.draftMu.Unlock()
-	return append([]byte(nil), s.draft...)
-}
-
-func (s *sshDaemonConsoleState) redrawLine(line []byte) {
-	s.draftMu.Lock()
-	s.draft = append([]byte(nil), line...)
-	s.draftMu.Unlock()
+func (s *sshDaemonConsoleState) redraw() {
 	rs := s.rowsSnap()
-	if rs < 2 {
-		return
-	}
-	s.out.WithWireLock(func(w io.Writer) {
-		bottomCLIPromptSSHWire(w, rs, bottomCLIPromptLabel(), line)
-	})
+	s.out.WithWireLock(func(w io.Writer) { bottomCLIPaintInputW(w, rs, &s.input) })
 }
 
 func (s *sshDaemonConsoleState) applyScrollLayout() {
@@ -161,22 +147,21 @@ func (s *sshDaemonConsoleState) clearAndRelayout() {
 		_, _ = w.Write([]byte("\033[2J\033[1;1H"))
 		bottomCLIApplyScrollLayoutW(w, rs)
 	})
-	s.redrawLine(nil)
+	s.redraw()
 }
 
 func (s *sshDaemonConsoleState) onResize(cols, rows int) {
-	_ = cols
 	if rows < 2 || rows > 4000 {
 		return
 	}
 	s.rows.Store(int32(rows))
+	s.input.setCols(cols)
 	s.applyScrollLayout()
-	line := s.draftSnap()
-	s.redrawLine(line)
+	s.redraw()
 }
 
 func (s *sshDaemonConsoleState) registerLog() {
-	s.logSk = bottomCLISSHRegisterLogSink(s.out, s.rowsSnap, s.draftSnap)
+	s.logSk = bottomCLISSHRegisterLogSink(s.out, s.rowsSnap, &s.input)
 }
 
 func (s *sshDaemonConsoleState) unregisterLog() {
@@ -200,17 +185,13 @@ func (a *sshBottomAuxWriter) Write(p []byte) (int, error) {
 	}
 	n := len(p)
 	rs := a.s.rowsSnap()
-	for _, chunk := range bytes.Split(p, []byte{'\n'}) {
-		if len(chunk) == 0 {
-			continue
-		}
+	for _, chunk := range bytes.Split(bytes.TrimSuffix(p, []byte{'\n'}), []byte{'\n'}) {
 		line := append(append([]byte(nil), chunk...), '\n')
 		a.s.out.WithWireLock(func(w io.Writer) {
 			if rs >= 2 {
 				bottomCLIMoveToScrollRegionBottomW(w, rs)
 				_, _ = w.Write(sshBytesToCRLF(line))
-				d := a.s.draftSnap()
-				bottomCLIPromptSSHWire(w, rs, bottomCLIPromptLabel(), d)
+				bottomCLIPaintInputW(w, rs, &a.s.input)
 			} else {
 				_, _ = w.Write(sshBytesToCRLF(line))
 			}
@@ -231,8 +212,9 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 	}
 	defer connection.Close()
 
-	var termRows atomic.Int32
+	var termRows, termCols atomic.Int32
 	termRows.Store(24)
+	termCols.Store(80)
 	var console atomic.Pointer[sshDaemonConsoleState] // of this session, once it has a shell
 
 	// Do not write to the session channel until the client has received a successful
@@ -248,6 +230,7 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 			case "pty-req":
 				if cols, rows, ok := sshParsePtyReq(req.Payload); ok && rows >= 2 && rows <= 4000 {
 					termRows.Store(int32(rows))
+					termCols.Store(int32(min(cols, 4000)))
 					if c := console.Load(); c != nil {
 						c.onResize(int(cols), int(rows))
 					}
@@ -266,6 +249,7 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 			case "window-change":
 				if cols, rows, ok := sshParseWindowChange(req.Payload); ok && rows >= 2 && rows <= 4000 {
 					termRows.Store(int32(rows))
+					termCols.Store(int32(min(cols, 4000)))
 					if c := console.Load(); c != nil {
 						c.onResize(int(cols), int(rows))
 					}
@@ -293,33 +277,39 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 	defer queue.flush() // before connection is closed
 	out := &sshSyncedChannelWriter{w: queue, mu: &outMu}
 	st := &sshDaemonConsoleState{out: out}
+	st.input.view = &st.view
+	st.input.setCols(int(termCols.Load()))
 	st.rows.Store(termRows.Load())
 	st.applyScrollLayout()
 	_, _ = st.auxWriter().Write([]byte("TalKKonnect remote console (daemon). Type ? for menu, q to disconnect.\n\n"))
-	st.redrawLine(nil)
+	st.redraw()
 	st.registerLog()
 	defer st.unregisterLog()
 	console.Store(st)
-	if rows := termRows.Load(); rows != st.rows.Load() {
-		st.onResize(0, int(rows)) // resized since the start of the shell
-	}
+	st.onResize(int(termCols.Load()), int(termRows.Load())) // may have changed since the start of the shell
 
-	aux := st.auxWriter()
-	for {
-		line, err := bottomCLISSHReadLine(connection, st)
+	bottomCLILoadHistory()
+	c := &cliConsole{
+		in:       connection,
+		w:        st.auxWriter(),
+		input:    &st.input,
+		view:     &st.view,
+		redraw:   st.redraw,
+		bell:     func() { out.WithWireLock(func(w io.Writer) { _, _ = w.Write([]byte{'\a'}) }) },
+		clear:    st.clearAndRelayout,
+		stopping: func() {},
+		remote:   true,
+	}
+	for !c.closed {
+		line, err := c.readLine("", true)
 		if err != nil {
 			if err != io.EOF {
 				log.Printf("Remote SSH console: read error: %v", err)
 			}
 			return
 		}
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if b.bottomCLIDispatchRemoteLine(aux, line, st) {
-			return
-		}
+		st.redraw()
+		b.cliRun(c, line)
 	}
 }
 

@@ -49,9 +49,6 @@ Notes:
   Audio goes out as 8 kHz mono RTP, 20 ms per packet by default, which is what
   hardware IP speakers and SIP desk phones decode.`
 
-// multicastCLISubcommands are the forms Tab completes.
-var multicastCLISubcommands = []string{"help", "off", "on", "status", "toggle"}
-
 // bottomCLIHandleMulticastLine runs one "mc ..." line.
 func (b *Talkkonnect) bottomCLIHandleMulticastLine(w io.Writer, line string) {
 	parts := strings.Fields(strings.TrimSpace(line))
@@ -126,47 +123,4 @@ func (b *Talkkonnect) multicastCLIStatus(w io.Writer) {
 	} else {
 		fmt.Fprintf(w, "  live        mixing %s, %d packet(s) sent\n", strings.Join(status.Sources, ", "), status.Packets)
 	}
-}
-
-// bottomCLITabCompleteMC completes "mc" lines: the verb, and nothing after it
-// since no subcommand takes an argument.
-func bottomCLITabCompleteMC(line string) (newLine string, bell bool) {
-	trailingSpace := len(line) > 0 && (line[len(line)-1] == ' ' || line[len(line)-1] == '\t')
-	lineTR := strings.TrimRight(line, " \t")
-	fields := strings.Fields(lineTR)
-
-	var matches []string
-	switch {
-	case len(fields) == 1 && !trailingSpace:
-		if !strings.HasPrefix("mc", strings.ToLower(fields[0])) {
-			return line, true
-		}
-		return "mc ", false
-	case len(fields) == 1 && trailingSpace:
-		matches = multicastCLISubcommands
-	case len(fields) == 2 && !trailingSpace:
-		for _, candidate := range multicastCLISubcommands {
-			if strings.HasPrefix(candidate, strings.ToLower(fields[1])) {
-				matches = append(matches, candidate)
-			}
-		}
-	default:
-		return line, true
-	}
-
-	if len(matches) == 0 {
-		return line, true
-	}
-	if len(matches) == 1 {
-		return "mc " + matches[0] + " ", false
-	}
-	lcp := bottomCLILongestCommonPrefix(matches)
-	typed := ""
-	if !trailingSpace && len(fields) == 2 {
-		typed = fields[1]
-	}
-	if len(lcp) <= len(typed) {
-		return line, true
-	}
-	return "mc " + lcp, false
 }

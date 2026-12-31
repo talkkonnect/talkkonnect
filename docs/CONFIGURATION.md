@@ -1613,7 +1613,8 @@ set `whilereceiving="true"` on [`<vox>`](#51-settings) to allow it. Push-to-talk
 
 Control at runtime with `radiotoggle`, `radionext`, `radioprev`, `radiovolup`,
 `radiovoldown`, or in the terminal CLI with `radio list`, `radio next`, `radio prev`, `radio on`,
-`radio off` and `radio <number or name>`.
+`radio off`, `radio <number or name>`, and `radio volume up`, `radio volume down` or
+`radio volume <percent>`.
 
 ---
 

@@ -852,8 +852,30 @@ func internetRadioChangeVolume(factor float64) {
 	}
 	ir.mu.Lock()
 	defer ir.mu.Unlock()
+	ir.setTrimLocked(ir.trimLocked() * factor)
+}
+
+// irVolumeRange is what the volume can be set to in percent, with this MasterVolume.
+func irVolumeRange() (lowest, highest int) {
+	master := irMasterGain() * 100
+	return int(math.Ceil(master*irMinTrim - 1e-9)), int(math.Floor(min(master*irMaxTrim, irMaxGain*100) + 1e-9))
+}
+
+func internetRadioSetVolume(percent int) error {
+	ir.mu.Lock()
+	defer ir.mu.Unlock()
+	if lowest, highest := irVolumeRange(); percent < lowest || percent > highest {
+		return fmt.Errorf("the volume can be %d to %d with this <MasterVolume>", lowest, highest)
+	}
+	if percent != ir.volumeLocked() {
+		ir.setTrimLocked(float64(percent) / 100 / irMasterGain())
+	}
+	return nil
+}
+
+func (ir *internetRadioMgr) setTrimLocked(trim float64) {
 	before := ir.trimLocked()
-	ir.gainTrim *= factor
+	ir.gainTrim = trim
 	if ir.trimLocked() == before {
 		return // at the limit, do not interrupt the station for nothing
 	}

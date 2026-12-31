@@ -133,7 +133,8 @@ func init() {
 				{"radio list", "List the stations, * marks the selected one"},
 				{"radio next / prev", "Change the station"},
 				{"radio <number or name>", "Play this station, such as radio 2 or radio news"},
-				{"radio on / off", "Switch the radio on or off, like v"}},
+				{"radio on / off", "Switch the radio on or off, like v"},
+				{"radio volume up / down", "Change its volume, or set it with radio volume 60"}},
 			run: func(b *Talkkonnect, c *cliConsole, line string) { b.bottomCLIHandleRadioLine(c.w, line) }},
 		{names: []string{"mc"}, section: "Multicast (RTP to IP speakers / SIP phones)", args: true, usage: multicastCLIUsage,
 			forms: [][2]string{

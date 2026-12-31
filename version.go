@@ -31,11 +31,14 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.19"
+	talkkonnectVersion  string = "4.24.20"
 	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.20
+added radio volume to the cli, with up, down or a percentage, for the internet radio
 
 version 4.24.19
 added the radio command to the cli for the internet radio: radio list, next, prev, on and off, and radio with the number

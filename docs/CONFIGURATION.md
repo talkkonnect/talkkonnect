@@ -70,7 +70,8 @@ Other relevant flags:
 | `-config` | `/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml` | Full path to the XML config |
 | `-serverindex` | `0` | Start on account index *n* (see [`<accounts>`](#4-accounts)) |
 | `-daemon` | `false` | Run headless as a daemon |
-| `-cpuprofile`, `-memprofile` | — | Write pprof profiles |
+| `-cpuprofile`, `-memprofile` | — | Write pprof profiles when talKKonnect ends |
+| `-version` | — | Print the version and exit |
 
 Load sequence at startup:
 
@@ -1630,6 +1631,10 @@ cfg set accounts.account.0.username mycall
 cfg save                                       # write back to talkkonnect.xml
 cfg restart                                    # re-exec talkkonnect
 ```
+
+`cfg save` writes only the values changed with `cfg set`, in place: comments, layout and file permissions
+stay, and the previous file is kept as `.bak`. What other commands switch on or off while running, such
+as `mc on` or `vox on`, is not saved. `cfg list` shows passwords and tokens as `****`.
 
 Some runtime data (notably the account slices built at startup) only takes full effect
 after `cfg restart`.

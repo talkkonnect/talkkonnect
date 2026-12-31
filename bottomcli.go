@@ -358,7 +358,7 @@ func bottomCLICompletionCandidates() []string {
 	for _, s := range []string{
 		"help", "?", "menu", "cfg", "vt", "mc", "vox", "replay", "clearhist", "c", "clear", "cls", "q", "quit", "exit", "...", "…",
 		"0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-		"a", "b", "d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "z",
+		"a", "b", "d", "e", "g", "h", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "z",
 	} {
 		add(s)
 	}
@@ -526,6 +526,9 @@ func bottomCLIReadLine(tty *os.File) (string, error) {
 			line = []byte(nl)
 			if bell {
 				_, _ = tty.Write([]byte{'\a'})
+				if choices := cfgTabChoices(nl); len(choices) > 0 {
+					bottomCLISyncPrint(func(w io.Writer) { fmt.Fprintln(w, strings.Join(choices, "  ")) })
+				}
 			}
 			redraw()
 		case b == 27:
@@ -622,6 +625,9 @@ func bottomCLISSHReadLine(r io.Reader, s *sshDaemonConsoleState) (string, error)
 			line = []byte(nl)
 			if bell {
 				s.out.WithWireLock(func(w io.Writer) { _, _ = w.Write([]byte{'\a'}) })
+				if choices := cfgTabChoices(nl); len(choices) > 0 {
+					fmt.Fprintln(s.auxWriter(), strings.Join(choices, "  "))
+				}
 			}
 			redraw()
 		case b == 27:
@@ -706,7 +712,7 @@ const bottomCLIMenuBanner = `
   a  List API commands (log) b  Playback/stop stream      d  Dump XML config
   e  Send email              g  GPS position              h  XML config checker (sanity)
   l  Clear screen (LCD/OLED) m  Radio channel (+)         n  Radio channel (-)
-  o  Ping servers            p  Panic simulation          q  Repeat TX loop test
+  o  Ping servers            p  Panic simulation          k  Repeat TX loop test
   r  Scan channels (on/off)  s  Thanks/acknowledge        t  Show uptime
   u  Display version         v  Online radio on/off       w  Dump XML config
   x  Previous server         z  Next server                    
@@ -818,7 +824,7 @@ func (b *Talkkonnect) bottomCLIExecuteQuickMenu(key string, auxOut io.Writer) bo
 	case "p":
 		b.cmdPanicSimulation()
 		log.Println("info: menu: panic simulation")
-	case "q":
+	case "k": // q closes the CLI
 		b.cmdRepeatTxLoop()
 		log.Println("info: menu: repeat TX loop test")
 	case "r":

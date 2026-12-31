@@ -219,8 +219,6 @@ func (a *sshBottomAuxWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-var sshDaemonConsoleActive atomic.Pointer[sshDaemonConsoleState]
-
 func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 	if t := newChannel.ChannelType(); t != "session" {
 		_ = newChannel.Reject(ssh.UnknownChannelType, fmt.Sprintf("unknown channel type: %s", t))
@@ -235,6 +233,7 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 
 	var termRows atomic.Int32
 	termRows.Store(24)
+	var console atomic.Pointer[sshDaemonConsoleState] // of this session, once it has a shell
 
 	// Do not write to the session channel until the client has received a successful
 	// shell reply; PuTTY and Windows OpenSSH otherwise keep input buffered or disabled.
@@ -249,7 +248,7 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 			case "pty-req":
 				if cols, rows, ok := sshParsePtyReq(req.Payload); ok && rows >= 2 && rows <= 4000 {
 					termRows.Store(int32(rows))
-					if c := sshDaemonConsoleActive.Load(); c != nil {
+					if c := console.Load(); c != nil {
 						c.onResize(int(cols), int(rows))
 					}
 				}
@@ -267,7 +266,7 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 			case "window-change":
 				if cols, rows, ok := sshParseWindowChange(req.Payload); ok && rows >= 2 && rows <= 4000 {
 					termRows.Store(int32(rows))
-					if c := sshDaemonConsoleActive.Load(); c != nil {
+					if c := console.Load(); c != nil {
 						c.onResize(int(cols), int(rows))
 					}
 				}
@@ -299,11 +298,11 @@ func handleDaemonSSHChannel(b *Talkkonnect, newChannel ssh.NewChannel) {
 	_, _ = st.auxWriter().Write([]byte("TalKKonnect remote console (daemon). Type ? for menu, q to disconnect.\n\n"))
 	st.redrawLine(nil)
 	st.registerLog()
-	sshDaemonConsoleActive.Store(st)
-	defer func() {
-		sshDaemonConsoleActive.Store(nil)
-		st.unregisterLog()
-	}()
+	defer st.unregisterLog()
+	console.Store(st)
+	if rows := termRows.Load(); rows != st.rows.Load() {
+		st.onResize(0, int(rows)) // resized since the start of the shell
+	}
 
 	aux := st.auxWriter()
 	for {

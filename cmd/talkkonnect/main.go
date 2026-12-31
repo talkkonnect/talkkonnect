@@ -46,35 +46,17 @@ var cpuprofile = flag.String("cpuprofile", "", "write cpu profile `file`")
 var memprofile = flag.String("memprofile", "", "write memory profile to `file`")
 var serverindex = flag.String("serverindex", "0", "jump to server index [n]")
 
-
 func main() {
 	config := flag.String("config", "/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml", "full path to talkkonnect.xml configuration file")
 	daemonMode := flag.Bool("daemon", false, "run in daemon mode")
+	version := flag.Bool("version", false, "print the version and exit")
 
 	flag.Usage = talkkonnectusage
 	flag.Parse()
 
-	if *cpuprofile != "" {
-		f, err := os.Create(*cpuprofile)
-		if err != nil {
-			log.Fatal("could not create CPU profile: ", err)
-		}
-		if err := pprof.StartCPUProfile(f); err != nil {
-			log.Fatal("could not start CPU profile: ", err)
-		}
-		defer pprof.StopCPUProfile()
-	}
-
-	if *memprofile != "" {
-		f, err := os.Create(*memprofile)
-		if err != nil {
-			log.Fatal("could not create memory profile: ", err)
-		}
-		runtime.GC() // get up-to-date statistics
-		if err := pprof.WriteHeapProfile(f); err != nil {
-			log.Fatal("could not write memory profile: ", err)
-		}
-		f.Close()
+	if *version {
+		fmt.Println(talkkonnect.VersionString())
+		return
 	}
 
 	if *daemonMode {
@@ -103,8 +85,47 @@ func main() {
 		talkkonnect.DaemonMode = true
 	}
 
-	os.Exit(talkkonnect.Init(*config, *serverindex))
+	// in the daemon itself, not in the process that starts it
+	talkkonnect.AtExit = startProfiles(*cpuprofile, *memprofile)
+	exitCode := talkkonnect.Init(*config, *serverindex)
+	os.Exit(exitCode)
+}
 
+// startProfiles starts the CPU profile. The returned function ends it and writes the memory
+// profile; os.Exit runs no deferred calls, so talkkonnect calls it on its way out.
+func startProfiles(cpuFile, memFile string) (stop func()) {
+	var cpu *os.File
+	if cpuFile != "" {
+		f, err := os.Create(cpuFile)
+		if err != nil {
+			log.Fatal("could not create CPU profile: ", err)
+		}
+		if err := pprof.StartCPUProfile(f); err != nil {
+			log.Fatal("could not start CPU profile: ", err)
+		}
+		cpu = f
+	}
+	return func() {
+		if cpu != nil {
+			pprof.StopCPUProfile()
+			if err := cpu.Close(); err != nil {
+				log.Println("error: could not write CPU profile: ", err)
+			}
+		}
+		if memFile == "" {
+			return
+		}
+		f, err := os.Create(memFile)
+		if err != nil {
+			log.Println("error: could not create memory profile: ", err)
+			return
+		}
+		defer f.Close()
+		runtime.GC() // get up-to-date statistics
+		if err := pprof.WriteHeapProfile(f); err != nil {
+			log.Println("error: could not write memory profile: ", err)
+		}
+	}
 }
 
 func talkkonnectusage() {
@@ -115,6 +136,8 @@ func talkkonnectusage() {
 	fmt.Println("---------------------------------------------------------------------------------------")
 	fmt.Println("-config=/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml")
 	fmt.Println("-serverindex=[n] for the index of the enabled server to connect to in XML file")
+	fmt.Println("-daemon to run in the background, writes talkkonnect-daemon.pid and talkkonnect-daemon.log")
+	fmt.Println("-cpuprofile=[file] and -memprofile=[file] to write pprof profiles when talkkonnect ends")
 	fmt.Println("-version for the version")
 	fmt.Println("-help for this screen")
 }

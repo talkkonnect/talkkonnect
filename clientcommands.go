@@ -84,8 +84,21 @@ func FatalCleanUp(message string) {
 	os.Exit(int(atomic.LoadInt32(&shutdownExitCode)))
 }
 
+// AtExit, when set, runs once before the process ends or is replaced by a restart.
+var (
+	AtExit     func()
+	atExitOnce sync.Once
+)
+
+func runAtExit() {
+	if AtExit != nil {
+		atExitOnce.Do(AtExit)
+	}
+}
+
 // performCleanup releases hardware and lifecycle without exiting (used when returning from Init after ClientStart).
 func performCleanup(withShutdown bool) {
+	runAtExit()
 	internetRadioShutdownKill()
 	StopOpusTrafficRecording()
 	StopMulticastSender()

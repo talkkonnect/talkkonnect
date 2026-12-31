@@ -70,6 +70,11 @@ func talkkonnectBanner(backgroundcolor string) {
 	}
 }
 
+// VersionString is what -version prints.
+func VersionString() string {
+	return "talkkonnect " + talkkonnectVersion + " released " + talkkonnectReleased
+}
+
 func talkkonnectAcknowledgements(backgroundcolor string) {
 	var backgroundreset string = "\u001b[0m"
 	ln := func(s string) {
@@ -116,7 +121,7 @@ func (b *Talkkonnect) talkkonnectMenu(backgroundcolor string) {
 	log.Println("info: " + backgroundcolor + "│ <g> GPS Position            │<h> XML Config Checker          │" + backgroundreset)
 	log.Println("info: " + backgroundcolor + "│ <l> Clear Screen            │<m> Radio Channel (+)           │" + backgroundreset)
 	log.Println("info: " + backgroundcolor + "│ <n> Radio Channel (-)       │<o> Ping Servers                │" + backgroundreset)
-	log.Println("info: " + backgroundcolor + "│ <p> Panic Simulation        │<q> Repeat TX Loop Test         │" + backgroundreset)
+	log.Println("info: " + backgroundcolor + "│ <p> Panic Simulation        │<k> Repeat TX Loop Test         │" + backgroundreset)
 	log.Println("info: " + backgroundcolor + "│ <r> Scan Channels On/Off    │<s> Thanks/Acknowledge          │" + backgroundreset)
 	log.Println("info: " + backgroundcolor + "│ <t> Show Uptime             │<u> Display Version             │" + backgroundreset)
 	log.Println("info: " + backgroundcolor + "│ <v> Online Radio On/Off     │<w> Dump XML Config             │" + backgroundreset)

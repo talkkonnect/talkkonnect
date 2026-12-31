@@ -240,7 +240,7 @@ A connection refused / timeout means talkkonnect is not running or `<uistatus>` 
   "internetRadio": {
     "enabled": true,
     "playing": false,
-    "status": "stopped",
+    "status": "off",
     "stationName": "",
     "stationIndex": 0,
     "stationCount": 4,
@@ -327,8 +327,8 @@ current channel, or is absent. Do not assume a root node exists.
 | `scanning` | bool | Channel scan is running. |
 | `scanHold` | bool | Scan has paused on an active channel. Show a distinct indicator — this is the state where the operator needs to know why scanning stopped. |
 | `internetRadio.enabled` | bool | Streaming radio is configured. |
-| `internetRadio.playing` | bool | Currently playing. |
-| `internetRadio.status` | string | Player state text. |
+| `internetRadio.playing` | bool | Sound is being played, not while connecting. |
+| `internetRadio.status` | string | `off`, `idle` (connecting, or waiting to try the station again), `playing`, `paused` or `ducking`. |
 | `internetRadio.stationName` | string | Selected station, also while the radio is off. |
 | `internetRadio.stationIndex` | int | Index of the current station. |
 | `internetRadio.stationCount` | int | Number of configured stations. |

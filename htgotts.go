@@ -110,6 +110,8 @@ func (b *Talkkonnect) Speak(text string, destination string, playBackVolume int,
 
 	if destination == "local" {
 		log.Println("debug: Playing TTS Media Locally")
+		ended := internetRadioAnnouncement()
+		defer ended()
 		localMediaPlayer(fileNameWithPath, playBackVolume, true, duration, loop)
 	}
 

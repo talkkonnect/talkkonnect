@@ -1575,7 +1575,7 @@ names** in this section — they differ from the rest of the file and are case-s
 | `<DuckVolumePercent>` | 1–100 | `10` | Volume while ducked. |
 | `<AlsaDevice>` | ALSA device | `default` | e.g. `plughw:1,0`. |
 | `<FFmpegPath>` | path | `/usr/bin/ffmpeg` | Required — this is the playback engine. |
-| `<StreamRetrySecs>` | seconds | `5` | Reconnect delay after a stream drop. It doubles with each failure in a row, up to 5 minutes. A station on http or https that sends nothing for 15 seconds counts as dropped. `0` or negative becomes 5. |
+| `<StreamRetrySecs>` | seconds | `5` | Reconnect delay after a stream drop. It doubles with each failure in a row, up to 5 minutes. A station counts as dropped when it sends nothing for 15 to 20 seconds, or gives no sound within 30 seconds of connecting (60 for YouTube). `0` or negative becomes 5. |
 | `<AnnounceStationTTS>` | bool | `false` | Speak the station name on change (uses [`<ttsmessages>`](#511-ttsmessages)). |
 | `<YoutubeMusicPlayback>` | bool | `false` | Enable YouTube/YouTube Music URLs via `yt-dlp`. |
 | `<YtDlpPath>` | path or command | `/usr/bin/yt-dlp` | If `YoutubeMusicPlayback` is on and this is not found on disk or `PATH`, you get a warning. |
@@ -1591,6 +1591,12 @@ Each `<Station>`:
 | `<Backend>` | Empty or `auto` decides from `YoutubeMusicPlayback` plus URL detection; `youtube` forces `yt-dlp`; `http`, `direct` or `ffmpeg` force plain `ffmpeg -i`. |
 
 Enabling the section with no stations warns and falls back to built-in demo stations.
+The radio is interrupted in the same way for spoken text and `<multimedia>` announcements on the
+local speaker, and resumes right after them. Short event sounds do not interrupt it.
+
+VOX does not transmit while the radio plays, because the microphone would hear it. With a headset,
+set `whilereceiving="true"` on [`<vox>`](#51-settings) to allow it. Push-to-talk always works.
+
 Control at runtime with `radiotoggle`, `radionext`, `radioprev`, `radiovolup`,
 `radiovoldown`.
 

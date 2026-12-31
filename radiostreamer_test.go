@@ -31,7 +31,7 @@ func irTestSetup(t *testing.T, body string) func() (alive, started int) {
 	savedStations := ir.stations
 	ir.stations = []irStation{{"one", "http://one", 0, "http"}, {"two", "http://two", 0, "http"}}
 	ir.currentIdx, ir.intentOn, ir.interrupted, ir.ducking, ir.inhibitRetries = 0, false, false, false, false
-	ir.failures, ir.transmitting = 0, nil
+	ir.failures, ir.transmitting, ir.announcements, ir.resumeAfter = 0, nil, 0, false
 	ir.mu.Unlock()
 
 	t.Cleanup(func() {
@@ -57,8 +57,8 @@ func irTestSetup(t *testing.T, body string) func() (alive, started int) {
 	}
 }
 
-// like ffmpeg: quits shortly after "q" arrives on stdin
-const irQuittingPlayer = "read x\nsleep 0.1"
+// like ffmpeg: reports what it has played, and quits shortly after "q" arrives on stdin
+const irQuittingPlayer = "echo out_time_us=N/A; echo out_time_us=500000\nread x\nsleep 0.1"
 
 // Replacing the player used to let the old one's exit wipe the state of the new one,
 // which then could not be stopped while a retry started another player next to it.

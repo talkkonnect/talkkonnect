@@ -14,7 +14,7 @@ const maxReplyCaptureBytes = 64 << 10
 
 // sshRemoteReply mirrors human-readable command output to every attached console
 // writer while a command is running. Two listeners can be attached at once - an
-// SSH daemon session (bottomCLIDispatchRemoteLine) and an HTTP API request
+// SSH daemon session (cliRun) and an HTTP API request
 // (HandleRemoteAPICommand) - so the registry holds one writer per attachment
 // instead of a single global writer.
 var sshRemoteReply struct {

@@ -63,7 +63,7 @@ func TestVoiceTargetCLITabComplete(t *testing.T) {
 		{"vt list x", "vt list x", true}, // list takes no argument
 	}
 	for _, tc := range cases {
-		gotLine, gotBell := bottomCLITabCompleteVT(tc.line)
+		gotLine, gotBell, _ := cliComplete(tc.line)
 		if gotLine != tc.wantLine || gotBell != tc.wantBell {
 			t.Errorf("complete(%q) = (%q, %v), want (%q, %v)", tc.line, gotLine, gotBell, tc.wantLine, tc.wantBell)
 		}

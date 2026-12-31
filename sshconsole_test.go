@@ -49,6 +49,8 @@ func TestSSHConsolesResizeOnTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	useHistory(t)
+	t.Setenv("HOME", t.TempDir()) // for the history
 	server := &ssh.ServerConfig{NoClientAuth: true}
 	server.AddHostKey(signer)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -77,7 +79,8 @@ func TestSSHConsolesResizeOnTheirOwn(t *testing.T) {
 		}
 		out := &syncedBuffer{}
 		session.Stdout = out
-		if _, err := session.StdinPipe(); err != nil {
+		stdin, err := session.StdinPipe()
+		if err != nil {
 			t.Fatal(err)
 		}
 		if err := session.RequestPty("xterm", rows, 80, ssh.TerminalModes{}); err != nil {
@@ -87,6 +90,14 @@ func TestSSHConsolesResizeOnTheirOwn(t *testing.T) {
 			t.Fatal(err)
 		}
 		out.waitFor(t, "Type ? for menu")
+		if _, err := stdin.Write([]byte("vt whisper สมชาย\x15log help\r")); err != nil {
+			t.Fatal(err)
+		}
+		out.waitFor(t, "Usage:")
+		if _, err := stdin.Write([]byte("log status\r")); err != nil {
+			t.Fatal(err)
+		}
+		out.waitFor(t, "Log shown.")
 		return client, session, out
 	}
 	firstClient, first, firstOut := open(30)

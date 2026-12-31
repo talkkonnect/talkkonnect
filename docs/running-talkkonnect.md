@@ -141,25 +141,30 @@ Type `?`, `help` or `menu` at the prompt for this banner:
 ------------------------------------------------------------------------------------
  talkkonnect Mumble SBC Client <suvir@talkkonnect.com>
 ------------------------------------------------------------------------------------
-  ?  Display this menu       2  Channel UP (+)           3  Channel Down (-)
-  4  Mute/Unmute speaker     5  Digital volume up (+)    6  Digital volume down (-)
-  7  Start transmitting      8  Stop transmitting        9  List online users
-  0  Show uptime
-------------------------------------------------------------------------------------
-  a  List API commands (log) b  Playback/stop stream      d  Dump XML config
-  e  Send email              g  GPS position              h  XML config checker (sanity)
-  l  Clear screen (LCD/OLED) m  Radio channel (+)         n  Radio channel (-)
-  o  Ping servers            p  Panic simulation          k  Repeat TX loop test
-  r  Scan channels (on/off)  s  Thanks/acknowledge        t  Show uptime
-  u  Display version         v  Online radio on/off       w  Dump XML config
-  x  Previous server         z  Next server
+  ?  Display this menu        2  Channel UP (+)           3  Channel Down (-)
+  4  Mute/Unmute speaker      5  Digital volume up (+)    6  Digital volume down (-)
+  7  Start transmitting       8  Stop transmitting        9  List online users
+  0 t  Show uptime            a  List API commands        b  Playback/stop stream
+  d w  Dump XML config (log)  e  Send email               g  GPS position
+  h  XML sanity check (log)   k  Repeat TX loop test      l  Clear screen (LCD/OLED)
+  m  Radio channel (+)        n  Radio channel (-)        o  Ping servers
+  p  Panic simulation         r  Scan channels (on/off)   s  Thanks/acknowledge
+  u  Display version          v  Online radio on/off      x  Previous server
+  z  Next server
 ------------------------------------------------------------------------------------
  CLI Commands:
-  menu / ? / help           Show this banner
-  cfg keys|list|set|save|restart   Inspect or change config (Tab completes cfg set paths)
-  c / clear / cls           Clear terminal + restore bottom prompt
-  q / quit / exit           Close bottom CLI (talkkonnect keeps running)
-  ... or …                  Quit talkkonnect (SIGTERM)
+  menu / ? / help           Show this menu
+  help <command>            Explain one command
+  cfg get <path>            Show a setting, or all below a part of a path
+  cfg list [text]           Show all settings, or those that contain text
+  cfg set <path> <value>    Change a setting
+  cfg diff / save / restart Show changes not saved yet, save them, restart
+  log pause / on            Hold the log back on this console, show it again
+  log only <text>           Show only lines with this text, such as error
+  clear / c / cls           Clear terminal + restore bottom prompt
+  clearhist                 Forget the lines typed before
+  quit / q / exit           Close this CLI (talkkonnect keeps running)
+  ... / …                   Quit talkkonnect (SIGTERM)
 ------------------------------------------------------------------------------------
  Voice Target (whisper/shout) Commands:
   vt list                   List the voice targets in the XML config + active one
@@ -167,14 +172,22 @@ Type `?`, `help` or `menu` at the prompt for this banner:
   vt clear                  Back to normal channel speech (same as vt set 0)
   vt next / vt prev         Step through the configured targets
   vt whisper <name>         Whisper to one online user, no config entry needed
-  vt add <id> user|channel  Add a target to the XML config (vt help for options)
-  vt help                   Full voice target usage
+  vt add <id> user|channel  Add a target to the XML config (help vt for options)
 ------------------------------------------------------------------------------------
  Multicast (RTP to IP speakers / SIP phones) Commands:
   mc status                 Destination, filters and live mixing state
   mc on / off / toggle      Start or stop sending received audio to the group
-  mc help                   Full multicast usage
 ------------------------------------------------------------------------------------
+ Microphone Commands:
+  vox status                VOX, noise suppression and AGC settings in use
+  vox on / off / toggle     Transmit by voice, without PTT
+------------------------------------------------------------------------------------
+ Replay Commands:
+  replay                    Hear the last call again, once more for the one before it
+  replay missed             Hear the calls that came while the speaker was muted
+  replay list / stop        List the calls that are kept / stop the replay
+------------------------------------------------------------------------------------
+The actions of the HTTP API can be typed too, Tab completes them.
 Visit us at www.talkkonnect.com and github.com/talkkonnect
 Thanks to Global Coders Co., Ltd. for their sponsorship
 ------------------------------------------------------------------------------------
@@ -200,7 +213,7 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `l` | Clear the terminal, LCD and OLED |
 | `m` `n` | SA818 radio module channel up / down |
 | `o` | Ping the configured servers |
-| `p` | Panic simulation |
+| `p` | Panic simulation, asks first; `p yes` does not |
 | `r` | Channel scan on / off |
 | `s` | Thanks and acknowledgements screen |
 | `u` | Show version, and whether a newer release exists |
@@ -214,15 +227,30 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `?` / `help` / `menu` | Show the banner above |
 | `c` / `clear` / `cls` | Clear the screen and repaint the prompt |
 | `q` / `quit` / `exit` | Close the CLI, leaving talKKonnect running |
-| `...` | Shut talKKonnect down (SIGTERM) |
+| `...` | Shut talKKonnect down (SIGTERM), asks first; `... yes` does not |
+| `help <command>` | Explain one command |
+| `log pause` / `log only <text>` / `log on` | Hold the log back on this console, show only lines with a text, show all again. The log file still gets everything |
 | `clearhist` | Clear the command history |
-| `cfg keys` / `cfg list` / `cfg set <path> <value>` / `cfg save` / `cfg restart` | Read and change any setting in the running config by dotted path, e.g. `cfg set global.software.settings.loglevel debug`. `cfg save` writes the changed values back to `talkkonnect.xml`, `cfg restart` re-execs |
+| `cfg get <path>` / `cfg list [text]` / `cfg set <path> <value>` / `cfg diff` / `cfg save` / `cfg restart` | Read and change any setting in the running config by dotted path, e.g. `cfg set global.software.settings.loglevel debug`. `cfg save` writes the changed values back to `talkkonnect.xml`, `cfg restart` re-execs |
 | `vt …` | Voice targets — see [Voice Targets and the vt Command](#voice-targets-and-the-vt-command) |
 | `mc …` | Multicast output — see [The Multicast Section](#the-multicast-section-rtp-to-ip-speakers-and-sip-phones) |
 | any HTTP API action name | Typed directly, e.g. `announcement main_announcement`, `voicetargetset 3`, `joinchannel Root/Ops`, `showuptime`. These go through the same allow-list as the HTTP API, so the action must be enabled under `<http>` |
 
-Arrow keys walk the history; Tab completes commands, `cfg set` paths, configured voice target ids and
-online user names.
+Tab completes commands, `cfg` paths, voice target ids, and the names of online users and channels, and lists
+the choices when there are several. Names with spaces go in double quotes. The line can be edited as in a
+shell:
+
+| Key | What it does |
+| --- | --- |
+| Left / Right, Home / End, `Ctrl-A` / `Ctrl-E` | Move in the line |
+| `Ctrl-Left` / `Ctrl-Right` | Move by a word |
+| `Ctrl-W`, `Ctrl-U`, `Ctrl-K` | Delete the word before the cursor, everything before it, everything after it |
+| Up / Down | Older and newer lines |
+| `Ctrl-R` | Search the older lines, again for the next match, `Ctrl-G` to cancel |
+| `Ctrl-L`, `Ctrl-C` | Clear the screen, clear the line |
+
+The last 100 lines are kept in `~/.talkkonnect_history`, without those that set a password or token.
+`clearhist` empties it.
 
 Set `TALKKONNECT_NO_BOTTOM_CLI=1` for plain unadorned log output — useful under a test harness or in
 a pipeline. The prompt is also skipped automatically when stdout is not a terminal.
@@ -1931,8 +1959,10 @@ The `cfg` commands give finer-grained runtime edits:
 ```
 cfg keys                                       # list settable paths
 cfg list                                       # show current values
+cfg get global.software.smtp                   # show one value or section
 cfg set global.software.settings.loglevel debug
 cfg set accounts.account.0.username mycall
+cfg diff                                       # show what is not saved yet
 cfg save                                       # write back to talkkonnect.xml
 cfg restart                                    # re-exec talkkonnect
 ```

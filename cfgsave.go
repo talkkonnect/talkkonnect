@@ -9,9 +9,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,12 @@ func cfgMarkUnsaved(path string) {
 	cfgUnsavedMu.Lock()
 	defer cfgUnsavedMu.Unlock()
 	cfgUnsaved[path] = struct{}{}
+}
+
+func cfgUnsavedPaths() []string {
+	cfgUnsavedMu.Lock()
+	defer cfgUnsavedMu.Unlock()
+	return slices.Sorted(maps.Keys(cfgUnsaved))
 }
 
 // cfgSave writes the changed values to the config file and returns their paths. Those in
@@ -45,11 +52,7 @@ func cfgSave() (saved []string, failed map[string]error, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	paths := make([]string, 0, len(cfgUnsaved))
-	for path := range cfgUnsaved {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(cfgUnsaved))
 
 	updated, saved, failed, err := cfgXMLUpdate(string(original), Config(), paths)
 	if err != nil {

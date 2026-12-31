@@ -27,6 +27,7 @@ var (
 	cfgLeafCacheMu sync.Mutex
 	cfgLeafPaths   []string
 	cfgLeafPathSet map[string]struct{}
+	cfgLeafConfig  *ConfigStruct // that the paths are of, its lists may have grown since
 )
 
 func cfgXMLSegment(sf reflect.StructField) string {
@@ -47,11 +48,13 @@ func cfgXMLSegment(sf reflect.StructField) string {
 func cfgLeafPathsRefresh() {
 	cfgLeafCacheMu.Lock()
 	defer cfgLeafCacheMu.Unlock()
-	if len(cfgLeafPaths) > 0 {
+	config := Config()
+	if cfgLeafConfig == config {
 		return
 	}
+	cfgLeafConfig = config
 	var out []string
-	cfgWalkLeaves(reflect.ValueOf(Config()).Elem(), "", &out)
+	cfgWalkLeaves(reflect.ValueOf(config).Elem(), "", &out)
 	sort.Strings(out)
 	cfgLeafPaths = out
 	set := make(map[string]struct{}, len(out))
@@ -111,12 +114,16 @@ func cfgWalkLeaves(v reflect.Value, prefix string, out *[]string) {
 
 func cfgIsLeafPath(p string) bool {
 	cfgLeafPathsRefresh()
+	cfgLeafCacheMu.Lock()
+	defer cfgLeafCacheMu.Unlock()
 	_, ok := cfgLeafPathSet[strings.ToLower(strings.TrimSpace(p))]
 	return ok
 }
 
 func cfgFilterLeafPathPrefix(lowPrefix string) []string {
 	cfgLeafPathsRefresh()
+	cfgLeafCacheMu.Lock()
+	defer cfgLeafCacheMu.Unlock()
 	if lowPrefix == "" {
 		return append([]string(nil), cfgLeafPaths...)
 	}
@@ -347,67 +354,108 @@ func cfgSetSplitPathValue(tail string) (path, value string) {
 	return strings.TrimSpace(tail[:i]), strings.TrimSpace(tail[i+1:])
 }
 
-// cfgTabMatches splits a cfg line into what stays and the word being completed, and returns
-// the words that fit there: subcommands, or whole paths after "cfg set".
-func cfgTabMatches(line string) (head, partial string, matches []string) {
-	fields := strings.Fields(line)
-	if len(fields) == 0 || !strings.EqualFold(fields[0], "cfg") {
-		return line, "", nil
+const cfgCLIUsage = `Usage:
+  cfg get <path>            show a setting, or all below a part of a path
+  cfg list [text]           show all settings, or those whose line contains text
+  cfg set <path> <value>    change a setting in memory
+  cfg diff                  show the changes that cfg save would write
+  cfg save                  write the changes to the XML config, the previous file is kept as .bak
+  cfg restart               restart talkkonnect
+  cfg keys                  explain the paths
+Notes:
+  A path is made of the XML tags, as in global.software.settings.loglevel, and Tab completes it.
+  Passwords and tokens are shown as ****. Some settings take effect after cfg restart only.`
+
+// cfgComplete offers what may follow "cfg" and words.
+func cfgComplete(words []string) []string {
+	if len(words) == 0 {
+		return []string{"diff", "get", "help", "keys", "list", "restart", "save", "set"}
 	}
-	if strings.HasSuffix(line, " ") || strings.HasSuffix(line, "\t") {
-		fields = append(fields, "") // a new word is started
-	}
+	sub := strings.ToLower(words[0])
 	switch {
-	case len(fields) == 1:
-		return "", fields[0], []string{"cfg"}
-	case len(fields) == 2:
-		partial = strings.ToLower(fields[1])
-		return "cfg ", partial, bottomCLIFilterPrefixLower([]string{"help", "keys", "list", "restart", "save", "set"}, partial)
-	case !strings.EqualFold(fields[1], "set"):
-		return line, "", nil
-	case len(fields) == 4 && fields[3] == "" && !cfgIsLeafPath(fields[2]):
-		partial = strings.TrimSuffix(strings.ToLower(fields[2]), ".") + "." // a space after a part of a path
-	case len(fields) == 3:
-		partial = strings.ToLower(fields[2])
-	default:
-		return line, "", nil // at the value
+	case len(words) == 1 && (sub == "set" || sub == "get" || sub == "list"):
+		return cfgFilterLeafPathPrefix("")
+	case len(words) == 2 && sub == "set" && cfgIsLeafPath(words[1]):
+		leaf, err := cfgNavigateSettable(reflect.ValueOf(Config()).Elem(), words[1])
+		if err == nil && leaf.Kind() == reflect.Bool {
+			return []string{"false", "true"}
+		}
 	}
-	return "cfg set ", partial, cfgFilterLeafPathPrefix(partial)
+	return nil
 }
 
-func bottomCLITabCompleteCfg(line string) (newLine string, bell bool) {
-	head, partial, matches := cfgTabMatches(line)
-	if len(matches) == 0 {
-		return line, true
-	}
-	if len(matches) == 1 {
-		return head + matches[0] + " ", false
-	}
-	common := bottomCLILongestCommonPrefix(matches)
-	if len(common) <= len(partial) {
-		return line, true
-	}
-	return head + common, false
-}
-
-// cfgTabChoices lists what Tab can not decide between on a cfg line. Paths are cut after the
-// part that is next, there are too many to show them whole.
-func cfgTabChoices(line string) []string {
-	_, partial, matches := cfgTabMatches(line)
-	if len(matches) < 2 {
-		return nil
-	}
+// cfgNextParts cuts paths after the part that comes next, there are too many to show whole.
+func cfgNextParts(partial string, paths []string) []string {
 	start := strings.LastIndexByte(partial, '.') + 1
 	seen := make(map[string]struct{})
 	var out []string
-	for _, match := range matches {
-		next, _, _ := strings.Cut(match[start:], ".")
+	for _, path := range paths {
+		next, _, _ := strings.Cut(path[start:], ".")
 		if _, ok := seen[next]; !ok {
 			seen[next] = struct{}{}
 			out = append(out, next)
 		}
 	}
 	return out
+}
+
+// cfgShow prints the settings that match.
+func cfgShow(w io.Writer, match func(path, line string) bool) (shown int) {
+	cfgLeafPathsRefresh()
+	root := reflect.ValueOf(Config()).Elem()
+	var out strings.Builder
+	for _, path := range cfgFilterLeafPathPrefix("") {
+		leaf, err := cfgNavigateSettable(root, path)
+		if err != nil {
+			continue
+		}
+		line := path + " = " + cfgListValue(path, leaf)
+		if match(path, line) {
+			out.WriteString(line + "\n")
+			shown++
+		}
+	}
+	_, _ = io.WriteString(w, out.String())
+	return shown
+}
+
+// cfgDiff prints what cfg save would change in the file.
+func cfgDiff(w io.Writer) error {
+	paths := cfgUnsavedPaths()
+	data, err := os.ReadFile(strings.TrimSpace(ConfigXMLFile))
+	if err != nil {
+		return err
+	}
+	_, inFile, err := cfgParseLeaves(string(data))
+	if err != nil {
+		return err
+	}
+	config := Config()
+	changes := 0
+	for _, path := range paths {
+		if err := cfgSameLists(config, inFile, path); err != nil {
+			fmt.Fprintf(w, "%s: %v\n", path, err)
+			changes++
+			continue
+		}
+		now, err := cfgNavigateSettable(reflect.ValueOf(config).Elem(), path)
+		if err != nil {
+			continue
+		}
+		filed := "(not in the file)"
+		if old, err := cfgNavigateSettable(reflect.ValueOf(inFile).Elem(), path); err == nil {
+			if cfgXMLValue(old) == cfgXMLValue(now) {
+				continue
+			}
+			filed = cfgListValue(path, old)
+		}
+		fmt.Fprintf(w, "%s: %s -> %s\n", path, filed, cfgListValue(path, now))
+		changes++
+	}
+	if changes == 0 {
+		fmt.Fprintln(w, "No unsaved changes.")
+	}
+	return nil
 }
 
 func restartTalkkonnectProcess() error {
@@ -458,38 +506,44 @@ func bottomCLIHandleCfgLine(w io.Writer, line string) {
 		return
 	}
 	if len(parts) < 2 {
-		fmt.Fprintln(w, "Usage: cfg keys|list|set <path> <value>|save|restart")
+		fmt.Fprintln(w, cfgCLIUsage)
 		return
 	}
 	sub := strings.ToLower(parts[1])
 	switch sub {
-	case "keys", "help", "h", "?":
-		cfgLeafPathsRefresh()
-		fmt.Fprintf(w, "%d configurable leaf paths (dot-separated XML tag names, lowercase). Examples:\n", len(cfgLeafPaths))
+	case "help", "h", "?":
+		fmt.Fprintln(w, cfgCLIUsage)
+	case "keys":
+		paths := cfgFilterLeafPathPrefix("")
+		fmt.Fprintf(w, "%d configurable leaf paths (dot-separated XML tag names, lowercase). Examples:\n", len(paths))
 		fmt.Fprintf(w, "  cfg set global.software.settings.loglevel debug\n")
 		fmt.Fprintf(w, "  cfg set accounts.account.0.username mycall\n")
 		fmt.Fprintln(w, "Note: some runtime data (e.g. account slices filled at startup) updates fully after cfg restart.")
 		max := 40
-		for i, p := range cfgLeafPaths {
+		for i, p := range paths {
 			if i >= max {
-				fmt.Fprintf(w, "... and %d more (Tab-complete after: cfg set )\n", len(cfgLeafPaths)-max)
+				fmt.Fprintf(w, "... and %d more (Tab-complete after: cfg set )\n", len(paths)-max)
 				break
 			}
 			fmt.Fprintln(w, p)
 		}
 	case "list", "show", "l":
-		cfgLeafPathsRefresh()
-		max := 3000
-		for i, p := range cfgLeafPaths {
-			if i >= max {
-				fmt.Fprintf(w, "... truncated (%d paths total)\n", len(cfgLeafPaths))
-				break
-			}
-			dst, err := cfgNavigateSettable(reflect.ValueOf(Config()).Elem(), p)
-			if err != nil {
-				continue
-			}
-			fmt.Fprintf(w, "%s = %v\n", p, cfgListValue(p, dst))
+		text := strings.ToLower(strings.Join(parts[2:], " "))
+		if cfgShow(w, func(_, line string) bool { return strings.Contains(strings.ToLower(line), text) }) == 0 {
+			fmt.Fprintf(w, "No setting with %q\n", text)
+		}
+	case "get":
+		if len(parts) != 3 {
+			fmt.Fprintln(w, "Usage: cfg get <dotted.path>")
+			return
+		}
+		want := strings.TrimSuffix(strings.ToLower(parts[2]), ".")
+		if cfgShow(w, func(path, _ string) bool { return path == want || strings.HasPrefix(path, want+".") }) == 0 {
+			fmt.Fprintf(w, "cfg get: no setting %q, Tab completes them and cfg list %s searches\n", parts[2], parts[2])
+		}
+	case "diff":
+		if err := cfgDiff(w); err != nil {
+			fmt.Fprintf(w, "cfg diff: %v\n", err)
 		}
 	case "set":
 		tail := cfgExtractAfterCfgSetCI(line)
@@ -543,12 +597,19 @@ func bottomCLIHandleCfgLine(w io.Writer, line string) {
 // cfgListValue is the value for the screen, which also goes to remote consoles.
 func cfgListValue(path string, v reflect.Value) string {
 	value := formatCfgLeafValue(v)
-	for _, seg := range strings.Split(path, ".") {
-		if strings.HasSuffix(seg, "password") || seg == "token" {
-			return maskPassword(value)
-		}
+	if cfgSecretPath(path) {
+		return maskPassword(value)
 	}
 	return hideURLPassword(value)
+}
+
+func cfgSecretPath(path string) bool {
+	for _, seg := range strings.Split(path, ".") {
+		if strings.HasSuffix(seg, "password") || seg == "token" {
+			return true
+		}
+	}
+	return false
 }
 
 func formatCfgLeafValue(v reflect.Value) string {

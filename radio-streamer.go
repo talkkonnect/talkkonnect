@@ -15,8 +15,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -208,6 +210,29 @@ type internetRadioMgr struct {
 	inhibitRetries bool
 	failures       int          // in a row, each makes the wait for the next retry longer
 	transmitting   *atomic.Bool // of the unit, nil before its first transmission
+	playback       irPlayback   // what the player was last started with
+}
+
+// irPlayback is everything the player is started with.
+type irPlayback struct {
+	url                 string
+	gain                float64
+	alsaDevice          string
+	ffmpegPath          string
+	useYtDlp            bool
+	ytDlpPath, ytFormat string
+}
+
+func (ir *internetRadioMgr) playbackLocked() irPlayback {
+	st := ir.stations[ir.currentIdx]
+	return irPlayback{st.url, ir.computeGainLocked(ir.ducking), irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat()}
+}
+
+// startPlayerLocked replaces the player by one for the current station.
+func (ir *internetRadioMgr) startPlayerLocked() {
+	p := ir.playbackLocked()
+	ir.playback = p
+	ir.ff.start(p.url, p.gain, p.alsaDevice, p.ffmpegPath, p.useYtDlp, p.ytDlpPath, p.ytFormat, ir.makeExitHandler())
 }
 
 var ir internetRadioMgr
@@ -216,7 +241,7 @@ func irDefaultStations() []irStation {
 	return []irStation{
 		{"comedy", "https://listen.181fm.com/181-comedy_128k.mp3", 0, ""},
 		{"WBEZ 91.5", "http://stream.wbez.org/wbez128.mp3", 0, ""},
-		{"WGN", "http://provisioning.streamtheworld.com/pls/WGNPLUSAM.pls", 0, ""},
+		{"NPR News", "https://npr-ice.streamguys1.com/live.mp3", 0, ""},
 	}
 }
 
@@ -235,16 +260,33 @@ func irLoadStationList() []irStation {
 	return out
 }
 
+// irFindStation returns where the station selected before a reload is now. It may have been
+// moved, renamed or given another address. Without it the first station is selected.
+func irFindStation(stations []irStation, selected irStation, idx int) int {
+	for _, same := range []func(irStation) bool{
+		func(st irStation) bool { return st.name == selected.name && st.url == selected.url },
+		func(st irStation) bool { return st.name == selected.name && st.name != "" },
+		func(st irStation) bool { return st.url == selected.url },
+	} {
+		if idx < len(stations) && same(stations[idx]) { // there may be several
+			return idx
+		}
+		if found := slices.IndexFunc(stations, same); found >= 0 {
+			return found
+		}
+	}
+	return 0
+}
+
 func internetRadioConfigureFromXML() {
 	ir.mu.Lock()
 	defer ir.mu.Unlock()
+	var selected irStation
+	if ir.currentIdx < len(ir.stations) {
+		selected = ir.stations[ir.currentIdx]
+	}
 	ir.stations = irLoadStationList()
-	if ir.gainTrim <= 0 {
-		ir.gainTrim = 1.0
-	}
-	if ir.currentIdx >= len(ir.stations) {
-		ir.currentIdx = 0
-	}
+	ir.currentIdx = irFindStation(ir.stations, selected, ir.currentIdx)
 	if !Config().Global.StreamingRadio.Enabled {
 		ir.cancelTimerLocked()
 		ir.cancelRetryLocked()
@@ -254,7 +296,19 @@ func internetRadioConfigureFromXML() {
 		ir.interrupted = false
 		ir.ducking = false
 		ir.manualPaused = false
-		ir.currentIdx = -1
+		return
+	}
+	if !ir.intentOn || ir.interrupted && !ir.ducking { // off, or paused and resumes with the new settings
+		return
+	}
+	if ir.playbackLocked() != ir.playback {
+		log.Println("info: internet radio restarts with the new settings")
+		ir.cancelRetryLocked()
+		ir.failures = 0
+		ir.startPlayerLocked()
+	}
+	if name := ir.stations[ir.currentIdx].name; !ir.ducking && name != selected.name {
+		internetRadioLCDNowPlaying(name)
 	}
 }
 
@@ -369,11 +423,36 @@ func (ir *internetRadioMgr) isTransmittingLocked() bool {
 	return ir.transmitting != nil && ir.transmitting.Load()
 }
 
-func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
-	master := float64(Config().Global.StreamingRadio.MasterVolume) / 100.0
-	if master <= 0 {
-		master = 0.5
+const (
+	irVolumeStep = 1.12
+	irMinTrim    = 0.2
+	irMaxTrim    = 4.0
+	irMaxGain    = 2.0 // more than 1 amplifies
+)
+
+func irMasterGain() float64 {
+	if master := Config().Global.StreamingRadio.MasterVolume; master > 0 {
+		return float64(master) / 100
 	}
+	return 0.5
+}
+
+// trimLocked is what volume up and down have changed MasterVolume by. It ends where the
+// gain does, so that every step can be heard.
+func (ir *internetRadioMgr) trimLocked() float64 {
+	if ir.gainTrim <= 0 {
+		ir.gainTrim = 1.0
+	}
+	ir.gainTrim = max(irMinTrim, min(ir.gainTrim, irMaxTrim, irMaxGain/irMasterGain()))
+	return ir.gainTrim
+}
+
+// volumeLocked is the volume in percent, MasterVolume until it is changed. More than 100 amplifies.
+func (ir *internetRadioMgr) volumeLocked() int {
+	return int(math.Round(irMasterGain() * ir.trimLocked() * 100))
+}
+
+func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
 	stVol := 1.0
 	if ir.currentIdx >= 0 && ir.currentIdx < len(ir.stations) {
 		v := ir.stations[ir.currentIdx].vol
@@ -381,10 +460,7 @@ func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
 			stVol = float64(v) / 100.0
 		}
 	}
-	if ir.gainTrim <= 0 {
-		ir.gainTrim = 1.0
-	}
-	g := master * stVol * ir.gainTrim
+	g := irMasterGain() * stVol * ir.trimLocked()
 	if duck {
 		dp := float64(Config().Global.StreamingRadio.DuckVolumePercent) / 100.0
 		if dp <= 0 || dp > 1 {
@@ -392,13 +468,7 @@ func (ir *internetRadioMgr) computeGainLocked(duck bool) float64 {
 		}
 		g *= dp
 	}
-	if g > 2.0 {
-		g = 2.0
-	}
-	if g < 0.00005 {
-		g = 0.00005
-	}
-	return g
+	return max(0.00005, min(g, irMaxGain))
 }
 
 func (ir *internetRadioMgr) applyInterruptLocked() {
@@ -410,12 +480,10 @@ func (ir *internetRadioMgr) applyInterruptLocked() {
 		if ir.currentIdx < 0 || ir.currentIdx >= len(ir.stations) {
 			return
 		}
-		g := ir.computeGainLocked(true)
 		ir.inhibitRetries = true
 		ir.ff.close()
 		ir.inhibitRetries = false
-		st := ir.stations[ir.currentIdx]
-		ir.ff.start(st.url, g, irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat(), ir.makeExitHandler())
+		ir.startPlayerLocked()
 		internetRadioLCDStatus("[Radio: Duck]")
 	default:
 		ir.ducking = false
@@ -497,12 +565,10 @@ func (ir *internetRadioMgr) resumePlaybackLocked() {
 	}
 	ir.interrupted = false
 	ir.ducking = false
-	g := ir.computeGainLocked(false)
 	ir.inhibitRetries = true
 	ir.ff.close()
 	ir.inhibitRetries = false
-	st := ir.stations[ir.currentIdx]
-	ir.ff.start(st.url, g, irAlsaDevice(), irFFmpegPath(), irStationUsesYtDlp(st), irYtDlpPath(), irYtDlpFormat(), ir.makeExitHandler())
+	ir.startPlayerLocked()
 	internetRadioLCDNowPlaying(ir.stations[ir.currentIdx].name)
 }
 
@@ -570,7 +636,6 @@ func internetRadioQuickToggle(b *Talkkonnect) {
 		ir.inhibitRetries = true
 		ir.ff.close()
 		ir.inhibitRetries = false
-		ir.currentIdx = -1
 		internetRadioLCDStatus("[Radio: Off]")
 		return
 	}
@@ -638,35 +703,23 @@ func internetRadioPrevStation(b *Talkkonnect) {
 }
 
 func internetRadioVolUp() {
-	if !Config().Global.StreamingRadio.Enabled {
-		return
-	}
-	ir.mu.Lock()
-	defer ir.mu.Unlock()
-	if ir.gainTrim <= 0 {
-		ir.gainTrim = 1.0
-	}
-	ir.gainTrim *= 1.12
-	if ir.gainTrim > 4.0 {
-		ir.gainTrim = 4.0
-	}
-	if ir.intentOn && !ir.interrupted && ir.ff.playing() {
-		ir.resumePlaybackLocked()
-	}
+	internetRadioChangeVolume(irVolumeStep)
 }
 
 func internetRadioVolDown() {
+	internetRadioChangeVolume(1 / irVolumeStep)
+}
+
+func internetRadioChangeVolume(factor float64) {
 	if !Config().Global.StreamingRadio.Enabled {
 		return
 	}
 	ir.mu.Lock()
 	defer ir.mu.Unlock()
-	if ir.gainTrim <= 0 {
-		ir.gainTrim = 1.0
-	}
-	ir.gainTrim /= 1.12
-	if ir.gainTrim < 0.2 {
-		ir.gainTrim = 0.2
+	before := ir.trimLocked()
+	ir.gainTrim *= factor
+	if ir.trimLocked() == before {
+		return // at the limit, do not interrupt the station for nothing
 	}
 	if ir.intentOn && !ir.interrupted && ir.ff.playing() {
 		ir.resumePlaybackLocked()
@@ -698,14 +751,19 @@ func internetRadioLCDStatus(status string) {
 	}
 }
 
+// irShortName shortens a station name for the screens, by letters and not by bytes.
+func irShortName(name string) string {
+	if letters := []rune(name); len(letters) > 20 {
+		return string(letters[:17]) + "..."
+	}
+	return name
+}
+
 func internetRadioLCDNowPlaying(name string) {
 	if Config().Global.Hardware.TargetBoard != "rpi" {
 		return
 	}
-	line := name
-	if len(line) > 20 {
-		line = line[:17] + "..."
-	}
+	line := irShortName(name)
 	if OLEDEnabled {
 		oledDisplay(false, 6, OLEDStartColumn, "[FM] "+line)
 	}
@@ -744,16 +802,7 @@ func InternetRadioStatusSnapshot() InternetRadioStatus {
 		st.StationName = ir.stations[ir.currentIdx].name
 	}
 
-	if ir.gainTrim <= 0 {
-		ir.gainTrim = 1.0
-	}
-	st.Volume = int((ir.gainTrim / 4.0) * 100)
-	if st.Volume > 100 {
-		st.Volume = 100
-	}
-	if st.Volume < 0 {
-		st.Volume = 0
-	}
+	st.Volume = ir.volumeLocked()
 
 	switch {
 	case !ir.intentOn:
@@ -793,8 +842,6 @@ func internetRadioReply(action string) {
 		state = "STARTING"
 	}
 
-	// Switching the radio off clears the current station, so there is no station
-	// to name - report the state on its own.
 	if st.StationIndex < 0 || st.StationIndex >= st.StationCount {
 		sshRemoteReplyF("%s: %s - %d station(s) configured\n", action, state, st.StationCount)
 		return

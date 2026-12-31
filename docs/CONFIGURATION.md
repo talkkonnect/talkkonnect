@@ -1571,7 +1571,7 @@ names** in this section — they differ from the rest of the file and are case-s
 | `<Enabled>` | bool | — | Element, not an attribute. |
 | `<InterruptionMode>` | `stop`, `pause`, `duck` | `stop` | What happens to the radio when Mumble audio arrives. `duck` lowers it to `<DuckVolumePercent>`. Invalid values warn and fall back to `stop`. |
 | `<AutoResumeDelay>` | seconds | `15` | Silence after which the radio resumes, counted from the end of the last voice or transmission. Users in `<ignoreuser>` do not interrupt the radio. `0` or negative becomes 15. |
-| `<MasterVolume>` | 1–100 | `50` | Out-of-range warns and resets to 50. |
+| `<MasterVolume>` | 1–100 | `50` | `radiovolup` and `radiovoldown` change it until the next restart, up to four times and at most 200%. Out-of-range warns and resets to 50. |
 | `<DuckVolumePercent>` | 1–100 | `10` | Volume while ducked. |
 | `<AlsaDevice>` | ALSA device | `default` | e.g. `plughw:1,0`. |
 | `<FFmpegPath>` | path | `/usr/bin/ffmpeg` | Required — this is the playback engine. |
@@ -1612,7 +1612,7 @@ cannot be parsed is reported and changes nothing.
 * `<printvariables>`, `<ttsmessages>`, `<ignoreuser>`
 * `<multicast>` (re-applied to the running sender)
 * `<panicfunction>`, `<keyboard>` commands
-* `<multimedia>`, `<Radio>` (internet radio is reconfigured)
+* `<multimedia>`, `<Radio>` (a playing station restarts only if its address, volume or player settings changed)
 
 **Requires a restart:** accounts and server list, all audio device settings, `<logging>`
 and `<logfilenameandpath>`, `<singleinstance>`, `<remotesshconsole>`,

@@ -124,6 +124,31 @@ func openBtnPullup(used *bool, pin uint, consumer string) *tkInputLine {
 	return l
 }
 
+func watchRadioButton(used *bool, pin uint, consumer string, press func()) {
+	if button := openBtnPullup(used, pin, consumer); button != nil {
+		go radioButtonLoop(used, button, press)
+	}
+}
+
+// radioButtonLoop calls press each time the button is pressed. The internet radio does not
+// need the Mumble server, so unlike the other buttons it also works while disconnected.
+func radioButtonLoop(used *bool, button *tkInputLine, press func()) {
+	var state uint
+	for {
+		if !*used {
+			time.Sleep(1 * time.Second)
+			continue
+		}
+		if level, err := button.Next(); err == nil && level != state {
+			state = level
+			if state != 1 {
+				press()
+				time.Sleep(150 * time.Millisecond)
+			}
+		}
+	}
+}
+
 // gpioSoCOutputSet must only be called from hardwareEventLoop (single owner of outLineByPin).
 func gpioSoCOutputSet(pin uint, levelHigh bool) error {
 	if gpiMainChip == "" {
@@ -246,29 +271,19 @@ var (
 	StreamButtonState uint
 
 	InternetRadioToggleUsed  bool
-	InternetRadioToggleBtn   *tkInputLine
 	InternetRadioTogglePin   uint
-	InternetRadioToggleState uint
 
 	InternetRadioNextUsed  bool
-	InternetRadioNextBtn   *tkInputLine
 	InternetRadioNextPin   uint
-	InternetRadioNextState uint
 
 	InternetRadioPrevUsed  bool
-	InternetRadioPrevBtn   *tkInputLine
 	InternetRadioPrevPin   uint
-	InternetRadioPrevState uint
 
 	InternetRadioVolUpUsed  bool
-	InternetRadioVolUpBtn   *tkInputLine
 	InternetRadioVolUpPin   uint
-	InternetRadioVolUpState uint
 
 	InternetRadioVolDownUsed  bool
-	InternetRadioVolDownBtn   *tkInputLine
 	InternetRadioVolDownPin   uint
-	InternetRadioVolDownState uint
 
 	CommentUsed        bool
 	CommentButton      *tkInputLine
@@ -858,116 +873,11 @@ func (b *Talkkonnect) initGPIO() {
 		}()
 	}
 
-	if InternetRadioToggleUsed {
-		InternetRadioToggleBtn = openBtnPullup(&InternetRadioToggleUsed, InternetRadioTogglePin, "talkkonnect:internetradiotoggle")
-	}
-	if InternetRadioToggleUsed {
-		go func() {
-			for {
-				if IsConnected.Load() && InternetRadioToggleUsed {
-					currentState, err := InternetRadioToggleBtn.Next()
-					if currentState != InternetRadioToggleState && err == nil {
-						InternetRadioToggleState = currentState
-						if InternetRadioToggleState != 1 {
-							log.Println("debug: Internet radio toggle pressed")
-							b.cmdInternetRadioToggle()
-							time.Sleep(150 * time.Millisecond)
-						}
-					}
-				} else {
-					time.Sleep(1 * time.Second)
-				}
-			}
-		}()
-	}
-
-	if InternetRadioNextUsed {
-		InternetRadioNextBtn = openBtnPullup(&InternetRadioNextUsed, InternetRadioNextPin, "talkkonnect:internetradiochannelup")
-	}
-	if InternetRadioNextUsed {
-		go func() {
-			for {
-				if IsConnected.Load() && InternetRadioNextUsed {
-					currentState, err := InternetRadioNextBtn.Next()
-					if currentState != InternetRadioNextState && err == nil {
-						InternetRadioNextState = currentState
-						if InternetRadioNextState != 1 {
-							b.cmdInternetRadioNext()
-							time.Sleep(150 * time.Millisecond)
-						}
-					}
-				} else {
-					time.Sleep(1 * time.Second)
-				}
-			}
-		}()
-	}
-
-	if InternetRadioPrevUsed {
-		InternetRadioPrevBtn = openBtnPullup(&InternetRadioPrevUsed, InternetRadioPrevPin, "talkkonnect:internetradiochanneldown")
-	}
-	if InternetRadioPrevUsed {
-		go func() {
-			for {
-				if IsConnected.Load() && InternetRadioPrevUsed {
-					currentState, err := InternetRadioPrevBtn.Next()
-					if currentState != InternetRadioPrevState && err == nil {
-						InternetRadioPrevState = currentState
-						if InternetRadioPrevState != 1 {
-							b.cmdInternetRadioPrev()
-							time.Sleep(150 * time.Millisecond)
-						}
-					}
-				} else {
-					time.Sleep(1 * time.Second)
-				}
-			}
-		}()
-	}
-
-	if InternetRadioVolUpUsed {
-		InternetRadioVolUpBtn = openBtnPullup(&InternetRadioVolUpUsed, InternetRadioVolUpPin, "talkkonnect:internetradiovolup")
-	}
-	if InternetRadioVolUpUsed {
-		go func() {
-			for {
-				if IsConnected.Load() && InternetRadioVolUpUsed {
-					currentState, err := InternetRadioVolUpBtn.Next()
-					if currentState != InternetRadioVolUpState && err == nil {
-						InternetRadioVolUpState = currentState
-						if InternetRadioVolUpState != 1 {
-							b.cmdInternetRadioVolUp()
-							time.Sleep(150 * time.Millisecond)
-						}
-					}
-				} else {
-					time.Sleep(1 * time.Second)
-				}
-			}
-		}()
-	}
-
-	if InternetRadioVolDownUsed {
-		InternetRadioVolDownBtn = openBtnPullup(&InternetRadioVolDownUsed, InternetRadioVolDownPin, "talkkonnect:internetradiovoldown")
-	}
-	if InternetRadioVolDownUsed {
-		go func() {
-			for {
-				if IsConnected.Load() && InternetRadioVolDownUsed {
-					currentState, err := InternetRadioVolDownBtn.Next()
-					if currentState != InternetRadioVolDownState && err == nil {
-						InternetRadioVolDownState = currentState
-						if InternetRadioVolDownState != 1 {
-							b.cmdInternetRadioVolDown()
-							time.Sleep(150 * time.Millisecond)
-						}
-					}
-				} else {
-					time.Sleep(1 * time.Second)
-				}
-			}
-		}()
-	}
+	watchRadioButton(&InternetRadioToggleUsed, InternetRadioTogglePin, "talkkonnect:internetradiotoggle", b.cmdInternetRadioToggle)
+	watchRadioButton(&InternetRadioNextUsed, InternetRadioNextPin, "talkkonnect:internetradiochannelup", b.cmdInternetRadioNext)
+	watchRadioButton(&InternetRadioPrevUsed, InternetRadioPrevPin, "talkkonnect:internetradiochanneldown", b.cmdInternetRadioPrev)
+	watchRadioButton(&InternetRadioVolUpUsed, InternetRadioVolUpPin, "talkkonnect:internetradiovolup", b.cmdInternetRadioVolUp)
+	watchRadioButton(&InternetRadioVolDownUsed, InternetRadioVolDownPin, "talkkonnect:internetradiovoldown", b.cmdInternetRadioVolDown)
 
 	if RotaryUsed {
 		steps, err := watchRotary(RotaryAPin, RotaryBPin)

@@ -31,11 +31,20 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.13"
+	talkkonnectVersion  string = "4.24.14"
 	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.14
+the internet radio comes back on the station it was switched off at, it went back to the first one
+a config reload applies a new address or volume to the playing station, and keeps the station when the list is reordered
+the internet radio volume is shown in percent of full volume, mastervolume until it is changed and 200 at most. It
+showed 25 for the normal volume. Every step of volume up and down now changes something
+the gpio buttons of the internet radio also work while the mumble server is not connected
+long station names are shortened by letters, not in the middle of one
+npr news replaces wgn in the built-in stations, which no longer had a stream
 
 version 4.24.13
 the internet radio no longer comes back during a long transmission, autoresumedelay counts from the end of it

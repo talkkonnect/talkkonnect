@@ -421,6 +421,7 @@ func killSession() {
 	//c := exec.Command("reset")
 	//c.Stdout = os.Stdout
 	//c.Run()
+	runAtExit()
 	os.Exit(0)
 }
 

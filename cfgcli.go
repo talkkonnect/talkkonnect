@@ -9,7 +9,6 @@
 package talkkonnect
 
 import (
-	"encoding/xml"
 	"fmt"
 	"io"
 	"log"
@@ -114,64 +113,6 @@ func cfgIsLeafPath(p string) bool {
 	cfgLeafPathsRefresh()
 	_, ok := cfgLeafPathSet[strings.ToLower(strings.TrimSpace(p))]
 	return ok
-}
-
-func cfgDistinctFirstPathSegments() []string {
-	cfgLeafPathsRefresh()
-	seen := make(map[string]struct{})
-	var out []string
-	for _, leaf := range cfgLeafPaths {
-		i := strings.IndexByte(leaf, '.')
-		seg := leaf
-		if i >= 0 {
-			seg = leaf[:i]
-		}
-		if seg == "" {
-			continue
-		}
-		if _, ok := seen[seg]; !ok {
-			seen[seg] = struct{}{}
-			out = append(out, seg)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func cfgDistinctFollowingPathPrefixes(pathSoFar string) []string {
-	cfgLeafPathsRefresh()
-	pathSoFar = strings.Trim(strings.ToLower(strings.TrimSpace(pathSoFar)), ".")
-	if pathSoFar == "" {
-		return cfgDistinctFirstPathSegments()
-	}
-	needle := pathSoFar + "."
-	seen := make(map[string]struct{})
-	var out []string
-	for _, leaf := range cfgLeafPaths {
-		low := strings.ToLower(leaf)
-		if !strings.HasPrefix(low, needle) {
-			continue
-		}
-		rest := leaf[len(needle):]
-		if rest == "" {
-			continue
-		}
-		dot := strings.IndexByte(rest, '.')
-		seg := rest
-		if dot >= 0 {
-			seg = rest[:dot]
-		}
-		if seg == "" {
-			continue
-		}
-		full := pathSoFar + "." + seg
-		if _, ok := seen[full]; !ok {
-			seen[full] = struct{}{}
-			out = append(out, full)
-		}
-	}
-	sort.Strings(out)
-	return out
 }
 
 func cfgFilterLeafPathPrefix(lowPrefix string) []string {
@@ -379,6 +320,7 @@ func cfgSetPathValue(path, value string) error {
 		return err
 	}
 	low := strings.ToLower(path)
+	cfgMarkUnsaved(low)
 	if strings.HasSuffix(low, ".loglevel") || low == "loglevel" {
 		ApplyCologMinLevelFromConfig()
 	}
@@ -405,144 +347,67 @@ func cfgSetSplitPathValue(tail string) (path, value string) {
 	return strings.TrimSpace(tail[:i]), strings.TrimSpace(tail[i+1:])
 }
 
-func bottomCLITabCompleteCfg(trimmedLine string) (newLine string, bell bool) {
-	trailingSpace := len(trimmedLine) > 0 && (trimmedLine[len(trimmedLine)-1] == ' ' || trimmedLine[len(trimmedLine)-1] == '\t')
-	lineTR := strings.TrimRight(trimmedLine, " \t")
-	low := strings.ToLower(lineTR)
-
-	cfgSubs := []string{"help", "keys", "list", "restart", "save", "set"}
-
-	var matches []string
-	addSpace := false
-
+// cfgTabMatches splits a cfg line into what stays and the word being completed, and returns
+// the words that fit there: subcommands, or whole paths after "cfg set".
+func cfgTabMatches(line string) (head, partial string, matches []string) {
+	fields := strings.Fields(line)
+	if len(fields) == 0 || !strings.EqualFold(fields[0], "cfg") {
+		return line, "", nil
+	}
+	if strings.HasSuffix(line, " ") || strings.HasSuffix(line, "\t") {
+		fields = append(fields, "") // a new word is started
+	}
 	switch {
-	case strings.HasPrefix(low, "cfg set"):
-		tail := cfgExtractAfterCfgSetCI(lineTR)
-		pathPart, valPart := cfgSetSplitPathValue(tail)
-		if valPart != "" {
-			return trimmedLine, true
-		}
-		if trailingSpace {
-			switch {
-			case pathPart == "":
-				matches = cfgDistinctFirstPathSegments()
-			case cfgIsLeafPath(pathPart):
-				return trimmedLine, true
-			default:
-				matches = cfgDistinctFollowingPathPrefixes(pathPart)
-			}
-		} else {
-			if pathPart == "" {
-				matches = cfgDistinctFirstPathSegments()
-			} else {
-				matches = cfgFilterLeafPathPrefix(strings.ToLower(pathPart))
-			}
-		}
-	case strings.HasPrefix(low, "cfg"):
-		fields := strings.Fields(lineTR)
-		switch {
-		case len(fields) == 1 && trailingSpace:
-			matches = cfgSubs
-		case len(fields) == 1 && !trailingSpace:
-			p := strings.TrimSpace(strings.TrimPrefix(low, "cfg"))
-			if p == "" {
-				matches = cfgSubs
-			} else {
-				for _, s := range cfgSubs {
-					if strings.HasPrefix(s, p) {
-						matches = append(matches, s)
-					}
-				}
-			}
-		case len(fields) == 2 && trailingSpace && strings.EqualFold(fields[1], "set"):
-			matches = cfgDistinctFirstPathSegments()
-		case len(fields) == 2 && !trailingSpace:
-			p := strings.ToLower(fields[1])
-			for _, s := range cfgSubs {
-				if strings.HasPrefix(s, p) {
-					matches = append(matches, s)
-				}
-			}
-		default:
-			return trimmedLine, true
-		}
+	case len(fields) == 1:
+		return "", fields[0], []string{"cfg"}
+	case len(fields) == 2:
+		partial = strings.ToLower(fields[1])
+		return "cfg ", partial, bottomCLIFilterPrefixLower([]string{"help", "keys", "list", "restart", "save", "set"}, partial)
+	case !strings.EqualFold(fields[1], "set"):
+		return line, "", nil
+	case len(fields) == 4 && fields[3] == "" && !cfgIsLeafPath(fields[2]):
+		partial = strings.TrimSuffix(strings.ToLower(fields[2]), ".") + "." // a space after a part of a path
+	case len(fields) == 3:
+		partial = strings.ToLower(fields[2])
 	default:
-		return trimmedLine, true
+		return line, "", nil // at the value
 	}
-
-	if len(matches) == 0 {
-		return trimmedLine, true
-	}
-
-	var pick string
-	if len(matches) == 1 {
-		pick = matches[0]
-		if strings.HasPrefix(low, "cfg set") {
-			addSpace = cfgIsLeafPath(pick)
-		} else {
-			addSpace = true
-		}
-	} else {
-		pick = bottomCLILongestCommonPrefix(matches)
-		if strings.HasPrefix(low, "cfg set") && !trailingSpace {
-			tail := cfgExtractAfterCfgSetCI(lineTR)
-			pathPart, _ := cfgSetSplitPathValue(tail)
-			lp := strings.ToLower(pathPart)
-			if !strings.HasPrefix(strings.ToLower(pick), lp) || len(strings.ToLower(pick)) == len(lp) {
-				return trimmedLine, true
-			}
-		}
-		addSpace = false
-	}
-
-	if strings.HasPrefix(low, "cfg set") {
-		idx := strings.Index(strings.ToLower(lineTR), "cfg set ")
-		if idx < 0 {
-			return trimmedLine, true
-		}
-		pre := lineTR[:idx+len("cfg set ")]
-		suffix := pick
-		if addSpace {
-			suffix += " "
-		}
-		return pre + suffix, false
-	}
-
-	fields := strings.Fields(lineTR)
-	if len(fields) == 1 && trailingSpace {
-		return fields[0] + " " + pick + " ", false
-	}
-	if len(fields) == 1 && !trailingSpace {
-		return fields[0] + " " + pick + " ", false
-	}
-	if len(fields) == 2 && trailingSpace && strings.EqualFold(fields[1], "set") {
-		return fields[0] + " " + fields[1] + " " + pick + " ", false
-	}
-	if len(fields) == 2 && !trailingSpace {
-		return fields[0] + " " + pick + " ", false
-	}
-	return trimmedLine, true
+	return "cfg set ", partial, cfgFilterLeafPathPrefix(partial)
 }
 
-func saveTalkkonnectXMLConfig() error {
-	p := strings.TrimSpace(ConfigXMLFile)
-	if p == "" {
-		return fmt.Errorf("config file path is empty")
+func bottomCLITabCompleteCfg(line string) (newLine string, bell bool) {
+	head, partial, matches := cfgTabMatches(line)
+	if len(matches) == 0 {
+		return line, true
 	}
-	data, err := xml.MarshalIndent(Config(), "", "  ")
-	if err != nil {
-		return err
+	if len(matches) == 1 {
+		return head + matches[0] + " ", false
 	}
-	out := append([]byte(xml.Header), data...)
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, out, 0644); err != nil {
-		return err
+	common := bottomCLILongestCommonPrefix(matches)
+	if len(common) <= len(partial) {
+		return line, true
 	}
-	if err := os.Rename(tmp, p); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	return head + common, false
+}
+
+// cfgTabChoices lists what Tab can not decide between on a cfg line. Paths are cut after the
+// part that is next, there are too many to show them whole.
+func cfgTabChoices(line string) []string {
+	_, partial, matches := cfgTabMatches(line)
+	if len(matches) < 2 {
+		return nil
 	}
-	return nil
+	start := strings.LastIndexByte(partial, '.') + 1
+	seen := make(map[string]struct{})
+	var out []string
+	for _, match := range matches {
+		next, _, _ := strings.Cut(match[start:], ".")
+		if _, ok := seen[next]; !ok {
+			seen[next] = struct{}{}
+			out = append(out, next)
+		}
+	}
+	return out
 }
 
 func restartTalkkonnectProcess() error {
@@ -554,6 +419,7 @@ func restartTalkkonnectProcess() error {
 	if err != nil {
 		return err
 	}
+	runAtExit() // exec does not return
 	args := append([]string{self}, os.Args[1:]...)
 	env := os.Environ()
 	return syscall.Exec(self, args, env)
@@ -623,7 +489,7 @@ func bottomCLIHandleCfgLine(w io.Writer, line string) {
 			if err != nil {
 				continue
 			}
-			fmt.Fprintf(w, "%s = %v\n", p, formatCfgLeafValue(dst))
+			fmt.Fprintf(w, "%s = %v\n", p, cfgListValue(p, dst))
 		}
 	case "set":
 		tail := cfgExtractAfterCfgSetCI(line)
@@ -641,12 +507,24 @@ func bottomCLIHandleCfgLine(w io.Writer, line string) {
 		fmt.Fprintf(w, "Set %q OK (in memory). Use \"cfg save\" to write %s\n", path, ConfigXMLFile)
 		log.Printf("info: cfg set %q", path)
 	case "save", "write":
-		if err := saveTalkkonnectXMLConfig(); err != nil {
+		saved, failed, err := cfgSave()
+		if err != nil {
 			fmt.Fprintf(w, "cfg save: %v\n", err)
 			log.Printf("warn: cfg save: %v", err)
 			return
 		}
-		fmt.Fprintf(w, "Configuration saved to %q\n", ConfigXMLFile)
+		for path, err := range failed {
+			fmt.Fprintf(w, "Not saved: %s: %v\n", path, err)
+			log.Printf("warn: cfg save: %s not saved: %v", path, err)
+		}
+		if len(saved) == 0 {
+			if len(failed) > 0 {
+				return
+			}
+			fmt.Fprintf(w, "Nothing to save, %s already has every value changed with cfg set\n", ConfigXMLFile)
+			return
+		}
+		fmt.Fprintf(w, "Saved to %s (previous contents in %s.bak): %s\n", ConfigXMLFile, ConfigXMLFile, strings.Join(saved, ", "))
 		log.Printf("info: cfg save wrote %q", ConfigXMLFile)
 	case "restart", "reboot":
 		fmt.Fprintln(w, "Restarting: replacing process via exec (same binary and arguments).")
@@ -660,6 +538,17 @@ func bottomCLIHandleCfgLine(w io.Writer, line string) {
 	default:
 		fmt.Fprintf(w, "Unknown cfg subcommand %q. Try: cfg keys\n", parts[1])
 	}
+}
+
+// cfgListValue is the value for the screen, which also goes to remote consoles.
+func cfgListValue(path string, v reflect.Value) string {
+	value := formatCfgLeafValue(v)
+	for _, seg := range strings.Split(path, ".") {
+		if strings.HasSuffix(seg, "password") || seg == "token" {
+			return maskPassword(value)
+		}
+	}
+	return hideURLPassword(value)
 }
 
 func formatCfgLeafValue(v reflect.Value) string {

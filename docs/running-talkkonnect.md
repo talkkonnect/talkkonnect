@@ -61,7 +61,8 @@ Command line flags:
 | `-config` | `/home/talkkonnect/gocode/src/github.com/talkkonnect/talkkonnect/talkkonnect.xml` | Full path to the XML config. This is the **only** file talKKonnect reads |
 | `-serverindex` | `0` | Start on account index *n* of the `default="true"` accounts |
 | `-daemon` | `false` | Detach and run headless, writing `talkkonnect-daemon.pid` and `talkkonnect-daemon.log` in the working directory |
-| `-cpuprofile`, `-memprofile` | — | Write a pprof profile to the named file |
+| `-cpuprofile`, `-memprofile` | — | Write a pprof profile to the named file when talKKonnect ends |
+| `-version` | — | Print the version and exit |
 | `-help` | — | Usage summary |
 
 ### Running unattended
@@ -148,7 +149,7 @@ Type `?`, `help` or `menu` at the prompt for this banner:
   a  List API commands (log) b  Playback/stop stream      d  Dump XML config
   e  Send email              g  GPS position              h  XML config checker (sanity)
   l  Clear screen (LCD/OLED) m  Radio channel (+)         n  Radio channel (-)
-  o  Ping servers            p  Panic simulation          q  Repeat TX loop test
+  o  Ping servers            p  Panic simulation          k  Repeat TX loop test
   r  Scan channels (on/off)  s  Thanks/acknowledge        t  Show uptime
   u  Display version         v  Online radio on/off       w  Dump XML config
   x  Previous server         z  Next server
@@ -195,11 +196,11 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `e` | Send the SMTP alert email |
 | `g` | Request and show the GPS position |
 | `h` | Re-run the XML config sanity checker |
+| `k` | Repeat TX loop test |
 | `l` | Clear the terminal, LCD and OLED |
 | `m` `n` | SA818 radio module channel up / down |
 | `o` | Ping the configured servers |
 | `p` | Panic simulation |
-| `q` | Repeat TX loop test |
 | `r` | Channel scan on / off |
 | `s` | Thanks and acknowledgements screen |
 | `u` | Show version, and whether a newer release exists |
@@ -215,7 +216,7 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `q` / `quit` / `exit` | Close the CLI, leaving talKKonnect running |
 | `...` | Shut talKKonnect down (SIGTERM) |
 | `clearhist` | Clear the command history |
-| `cfg keys` / `cfg list` / `cfg set <path> <value>` / `cfg save` / `cfg restart` | Read and change any setting in the running config by dotted path, e.g. `cfg set global.software.settings.loglevel debug`. `cfg save` writes it back to `talkkonnect.xml`, `cfg restart` re-execs |
+| `cfg keys` / `cfg list` / `cfg set <path> <value>` / `cfg save` / `cfg restart` | Read and change any setting in the running config by dotted path, e.g. `cfg set global.software.settings.loglevel debug`. `cfg save` writes the changed values back to `talkkonnect.xml`, `cfg restart` re-execs |
 | `vt …` | Voice targets — see [Voice Targets and the vt Command](#voice-targets-and-the-vt-command) |
 | `mc …` | Multicast output — see [The Multicast Section](#the-multicast-section-rtp-to-ip-speakers-and-sip-phones) |
 | any HTTP API action name | Typed directly, e.g. `announcement main_announcement`, `voicetargetset 3`, `joinchannel Root/Ops`, `showuptime`. These go through the same allow-list as the HTTP API, so the action must be enabled under `<http>` |
@@ -646,7 +647,7 @@ Core behaviour. All children are elements, not attributes. Audio device tags are
 | `<streamonstart>` / `<streamonstartafter>` | Start the configured stream automatically, this many **seconds** after connecting |
 | `<streamsendmessage>` | Post a channel text message when streaming starts |
 | `<txonstart>` / `<txonstartafter>` | Begin transmitting automatically, this many **seconds** after connecting |
-| `<repeattxtimes>` / `<repeattxdelay>` | Number of transmissions and the gap between them for the `q` repeat-TX loop test. `0` in either disables the loop |
+| `<repeattxtimes>` / `<repeattxdelay>` | Number of transmissions and the gap between them for the `k` repeat-TX loop test. `0` in either disables the loop |
 | `<simplexwithmute>` | Mute the speaker while transmitting — half-duplex radio behaviour, and what stops acoustic feedback on a single speaker-plus-mic build |
 | `<txcounter>` | Count and display PTT presses since startup, for debugging |
 | `<nextserverindex>` | Account index to connect to at startup, overriding `-serverindex`. Counting starts at 0 from the first `default="true"` account. Not less than the number of default accounts resets to `0` with a warning |
@@ -1935,6 +1936,10 @@ cfg set accounts.account.0.username mycall
 cfg save                                       # write back to talkkonnect.xml
 cfg restart                                    # re-exec talkkonnect
 ```
+
+`cfg save` writes only the values changed with `cfg set`, in place: comments, layout and file permissions
+stay, and the previous file is kept as `.bak`. What other commands switch on or off while running, such
+as `mc on` or `vox on`, is not saved. `cfg list` shows passwords and tokens as `****`.
 
 Some runtime data — notably the account slices built at startup — only takes full effect after
 `cfg restart`.

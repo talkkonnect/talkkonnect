@@ -31,11 +31,19 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.17"
+	talkkonnectVersion  string = "4.24.18"
 	talkkonnectReleased string = "31 DEC 2026"
 )
 
 /* Release Notes
+
+version 4.24.18
+a usb keyboard that is unplugged or missing at the start works again when it is plugged in, before only after a restart
+unplugging a keyboard while its ptt key is held stops transmitting
+soundinterfacepttkey stops transmitting on release on keyboards that repeat a held key, it stayed on
+pttkey transmits when it is pressed and not after the repeat delay, which cut off the first word, and also on devices
+that do not repeat a held key
+pressing another key while holding ptt no longer loses the release of ptt, nor does a slow command delay it
 
 version 4.24.17
 thai and other letters can be typed in the cli, before only english ones

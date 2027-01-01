@@ -26,13 +26,17 @@ section. For the HTTP API request/response format see [api.md](./api.md).
 ## Sample configurations
 
 Working configurations live in [sample-configs/](https://github.com/talkkonnect/talkkonnect/tree/main/sample-configs).
-Start from the one closest to your build and cut it down rather than writing a file from scratch:
+Start from `talkkonnect-sample-202612.xml`, or from the one closest to your build, rather than writing a file
+from scratch:
 
 | File | For |
 | --- | --- |
-| `talkkonnect-current-sample-config.xml` | The most current file, with every tag present — the one to diff against |
+| `talkkonnect-sample-202612.xml` | **Start here.** Every setting explained with examples, for version 4.24.20. Starts on a PC, VM or board, with everything that needs extra hardware switched off |
+| `talkkonnect-current-sample-config.xml` | An earlier complete file, for a Raspberry Pi with GPIO |
+| `talkkonnect-v4.xml` | Raspberry Pi with GPIO and USB keyboard |
 | `talkkonnect-v4-pc-x86.xml` | PC / VM / server, no GPIO (`targetboard="pc"`) |
 | `talkkonnect-v4-rpi4.xml` | Raspberry Pi 4 with GPIO, LCD/OLED |
+| `talkkonnect-version2-pc-nogpio.xml` | PC / VM / server, older layout |
 | `talkkonnect-version2-usb-gpio-example.xml` | USB sound card plus GPIO buttons and LEDs |
 | `talkkonnect-version2-respeaker.xml` | ReSpeaker HAT with LED strip |
 | `talkkonnect-version2-opi-internal-soundcard.xml` | Orange Pi with the internal sound card |
@@ -242,6 +246,8 @@ Thanks to Global Coders Co., Ltd. for their sponsorship
 | `vt …` | Voice targets — see [Voice Targets and the vt Command](#voice-targets-and-the-vt-command) |
 | `radio …` | Internet radio: `radio list`, `radio next`, `radio prev`, `radio on`, `radio off`, or a station by number or part of its name, e.g. `radio 2` or `radio news`. `radio volume` shows the volume, `radio volume up`, `radio volume down` and `radio volume 60` change it until the next restart — see [The Internet Radio Section](#the-internet-radio-section) |
 | `mc …` | Multicast output — see [The Multicast Section](#the-multicast-section-rtp-to-ip-speakers-and-sip-phones) |
+| `vox …` | Transmit by voice: `vox status`, `vox on`, `vox off`, `vox toggle` — see [Settings](#settings) |
+| `replay …` | Hear calls again: `replay`, `replay missed`, `replay list`, `replay stop` — see [Settings](#settings) |
 | any HTTP API action name | Typed directly, e.g. `announcement main_announcement`, `voicetargetset 3`, `joinchannel Root/Ops`, `showuptime`. These go through the same allow-list as the HTTP API, so the action must be enabled under `<http>` |
 
 Tab completes commands, `cfg` paths, voice target ids, and the names of online users, channels and radio
@@ -445,8 +451,7 @@ Ways to reload it:
 | Method | Effect |
 | --- | --- |
 | `h` at the prompt | Re-run the sanity checker against the in-memory config, changing nothing |
-| `Ctrl-B` on the terminal | Live reload — re-read the file and apply the reloadable subset ([see below](#live-reload--what-can-change-at-runtime)) |
-| `http://<host>:<port>/config` | Built-in web editor: checks the posted XML, saves it (keeping a `.bak`), then live-reloads it |
+| `http://<host>:<port>/config` | Built-in web editor: checks the posted XML, saves it (keeping a `.bak`), then live-reloads the reloadable subset ([see below](#live-reload--what-can-change-at-runtime)) |
 | `cfg set <path> <value>` | Change one leaf value at runtime; `cfg save` writes it back, `cfg restart` re-execs |
 | Restart the process | The only way to apply the hardware sections (GPIO, LCD/OLED, GPS, keyboard devices) |
 
@@ -691,6 +696,15 @@ Core behaviour. All children are elements, not attributes. Audio device tags are
 | `<txtimeoutsecs>` | Longest time that one transmission from the microphone may last, whatever started it (PTT, keyboard, web, MQTT, VOX, a radio or `<txonstart>`), so that a stuck PTT button cannot block the channel. Plays the `txtimeout` event sound. A button or key has to be released before it transmits again. `0` or missing is no limit. Panic alerts use `<txlocktimeoutsecs>` instead, and files, streams and announcements are not limited. |
 | `<voicebitratekbps>` | Most that is used to send voice, sounds and streams, `8` to `256` kbit/s. `0` or missing is `64`; `16` to `24` is enough for speech on a slow or metered link. The server's own limit applies if it is lower. Needs a restart |
 | `<listentochannelsonstart>` | Activate the account's `<listentochannels>` list at boot |
+
+**Voice processing.** All three are off unless enabled, and have their attributes in
+[CONFIGURATION.md §5.1](./CONFIGURATION.md#51-settings):
+
+| Tag | Notes |
+| --- | --- |
+| `<rxalc>` | Automatic level control, makes soft and loud talkers about equally loud on the speaker. `/rxalc` on the HTTP port shows it live |
+| `<txaudio>` | For the microphone: `<noisesuppression>`, `<agc>` and `<vox>`, which transmits by voice without PTT |
+| `<replay>` | Keeps the last calls in memory, to hear the last one or the missed ones again |
 
 Full detail: [CONFIGURATION.md §5.1](./CONFIGURATION.md#51-settings).
 
@@ -964,7 +978,7 @@ Stop Transmitting         http://{your-talkkonnect-ipaddress}:8080/?command=stop
 Play/Stop Stream          http://{your-talkkonnect-ipaddress}:8080/?command=playback
 Request GPS Position      http://{your-talkkonnect-ipaddress}:8080/?command=gpsposition
 Send Email                http://{your-talkkonnect-ipaddress}:8080/?command=sendemail
-Join a Channel            http://{your-talkkonnect-ipaddress}:8080/?command=joinchannel&channel=Root/Ops
+Join a Channel            http://{your-talkkonnect-ipaddress}:8080/?command=joinchannel&channel=Ops
 Set Voice Target          http://{your-talkkonnect-ipaddress}:8080/?command=voicetargetset&id=1
 Play an Announcement      http://{your-talkkonnect-ipaddress}:8080/?command=announcement&mediaid=main_announcement
 Multicast Toggle          http://{your-talkkonnect-ipaddress}:8080/?command=multicasttoggle
@@ -984,17 +998,21 @@ Built-in actions:
 `connnextserver`, `clearscreen`, `pingservers`, `panicsimulation`, `repeattxloop`, `scanchannels`,
 `thanks`, `showuptime`, `showversion`, `dumpxmlconfig`, `ttsannouncement`, `announcement`,
 `voicetargetset`, `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`, `radioprev`,
-`radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`, `listapi`.
+`radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`, `voxon`, `voxoff`,
+`voxtoggle`, `replaylast`, `replaymissed`, `replaystop`, `quanshengstatus`, `quanshengkeys`,
+`quanshengptton`, `quanshengpttoff`, `listapi`.
 
-Query parameters — all case-insensitive. The `funcparamname` attribute is documentation only; these
-names are what the server actually reads:
+Query parameters — all case-insensitive. An action that takes one needs `funcparamname="value"`,
+otherwise the parameter is not passed on and the action fails. For `mute`, `unmute` and `mute-toggle`,
+`funcparamname` is `mute`, `unmute` or `toggle`:
 
 | Parameter | Used by | Type |
 | --- | --- | --- |
 | `id` | `voicetargetset` | integer 0–30 |
-| `channel` | `joinchannel` | channel name or path |
+| `channel` | `joinchannel` | channel name, or the path below the root separated by commas |
 | `user` | `whisperuser` | username |
 | `volume` | `setrxvolume` | integer |
+| `keys` | `quanshengkeys` | keys to press, e.g. `145500` |
 | `mediaid` | `announcement` | `<multimedia>` profile id |
 | `ttsmessage` | `ttsannouncement` | text to speak |
 | `ttslocalplay`, `ttsplayintostream` | `ttsannouncement` | `true`/`false` |
@@ -1004,7 +1022,7 @@ names are what the server actually reads:
 
 ```bash
 curl "http://192.168.1.50:8080/?command=ttsannouncement&ttsmessage=Muster+at+gate+3&ttslocalplay=true"
-curl "http://192.168.1.50:8080/?command=joinchannel&channel=Root/Operations"
+curl "http://192.168.1.50:8080/?command=joinchannel&channel=Operations,North"
 ```
 
 The same listener serves the **XML config editor** at `/config`, which saves the posted file to disk
@@ -1113,6 +1131,7 @@ to `event/cameraman1` makes that unit's microphone louder.
 | `attention on` / `off` / `blink` | Drive the `attention` output pin — for example to get a user's attention |
 | `voicetargetset <0-30>` | Select a voice target slot |
 | `announcement <profileid>` | Play a `<multimedia>` profile |
+| `quanshengkeys <keys>` | Press keys on a Quansheng radio, e.g. `quanshengkeys 145500` |
 | `relay <0\|1\|2> on\|off\|pulse` | Switch the `relay0` / `relay1` / `relay2` output pin, e.g. `relay 1 pulse` to open an access-control door |
 | any other action, no arguments | Runs the command |
 
@@ -1126,7 +1145,9 @@ to `event/cameraman1` makes that unit's microphone louder.
 `previousserver`, `connnextserver`, `clearscreen`, `pingservers`, `panicsimulation`, `repeattxloop`,
 `scanchannels`, `thanks`, `showuptime`, `dumpxmlconfig`, `announcement`, `voicetargetset`,
 `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`, `radioprev`, `radiovolup`,
-`radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`, `attention`, `relay`.
+`radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`, `voxon`, `voxoff`, `voxtoggle`,
+`replaylast`, `replaymissed`, `replaystop`, `quanshengstatus`, `quanshengkeys`, `quanshengptton`,
+`quanshengpttoff`, `attention`, `relay`.
 
 `attention` and `relay` need the matching output pin defined under [`<pins>`](#pins).
 Relays are switched off when the Mumble connection is lost and when talkkonnect starts or stops.
@@ -1142,7 +1163,7 @@ Pure diagnostics: each flag controls whether that section is dumped to the log a
 `printpulse`, `printvolumebuttonstep`, `printheartbeat`, `printcomment`, `printlcd`, `printoled`,
 `printgps`, `printtraccar`, `printpanic`, `printusbkeyboard`, `printaudiorecord`, `printkeyboardmap`,
 `printradiomodule`, `printmultimedia`, `printmemorychannels`, `printpresetvoicetargets`,
-`printmulticast`.
+`printmulticast`, `printquansheng`.
 
 Turning these off is worth doing on a production unit — `printaccount` dumps account details, though
 passwords are masked. `<printlistentochannels>` is a string and is currently parsed but not consulted.
@@ -1400,7 +1421,7 @@ per [`<heartbeat>`](#the-heartbeat-section-output)), `backlight` (LCD backlight 
 
 > **More button names:** `listening`, `mqtt0`, `mqtt1`, `internetradiotoggle`,
 > `internetradiochannelup`, `internetradiochanneldown`, `internetradiovolup`,
-> `internetradiovoldown`, `tracking` and `vox`. `mqtt0` and `mqtt1` publish the
+> `internetradiovoldown`, `tracking`, `vox`, `replaylast` and `replaymissed`. `mqtt0` and `mqtt1` publish the
 > `<pubpayload>` items `0` and `1`.
 >
 > **`tracking`** pauses and resumes sending the position every `<trackintervalsecs>`, which has to
@@ -1792,6 +1813,14 @@ repeater controller. Channels are numbered and switched with the `m` / `n` keys 
 
 **Transmit only on frequencies you are licensed for.**
 
+#### The Quansheng Section (UV-K5 radio gateway)
+
+`<quansheng>` uses a Quansheng UV-K5 handheld as an RF gateway instead of an SA818 module. The radio needs
+the dock firmware, and the `qdock` program has to run. Mumble to radio (`<mumbletoradio>`) and radio to
+Mumble (`<radiotomumble>`) are switched on separately.
+
+[Setup and commands](./quansheng.md), [every tag](./CONFIGURATION.md#613-quansheng-uv-k5-radio-gateway).
+
 #### The AnalogRelays Section
 
 Drives relay output pins when traffic appears on a specific channel — for PA zones and sirens.
@@ -1960,21 +1989,21 @@ Full detail: [CONFIGURATION.md §8](./CONFIGURATION.md#8-globalradio-internet-st
 
 ## Live reload — what can change at runtime
 
-`Ctrl-B`, or a save from the `/config` web editor, re-reads the file but applies only an allow-list of
-settings. Everything else keeps its startup value until you restart.
+Saving in the `/config` web editor re-reads the file but applies only an allow-list of
+settings. The `Ctrl-B` key of earlier versions no longer exists. Everything else keeps its startup value until you restart.
 
 **Applied on live reload:** `<settings>` `loglevel`, `cancellablestream`, `streamsendmessage`,
-`repeattxtimes`, `repeattxdelay` and `simplexwithmute`; `<channelscan>`, `<beacon>`, `<tts>`,
+`repeattxtimes`, `repeattxdelay`, `simplexwithmute`, `txtimeoutsecs`, `<txaudio>` and `<replay>`; `<channelscan>`, `<beacon>`, `<tts>`,
 `<sounds>` (event sounds are re-preloaded); `<remotecontrol>` `<http enabled>` and its `<command>`
 list, `<configeditor>`, `<uistatus>`, `<networkacl>` and the MQTT `<commands>`; `<printvariables>`, `<ttsmessages>`,
 `<ignoreuser>`; `<multicast>` (re-applied to the running sender); `<panicfunction>`; `<keyboard>`
 commands; `<multimedia>`; `<Radio>`.
 
-**Requires a restart:** accounts and the server list, all audio device settings, `<logging>` and
+**Requires a restart:** accounts and the server list, all audio device settings, `<rxalc>`, `<logging>` and
 `<logfilenameandpath>`, `<singleinstance>`, `<remotesshconsole>`, `<autoprovisioning>`, `<smtp>`,
-`<memorychannels>`, `<presetvoicetargets>`, the MQTT `<settings>`, and **every** `<hardware>` section —
-GPIO, LCD, OLED, GPS, Traccar, USB keyboard devices, audio recording, the SA818 radio and analog
-relays.
+`<memorychannels>`, `<presetvoicetargets>`, the MQTT `<settings>`, and **every** other `<hardware>` section —
+GPIO, LCD, OLED, GPS, Traccar, USB keyboard devices, audio recording, the SA818 and Quansheng radios
+and analog relays.
 
 The `cfg` commands give finer-grained runtime edits:
 
@@ -2164,4 +2193,5 @@ reading the sanity-check output after each change.
 * [HTTP API](./api.md) — request and response format for every action
 * [Voice Targets (Whisper and Shout)](./voice-targets.md)
 * [Multicast to IP Speakers and SIP Phones](./multicast.md)
+* [Quansheng UV-K5 radio gateway](./quansheng.md)
 * [Functionality](./functionality.md) and [Hardware Builds](./hardware-builds.md)

@@ -13,11 +13,15 @@ Type `?`, `help` or `menu` at the prompt for the full banner. In short:
 | `2` `3` | Channel up / down |
 | `4` `5` `6` | Mute-unmute speaker, digital volume up / down |
 | `7` `8` | Start / stop transmitting |
-| `9` `0` | List online users, show uptime |
+| `9` `0` `t` | List online users, show uptime (`0` and `t` are the same) |
 | `r` `v` `b` | Channel scan on/off, online radio on/off, playback/stop stream |
-| `d` `h` `u` | Dump the XML config, run the config sanity checker, show the version |
+| `m` `n` | SA818 radio module channel up / down |
+| `x` `z` | Connect to the previous / next server |
+| `d` `w` `h` `u` | Dump the XML config (`d` and `w` are the same), run the config sanity checker, show the version |
 | `a` `o` `g` | List API commands, ping the configured servers, show the GPS position |
+| `e` `s` | Send the alert email, show the acknowledgements |
 | `k` | Repeat TX loop test |
+| `l` | Clear the LCD and OLED, and the terminal |
 | `c` / `clear` | Clear the screen and repaint the prompt |
 | `q` / `quit` | Close the CLI, leaving talKKonnect running |
 | `p` | Panic simulation, asks first |
@@ -26,7 +30,7 @@ Type `?`, `help` or `menu` at the prompt for the full banner. In short:
 Typed commands, with **Tab completion** throughout:
 
 * `help <command>` — explain one command
-* `log pause` / `log only <text>` / `log on` — hold the log back on this console while you read
+* `log pause` / `log only <text>` / `log on` / `log status` — hold the log back on this console while you read
 * `cfg get <path>` / `cfg list [text]` / `cfg set <path> <value>` / `cfg diff` / `cfg save` / `cfg restart` — read and change any
   setting in the running configuration by its dotted path, e.g.
   `cfg set global.software.settings.loglevel debug`. `cfg save` writes the

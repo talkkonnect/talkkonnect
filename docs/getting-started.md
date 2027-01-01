@@ -49,8 +49,9 @@ reinstall the system. A board with little memory, such as a Pi Zero 2 W, needs s
 sudo fallocate -l 2G /var/tkswap && sudo chmod 600 /var/tkswap && sudo mkswap /var/tkswap && sudo swapon /var/tkswap
 ```
 
-The whole run is logged to `/var/log/tk-install.log`. When it finishes you still need a configuration file — copy one of
-the [sample configs](https://github.com/talkkonnect/talkkonnect/tree/main/sample-configs) to the program directory as
+The whole run is logged to `/var/log/tk-install.log`. When it finishes you still need a configuration file — copy
+[`talkkonnect-sample-202612.xml`](../sample-configs/talkkonnect-sample-202612.xml), which explains every setting, or another
+of the [sample configs](../sample-configs/README.md) to the program directory as
 `talkkonnect.xml`, or run [`scripts/tk-post-install.sh`](../scripts/tk-post-install.sh), which asks for your
 Mumble server details and writes them into a default config. It keeps an existing `talkkonnect.xml` as
 `talkkonnect-<date>.xml`. See

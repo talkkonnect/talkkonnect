@@ -3,6 +3,8 @@
 ## Configuration
 * XML Granular configurability covering many flexible uses cases.
 * Centralized autoprovisioning for multiple talkkonnect devices from a centralized http provisioning server using XML delivery via http
+* Built-in web editor for the configuration at `/config`, which checks the file before it saves it
+* Settings can be changed while talkkonnect runs with the `cfg` commands of the [terminal](./terminal-cli.md)
 * Configurable choice of GPIO pins for each function on a variety of commercially available SBC boards
 
 ## GPIO and Hardware Support
@@ -17,14 +19,26 @@
 ## Remote Control Features
 Local or Remote Control via
 * GPIO Pins and Buttons
-* Locally attached USB keyboard
-* SSH, Console terminal
+* Locally attached USB keyboards, numpads and PTT handsets, several at once, which can be unplugged and plugged in again
+* SSH, Console terminal, with line editing, history and Tab completion
 * HTTP API and/or MQTT with Granular Configurable remote control commands, LED Control, Button Control, Relay Control
 
 ## Using talkkonnect As a Radio Gateway Interface
 * Communications bridge to interface external (otherwise not compatible) radio systems both over the air and over IP networks.
 * Interface to portable or base station radios (Beefing portable radios or UART radio boards).
 * Tone Based Repeater Opening Function with the ability to specify the tone frequency and duration in configuration.
+* SA818/DRA818 VHF/UHF module over a serial port
+* [Quansheng UV-K5 handheld](./quansheng.md) as a gateway in both directions, with its dock firmware and the qdock program
+
+## Voice and Audio
+Everything here is off until it is enabled in [`<settings>`](./CONFIGURATION.md#51-settings).
+* VOX, transmitting by voice without PTT
+* Noise suppression and automatic gain for the microphone
+* RX ALC, automatic level control which makes soft and loud talkers equally loud, with a live view at `/rxalc`
+* Instant replay of the last call, and of the calls missed while the speaker was muted
+* A time limit for transmissions, so that a stuck PTT button cannot block the channel
+* TX lockout, which refuses to transmit while somebody else is speaking
+* A limit for the voice bitrate on slow or metered links
 
 ## Extra Multimedia Features (IP-Speaker)
 * Full Duplex Support (No Audio Stuttering on Multiple people talking over each other)
@@ -32,6 +46,9 @@ Local or Remote Control via
 * Streaming Audio into the channel from locally stored media file or from internet stream by local or API Call
 * Announciator Support using Google TTS with Multi Language Support
 * Analog Relay Control By Listening Channel for PA Announcements
+* [Multicast output](./multicast.md) of the received audio to IP speakers and SIP phones
+* [Internet radio](./CONFIGURATION.md#8-globalradio-internet-streaming-radio) that stops, pauses or plays softer when somebody speaks
+* [Recording](./CONFIGURATION.md#610-audiorecordfunction) of the channel traffic, with an optional MySQL/MariaDB index
 
 ## Mumble And other Features
 * Shout and Whisper Support

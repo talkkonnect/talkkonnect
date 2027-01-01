@@ -19,11 +19,12 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Telemetry API — `GET /uistatus`](#telemetry-api--get-uistatus)
 * [Control API — `GET /?command=…`](#control-api--get-command)
 * [Config editor — `/config`](#config-editor--config)
+* [RX ALC — `/rxalc` and `/rxalc.json`](#rx-alc--rxalc-and-rxalcjson)
 * [Building a framebuffer screen client](#building-a-framebuffer-screen-client)
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.16.02**.
+Specification version: talkkonnect **4.24.20**.
 
 ---
 
@@ -35,6 +36,8 @@ Specification version: talkkonnect **4.16.02**.
 | `GET` | `/?command=<name>&…` | Execute one control command | `text/plain` | `<http>` listener |
 | `GET` | `/config` | XML configuration editor (HTML page) | `text/html` | `<http>` listener |
 | `POST` | `/config` | Save `talkkonnect.xml` and live-reload it | `text/html` | `<http>` listener |
+| `GET` | `/rxalc` | Live view of the [RX ALC](#rx-alc--rxalc-and-rxalcjson) for each talker (HTML page) | `text/html` | `<http>` listener |
+| `GET` | `/rxalc.json` | The same as JSON | `application/json` | `<http>` listener |
 
 The design is deliberately asymmetric and this shapes every client:
 
@@ -47,7 +50,7 @@ The design is deliberately asymmetric and this shapes every client:
   reconstruct state from a history of events.
 
 Relevant source files: `uistatus.go` (telemetry), `httpapi.go` (control), `httpconfig.go` (config editor),
-`remotecontrol_acl.go` (network ACL), `xmlparser.go` (configuration structs).
+`rxalc.go` (RX ALC), `remotecontrol_acl.go` (network ACL), `xmlparser.go` (configuration structs).
 
 ---
 
@@ -99,7 +102,7 @@ curl -s "http://127.0.0.1:8080/?command=stoptransmitting"
 
 | Attribute | Meaning |
 | --- | --- |
-| `enabled` | Master switch for the control API **and** `/config`. |
+| `enabled` | Master switch for the control API, `/config` **and** `/rxalc`. |
 | `listenport` | TCP port. Binds all interfaces. Defaults to `8080` when blank. |
 
 Each `<command>` element declares one command as callable:
@@ -141,7 +144,7 @@ Listener behaviour:
 </networkacl>
 ```
 
-Applies to the control API, `/config`, `/uistatus`, and the SSH remote console. Invalid CIDRs are logged
+Applies to the control API, `/config`, `/uistatus`, `/rxalc`, and the SSH remote console. Invalid CIDRs are logged
 and skipped. If `enabled="true"` but no CIDR parses, the ACL is **inactive and every address is allowed** —
 a warning is logged, so check your log after editing.
 
@@ -237,6 +240,8 @@ A connection refused / timeout means talkkonnect is not running or `<uistatus>` 
     "sources": ["suvir"],
     "packets": 41250
   },
+  "vox": false,
+  "replay": { "enabled": true, "playing": false, "calls": 6, "missed": 1 },
   "internetRadio": {
     "enabled": true,
     "playing": false,
@@ -253,7 +258,7 @@ A connection refused / timeout means talkkonnect is not running or `<uistatus>` 
   "scanHold": false,
   "activity": "rx",
   "mumbleUsername": "tk-base",
-  "version": "4.16.02"
+  "version": "4.24.20"
 }
 ```
 
@@ -268,7 +273,7 @@ A connection refused / timeout means talkkonnect is not running or `<uistatus>` 
 | `server` | string | `host:port` actually in use. |
 | `mumbleUsername` | string | Username talkkonnect is registered as. |
 | `ipAddress` | string | First non-loopback IPv4 of the device. Empty if none. Useful on a headless screen so you know where to point a browser. |
-| `version` | string | talkkonnect version, e.g. `4.16.02`. |
+| `version` | string | talkkonnect version, e.g. `4.24.20`. |
 | `uptimeSec` | int | Seconds since the talkkonnect process started. Not since connection. |
 
 #### Channel and users
@@ -348,6 +353,12 @@ current channel, or is absent. Do not assume a root node exists.
 | `multicast.sources` | array | Names being mixed into the stream right now — the talkers, plus the profile name of a playing announcement. Empty while the group is idle. |
 | `multicast.packets` | int | RTP packets sent since the sender started. A counter that stops moving while `sources` is non-empty means the socket is failing. |
 
+#### RX ALC
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `rxAlc` | array | One entry for each talker heard, the most recent first. Omitted while `<rxalc>` is off or nobody has been heard. The fields are those of `users` in [`/rxalc.json`](#rx-alc--rxalc-and-rxalcjson). |
+
 #### Text messages
 
 | Field | Type | Notes |
@@ -407,10 +418,11 @@ sample configs and must be added before use: `radiovolup`, `radiovoldown`.
 | Parameter | Type | Used by | Notes |
 | --- | --- | --- | --- |
 | `command` | string | all | Required. |
-| `channel` | string | `joinchannel` | Channel name. Required, non-empty. |
+| `channel` | string | `joinchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. Required, non-empty. |
 | `user` | string | `whisperuser` | Username. Required, non-empty. |
 | `volume` | int | `setrxvolume` | Required, 0–100 inclusive. |
 | `id` | int | `voicetargetset` | Voice target ID. Non-numeric input is a `400`. |
+| `keys` | string | `quanshengkeys` | Keys to press, e.g. `145500` or `menu+up+menu`. Required, non-empty. |
 | `mediaid` | string | `announcement` | Media ID from the config's multimedia section. Required, non-empty. |
 | `ttsmessage` | string | `ttsannouncement` | Text to speak. URL-encode it. |
 | `ttslocalplay` | bool | `ttsannouncement` | `true`/`false`. Play on the local speaker. |
@@ -458,7 +470,7 @@ Commands with an empty **Params** column take no query parameters.
 | Command | Params | Effect |
 | --- | --- | --- |
 | `channelup` / `channeldown` | | Move to the next/previous channel. |
-| `joinchannel` | `channel` | Join a channel by name. |
+| `joinchannel` | `channel` | Join a channel by name or comma-separated path. |
 | `listserverchannels` | | List channels in the response body. |
 | `scanchannels` | | Toggle channel scanning. |
 | `listeningstart` / `listeningstop` | | Start/stop listening to configured extra channels. |
@@ -517,6 +529,17 @@ These need a `<multicast>` section in `talkkonnect.xml`; see
 [running-talkkonnect.md](running-talkkonnect.md#the-multicast-section-rtp-to-ip-speakers-and-sip-phones).
 The reply body reports the resulting state, and `/uistatus` carries the same information in its
 `multicast` object.
+
+#### Quansheng UV-K5 radio
+
+| Command | Params | Effect |
+| --- | --- | --- |
+| `quanshengstatus` | | Report connection, firmware, VFO frequencies, TX/RX and battery in the response body. |
+| `quanshengkeys` | `keys` | Press a sequence of keys on the radio. |
+| `quanshengptton` | | Key the radio. It unkeys by itself after `<ptttimeoutsecs>`. |
+| `quanshengpttoff` | | Unkey the radio. |
+
+These need a [`<quansheng>`](./quansheng.md) section in `talkkonnect.xml`.
 
 #### Servers and connection
 
@@ -601,6 +624,44 @@ Settings that only apply after a restart are listed in
 It is an editor, not an API: HTML in, HTML out, no JSON, no schema validation beyond the checks above. Do not build a UI on top of it. If your UI needs to change
 configuration, generate the XML, `POST` it, and then verify by re-reading `GET /config` — and gate that
 capability behind your reverse proxy's authentication.
+
+---
+
+## RX ALC — `/rxalc` and `/rxalc.json`
+
+Shows what the automatic level control does to each talker. It is set up with
+[`<rxalc>`](./CONFIGURATION.md#51-settings). `/rxalc` is a page for a browser, `/rxalc.json` has the same data:
+
+```json
+{
+  "enabled": true,
+  "targetDbfs": -18,
+  "users": [
+    {
+      "user": "suvir",
+      "talking": true,
+      "inDbfs": -27.4,
+      "gainDb": 9.2,
+      "outDbfs": -18.3,
+      "speechSecs": 4.1,
+      "overs": 3,
+      "lastHeard": "2027-01-01T10:15:04.52+07:00"
+    }
+  ]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `enabled` | bool | `<rxalc enabled>` in the config. |
+| `targetDbfs` | number | Level that is aimed for. |
+| `users` | array | Every talker heard since talkkonnect started, the most recent first. |
+| `users[].inDbfs` / `outDbfs` | number | Average speech level before and after the ALC, for the current or last transmission. |
+| `users[].gainDb` | number | Gain in use now. |
+| `users[].speechSecs` | number | Seconds of speech in the current or last transmission. |
+| `users[].overs` | int | Finished transmissions. |
+
+Adding `?reset=1` to either address forgets the learned gains and the statistics.
 
 ---
 

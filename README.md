@@ -9,17 +9,10 @@ talkkonnect/talkkonnect repo on github.com!*
 
 * [What is talKKonnect?](#what-is-talkkonnect)
 * [Installation / Getting Started](#installation--getting-started)
+* [What is New in Version 4](#what-is-new-in-version-4)
 * [Functionality and Configurability](#functionality-and-configurability)
-* [Using the Terminal CLI](./docs/terminal-cli.md)
-* [Voice Targets (Whisper and Shout)](./docs/voice-targets.md)
-* [Multicast to IP Speakers and SIP Phones](./docs/multicast.md)
-* [HTTP API Specification / Building Your Own UI](./docs/api.md)
-* [Configuring and Running talKKonnect](./docs/running-talkkonnect.md)
-* [Extra Multimedia Features (IP-Speaker)](./docs/functionality.md#extra-multimedia-features-ip-speaker)
-* [Software Configurable Features](./docs/functionality.md#software-configurable-features)
-* [Additional Optional Hardware and Precautions](./docs/functionality.md)
-* [Common Information for All the Pre-Made Images For Various Hardware Configurations](./docs/hardware-builds.md#common-information-for-all-the-pre-made-images-for-various-hardware-configurations)
-* [Why Was talKKonnect created?](./docs/history.md#why-was-talkkonnect-created)
+* [Documentation](#documentation)
+* [History of talKKonnect](#history-and-features-of-talkkonnect)
 * [Questions & Contributing](#questions--contributing)
 * [License](#license)
 
@@ -55,6 +48,11 @@ On a fresh install of Debian or Raspberry Pi OS (minimal), the `scripts/tk-build
 talKKonnect from source for you — dependencies, Go toolchain, source and
 binary. [See the installation instructions](./docs/getting-started.md#the-easy-way-the-tk-build-v1sh-script)
 
+Every installation needs a configuration file, `talkkonnect.xml`. Start from
+[`talkkonnect-sample-202612.xml`](./sample-configs/talkkonnect-sample-202612.xml), which explains every setting with
+examples and has everything that needs extra hardware switched off. An existing installation is updated with
+`scripts/update-talkkonnect.sh`, which goes back to the old program if the new one does not start.
+
 * [General Installation instructions](./docs/getting-started.md)
 * [Raspberry Pi / Other Pre-made Image Instructions](./docs/hardware-builds.md)
 * [Configuration and Running](./docs/running-talkkonnect.md)
@@ -66,6 +64,27 @@ currently at **version 4** and there are no version 4 images — for version 4 y
 
 ----
 
+## What is New in Version 4
+
+The main additions in recent releases, newest first. The complete release notes are in [version.go](./version.go).
+
+| Version | What was added |
+| --- | --- |
+| 4.24.19 – 4.24.20 | [`radio` command](./docs/terminal-cli.md) in the terminal: list, select and switch internet radio stations and set their volume |
+| 4.24.18 | USB keyboards and PTT handsets work again after being unplugged, and `grab="true"` [keeps their keys from the console](./docs/running-talkkonnect.md#the-usb-keyboard-section) |
+| 4.24.16 – 4.24.17 | Terminal with shell-like line editing, history search and wider Tab completion. `cfg save` keeps the comments of the XML file |
+| 4.24.02 – 4.24.15 | Reliability: reconnects for as long as a server or MQTT broker is down, faster GPIO buttons, about a quarter of the network traffic while transmitting, no passwords in the log, and an internet radio that recovers from silent stations |
+| 4.24.01 | [Instant replay](./docs/CONFIGURATION.md#51-settings) of the last call and of missed calls |
+| 4.23.01 | [Time limit for every transmission](./docs/CONFIGURATION.md#51-settings), so a stuck PTT button cannot block the channel |
+| 4.22.01 | [VOX, noise suppression and automatic gain](./docs/CONFIGURATION.md#51-settings) for the microphone |
+| 4.21.01 | [Automatic level control](./docs/CONFIGURATION.md#51-settings) that makes soft and loud talkers equally loud |
+| 4.20.01 | Memory channels selected from a USB keyboard |
+| 4.18.01 | [Multicast output](./docs/multicast.md) to IP speakers and SIP phones |
+
+Also new is the [Quansheng UV-K5 radio gateway](./docs/quansheng.md), which links a handheld radio to a Mumble channel.
+
+----
+
 ## Functionality and Configurability
 
 Because talKKonnect was originally created as software to power hardware-based IP communication devices, it has
@@ -74,12 +93,31 @@ devices. [See a full overview of talKKonnect configuration and support details](
 
 ----
 
+## Documentation
+
+| Document | What is in it |
+| --- | --- |
+| [Getting Started](./docs/getting-started.md) | Installing, building from source, cross compiling for a Raspberry Pi, updating |
+| [Configuring and Running](./docs/running-talkkonnect.md) | Starting talKKonnect, sound cards, screens, and a walkthrough of the configuration file |
+| [Configuration Manual](./docs/CONFIGURATION.md) | Reference of every tag in `talkkonnect.xml` |
+| [Sample Configurations](./sample-configs/README.md) | Which sample file to start from |
+| [Terminal CLI](./docs/terminal-cli.md) | The command prompt, locally and over SSH |
+| [HTTP API](./docs/api.md) | Every endpoint, field and command, and how to build your own user interface |
+| [Voice Targets](./docs/voice-targets.md) | Whisper to users and shout to channels |
+| [Multicast](./docs/multicast.md) | Mumble audio to IP speakers and SIP phones |
+| [Quansheng UV-K5 Gateway](./docs/quansheng.md) | Linking a handheld radio to Mumble |
+| [Features and Optional Hardware](./docs/functionality.md) | Overview of what is supported |
+| [Ready-made Images](./docs/hardware-builds.md) | SD card images, version 2 only |
+| [Use Cases](./docs/appliances.md) and [History](./docs/history.md) | Where talKKonnect is used, and where it came from |
+
+----
+
 ## Using the Terminal CLI
 
 When talKKonnect runs in a terminal it keeps a command prompt pinned to the bottom row while the log
 scrolls above it. Everything the device can do is reachable from there: single keys for the common
 actions, typed commands with Tab completion for the rest, and the same prompt remotely over
-SSH. [Read the terminal CLI reference](./docs/terminal-cli.md)
+SSH. Settings can be changed while it runs with `cfg set` and written back to the XML file with `cfg save`. [Read the terminal CLI reference](./docs/terminal-cli.md)
 
 ----
 
@@ -98,6 +136,14 @@ talKKonnect can re-transmit the audio it receives from Mumble to a multicast gro
 PA speakers (CyberData, Algo, Barix, Advanced Network Devices) and SIP desk phones such as Yealink can
 hear a Mumble channel without being Mumble clients. This turns a talKKonnect node into a gateway between
 a Mumble channel and an existing paging system. [Read about multicast output](./docs/multicast.md)
+
+----
+
+## Radio Gateways
+
+talKKonnect can link a [Quansheng UV-K5 handheld](./docs/quansheng.md) to a Mumble channel, in either or both
+directions, and can set the channels of an [SA818/DRA818 radio module](./docs/CONFIGURATION.md#611-radio-sa818-transceiver-module).
+Transmit only on frequencies you are licensed for.
 
 ----
 
@@ -162,6 +208,6 @@ Thank you all for your kind feedback sent along with some pictures and use cases
 [talKKonnect](https://www.talkkonnect.com) is open source and available under
 the [Mozilla Public License 2.0](./LICENSE).
 
-<suvir@talkkonnect.com> Updated 29/07/2026. talkkonnect version 4.18.01 is the latest release as of this writing.
+<suvir@talkkonnect.com> Updated 01/01/2027. talkkonnect version 4.24.20 is the latest release as of this writing.
 
 

@@ -46,6 +46,7 @@ format see [api.md](./api.md).
   * [6.10 `<audiorecordfunction>`](#610-audiorecordfunction)
   * [6.11 `<radio>` (SA818 transceiver module)](#611-radio-sa818-transceiver-module)
   * [6.12 `<analogrelays>`](#612-analogrelays)
+  * [6.13 `<quansheng>` (UV-K5 radio gateway)](#613-quansheng-uv-k5-radio-gateway)
 * [7. `<global><multimedia>`](#7-globalmultimedia)
 * [8. `<global><Radio>` (internet streaming radio)](#8-globalradio-internet-streaming-radio)
 * [9. Live reload — what can change at runtime](#9-live-reload--what-can-change-at-runtime)
@@ -86,9 +87,8 @@ Reloading:
 
 | Method | Effect |
 | --- | --- |
-| `Ctrl-B` on the terminal | Live reload — re-reads the file and applies the *reloadable* subset (see [§9](#9-live-reload--what-can-change-at-runtime)) |
-| `Ctrl-H` on the terminal | Re-run the sanity checker against the in-memory config |
-| `http://<host>:<port>/config` | Web editor, needs a password in [`<configeditor>`](#configeditor--login-for-config): checks the posted XML, saves it (keeping a `.bak`), then live-reloads it |
+| `h` at the prompt of the terminal | Re-run the sanity checker against the in-memory config |
+| `http://<host>:<port>/config` | Web editor, needs a password in [`<configeditor>`](#configeditor--login-for-config): checks the posted XML, saves it (keeping a `.bak`), then live-reloads the *reloadable* subset (see [§9](#9-live-reload--what-can-change-at-runtime)) |
 | `cfg set <path> <value>` in the bottom CLI | Change one leaf value at runtime; `cfg save` writes it back, `cfg restart` re-execs |
 | Restart the process | Only way to apply hardware sections (GPIO, LCD/OLED, GPS, keyboard devices) |
 
@@ -323,6 +323,28 @@ Core behaviour. All children are elements, not attributes.
 | `<txtimeoutsecs>` | int (seconds) | Longest time that one transmission from the microphone may last, whatever started it (PTT, keyboard, web, MQTT, VOX, a radio or `<txonstart>`), so that a stuck PTT button cannot block the channel. Plays the `txtimeout` event sound. A button or key has to be released before it transmits again. `0` or missing is no limit. Panic alerts use `<txlocktimeoutsecs>` instead, and files, streams and announcements are not limited. |
 | `<voicebitratekbps>` | int (kbit/s) | Most that is used to send voice, sounds and streams, `8` to `256`. `0` or missing is `64`, which is good for music too; `16` to `24` is enough for speech on a slow or metered link. The server's own limit applies if it is lower. Needs a restart. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
+
+**Received voice: `<rxalc>`**
+
+Automatic level control. It makes soft and loud talkers about equally loud on the speaker, and
+remembers the gain of each of them for their next transmission. Off unless enabled. Needs a restart.
+
+```xml
+<rxalc enabled="true" targetdbfs="-18" maxgaindb="12" mingaindb="-12" gatedbfs="-50" attackms="20" releasems="400"/>
+```
+
+| Attribute | Default | Notes |
+| --- | --- | --- |
+| `targetdbfs` | -18 | Level to aim for. Closer to 0 is louder. |
+| `maxgaindb` | 12 | Most that a soft voice is raised. |
+| `mingaindb` | -12 | Most that a loud voice is lowered, a negative number. |
+| `gatedbfs` | -50 | Anything softer is a pause and keeps the gain as it is, so that noise is not raised. |
+| `attackms` | 20 | How fast loud voices are lowered. |
+| `releasems` | 400 | How fast soft voices are raised. |
+
+A value of 0 or a missing attribute means the default. The log has a line for each transmission with
+its level and gain, and `http://<host>:<port>/rxalc` shows them live, see
+[api.md](./api.md#rx-alc--rxalc-and-rxalcjson).
 
 **Microphone: `<txaudio>`**
 
@@ -661,15 +683,20 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 `multicasttoggle`, `voxon`, `voxoff`, `voxtoggle`,
 `replaylast`, `replaymissed`, `replaystop`, `listapi`.
 
-**Query parameters** (all case-insensitive; the `funcparamname` attribute is
-documentation only — the parameter names below are what the server reads):
+`quanshengstatus`, `quanshengkeys`, `quanshengptton` and `quanshengpttoff` control a
+[Quansheng radio](#613-quansheng-uv-k5-radio-gateway).
+
+**Query parameters** (all case-insensitive). An action that takes one needs
+`funcparamname="value"`, otherwise the parameter is not passed on and the action fails. For
+`mute`, `unmute` and `mute-toggle`, `funcparamname` is `mute`, `unmute` or `toggle`:
 
 | Parameter | Used by | Type |
 | --- | --- | --- |
 | `id` | `voicetargetset` | integer 0–30 |
-| `channel` | `joinchannel` | channel name |
+| `channel` | `joinchannel` | channel name, or the path below the root separated by commas |
 | `user` | `whisperuser` | username |
 | `volume` | `setrxvolume` | integer |
+| `keys` | `quanshengkeys` | keys to press, e.g. `145500` |
 | `mediaid` | `announcement` | `<multimedia>` profile id |
 | `ttsmessage` | `ttsannouncement` | text to speak |
 | `ttslocalplay`, `ttsplayintostream` | `ttsannouncement` | `true`/`false` |
@@ -681,7 +708,7 @@ Example:
 
 ```bash
 curl "http://192.168.1.50:8080/?command=ttsannouncement&ttsmessage=Muster+at+gate+3&ttslocalplay=true"
-curl "http://192.168.1.50:8080/?command=joinchannel&channel=Root/Operations"
+curl "http://192.168.1.50:8080/?command=joinchannel&channel=Operations,North"
 ```
 
 The listener also serves the XML config editor at `/config`. See
@@ -787,6 +814,7 @@ arguments:
 | `relay <0\|1\|2> on\|off\|pulse` | Drive the `relay0` / `relay1` / `relay2` output pin. `pulse` switches it on for the time in [`<pulse>`](#pulse), then off |
 | `voicetargetset <0-30>` | Select a voice target slot |
 | `announcement <profileid>` | Play a `<multimedia>` profile |
+| `quanshengkeys <keys>` | Press keys on a Quansheng radio, e.g. `quanshengkeys 145500` |
 | any other action, no arguments | Runs the command |
 
 **MQTT actions** are a *different, smaller* set than the HTTP ones — note `muteunmute`
@@ -801,7 +829,8 @@ in place of `mute`/`unmute`/`mute-toggle`, and no `ttsannouncement`, `showversio
 `thanks`, `showuptime`, `dumpxmlconfig`, `announcement`, `voicetargetset`,
 `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`, `radioprev`,
 `radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`, `multicasttoggle`,
-`voxon`, `voxoff`, `voxtoggle`, `replaylast`, `replaymissed`, `replaystop`, `attention`, `relay`.
+`voxon`, `voxoff`, `voxtoggle`, `replaylast`, `replaymissed`, `replaystop`,
+`quanshengstatus`, `quanshengkeys`, `quanshengptton`, `quanshengpttoff`, `attention`, `relay`.
 
 ### 5.10 `<printvariables>`
 
@@ -815,7 +844,7 @@ startup and on `dumpxmlconfig`. All are `true`/`false` elements.
 `printheartbeat`, `printcomment`, `printlcd`, `printoled`, `printgps`, `printtraccar`,
 `printpanic`, `printusbkeyboard`, `printaudiorecord`, `printkeyboardmap`,
 `printradiomodule`, `printmultimedia`, `printmemorychannels`,
-`printpresetvoicetargets`, `printmulticast`.
+`printpresetvoicetargets`, `printmulticast`, `printquansheng`.
 
 `<printlistentochannels>` is a string (`all` in the shipped config) and is currently
 parsed but not consulted.
@@ -1056,7 +1085,7 @@ The heart of a hardware build. One `<pin>` per physical connection.
 
 > **More button names:** `listening`, `mqtt0`, `mqtt1`, `internetradiotoggle`,
 > `internetradiochannelup`, `internetradiochanneldown`, `internetradiovolup`,
-> `internetradiovoldown`, `tracking` and `vox`. `mqtt0` and `mqtt1` publish the
+> `internetradiovoldown`, `tracking`, `vox`, `replaylast` and `replaymissed`. `mqtt0` and `mqtt1` publish the
 > `<pubpayload>` items `0` and `1`.
 >
 > **`tracking`** pauses and resumes sending the position every `<trackintervalsecs>`, which has to
@@ -1497,6 +1526,43 @@ Drives relay pins when traffic appears on specific channels — for PA zones and
 
 Requires `targetboard="rpi"`; on any other target the zones are not created.
 
+### 6.13 `<quansheng>` (UV-K5 radio gateway)
+
+Controls a Quansheng UV-K5 handheld through the `qdock` program — talkkonnect as an RF gateway
+without extra GPIO wiring. [quansheng.md](./quansheng.md) has the setup, the commands and how the two
+directions keep out of each other's way.
+
+```xml
+<quansheng enabled="true">
+  <url>http://127.0.0.1:8099</url>
+  <token></token>
+  <timeoutmsecs>3000</timeoutmsecs>
+  <startupkeys></startupkeys>
+  <mumbletoradio enabled="false">
+    <ptttimeoutsecs>30</ptttimeoutsecs>
+    <hangtimemsecs>300</hangtimemsecs>
+    <maxtxsecs>180</maxtxsecs>
+  </mumbletoradio>
+  <radiotomumble enabled="false">
+    <hangtimemsecs>500</hangtimemsecs>
+  </radiotomumble>
+</quansheng>
+```
+
+| Tag | Default | Notes |
+| --- | --- | --- |
+| `<url>` | `http://127.0.0.1:8099` | Address of qdock. One that is not `http` or `https` disables the section with a warning. |
+| `<token>` | — | The `-token` that qdock was started with. |
+| `<timeoutmsecs>` | 3000 | How long to wait for an answer. |
+| `<startupkeys>` | — | Keys to press once at startup, e.g. `145500` or `menu up up menu`. |
+| `<mumbletoradio enabled>` | false | Key the radio while somebody speaks in Mumble. |
+| `<ptttimeoutsecs>` | 30 | qdock unkeys the radio when talkkonnect is gone for this long. Less than 3 becomes 30. |
+| `<maxtxsecs>` | 180 | Longest radio transmission. |
+| `<radiotomumble enabled>` | false | Transmit into Mumble while the squelch of the radio is open. |
+| `<hangtimemsecs>` | 0 | In both: how long to keep transmitting after the voice or signal stops. The samples use 300 and 500. |
+
+**Transmit only on frequencies you are licensed for.**
+
 ---
 
 ## 7. `<global><multimedia>`
@@ -1620,14 +1686,14 @@ Control at runtime with `radiotoggle`, `radionext`, `radioprev`, `radiovolup`,
 
 ## 9. Live reload — what can change at runtime
 
-`Ctrl-B` (or a save from the `/config` web editor) re-reads the file but applies only an
-allow-list of settings. Everything else keeps its startup value until you restart. A file that
+Saving in the `/config` web editor re-reads the file but applies only an
+allow-list of settings. The `Ctrl-B` key of earlier versions no longer exists. Everything else keeps its startup value until you restart. A file that
 cannot be parsed is reported and changes nothing.
 
 **Applied on live reload:**
 
 * `<settings>`: `loglevel`, `cancellablestream`, `streamsendmessage`, `repeattxtimes`,
-  `repeattxdelay`, `simplexwithmute`
+  `repeattxdelay`, `simplexwithmute`, `txtimeoutsecs`, `<txaudio>`, `<replay>`
 * `<channelscan>`, `<beacon>`, `<tts>`, `<sounds>` (event sounds are re-preloaded)
 * `<remotecontrol>`: `<http enabled>` and its `<command>` list, `<configeditor>`, `<uistatus>`,
   `<networkacl>`, MQTT `<commands>`
@@ -1636,11 +1702,12 @@ cannot be parsed is reported and changes nothing.
 * `<panicfunction>`, `<keyboard>` commands
 * `<multimedia>`, `<Radio>` (a playing station restarts only if its address, volume or player settings changed)
 
-**Requires a restart:** accounts and server list, all audio device settings, `<logging>`
+**Requires a restart:** accounts and server list, all audio device settings, `<rxalc>`, `<logging>`
 and `<logfilenameandpath>`, `<singleinstance>`, `<remotesshconsole>`,
 `<autoprovisioning>`, `<smtp>`, `<memorychannels>`, `<presetvoicetargets>`, MQTT
 `<settings>`, and every `<hardware>` section (GPIO, LCD, OLED, GPS, Traccar, USB
-keyboard devices, audio recording, SA818 radio, analog relays).
+keyboard devices, audio recording, SA818 radio, Quansheng radio, analog relays) except `<panicfunction>`
+and the `<keyboard>` commands.
 
 The bottom-CLI `cfg` commands offer finer-grained runtime edits:
 

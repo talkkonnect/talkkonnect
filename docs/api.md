@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.26**.
+Specification version: talkkonnect **4.24.27**.
 
 ---
 
@@ -317,17 +317,12 @@ current channel, or is absent. Do not assume a root node exists.
 | `audioLevel` | int | Convenience VU value: `txAudioLevel` while transmitting, `rxAudioLevel` while receiving, otherwise 0. |
 | `bitrate` | string | `"stream"` while internet radio plays, otherwise empty. |
 
-> **The three audio level fields are consumed by reading them.** They report the *peak since the previous
-> `/uistatus` request* and are reset to zero on every read. Two consequences:
+> **The three audio level fields are the peak of the last 300 ms.** Reading does not change them, so a
+> framebuffer screen and a web UI can both poll and get the same level. Poll every 200–300 ms for a meter
+> that looks alive and sees every peak. Once per second works too, but misses what was in between.
 >
-> * **Exactly one client should poll for VU purposes.** If a framebuffer screen and a web UI both poll,
->   each sees only the peaks that landed between its own request and the other's, so both VU meters read
->   low and flicker. Where two consumers are unavoidable, have one poll and fan the result out to the
->   other, or accept that only one gets a usable meter.
-> * **Poll interval sets the meter's response.** 200–500 ms gives a meter that looks alive. Polling once
->   per second yields a one-second peak-hold, which looks sluggish.
->
-> Every other field is a true instantaneous snapshot and is safe to read from any number of clients.
+> Before version 4.24.27 they were the peak since the previous request and every read reset them to zero,
+> so with two clients both meters read low.
 
 #### Voice targets, scanning, radio
 

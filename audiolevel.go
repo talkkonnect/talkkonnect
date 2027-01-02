@@ -11,15 +11,62 @@ package talkkonnect
 
 import (
 	"encoding/binary"
-	"sync/atomic"
+	"sync"
+	"time"
 )
 
 const pcmLevelFullScale = 20000 // int16 peak treated as 100% on the VU meter
 
-var (
-	rxAudioPeak atomic.Uint32
-	txAudioPeak atomic.Uint32
+// The level is the peak of the last 300 ms, so that a client which asks that often or more sees
+// every peak. Reading does not change it, so any number of clients can.
+const (
+	levelSlot  = 50 * time.Millisecond
+	levelSlots = 7 // the present one, which is not over yet, and 300 ms before it
 )
+
+// levelMeter keeps the peak of each of the last slots of time.
+type levelMeter struct {
+	mu    sync.Mutex
+	peaks [levelSlots]struct {
+		slot  int64
+		level int
+	}
+}
+
+var (
+	rxAudioPeak levelMeter
+	txAudioPeak levelMeter
+	levelStart  = time.Now()
+)
+
+// slotOf counts from 1, as 0 is a slot that was never used.
+func slotOf(now time.Time) int64 {
+	return int64(now.Sub(levelStart)/levelSlot) + 1
+}
+
+func (m *levelMeter) observe(now time.Time, level int) {
+	slot := slotOf(now)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := &m.peaks[slot%levelSlots]
+	if p.slot != slot {
+		p.slot, p.level = slot, 0
+	}
+	p.level = max(p.level, level)
+}
+
+func (m *levelMeter) level(now time.Time) int {
+	oldest := slotOf(now) - levelSlots + 1
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	level := 0
+	for _, p := range m.peaks {
+		if p.slot > 0 && p.slot >= oldest {
+			level = max(level, p.level)
+		}
+	}
+	return level
+}
 
 func pcmLevelPercent(samples []int16) int {
 	if len(samples) == 0 {
@@ -42,22 +89,9 @@ func pcmLevelPercent(samples []int16) int {
 	return lvl
 }
 
-func observeAudioPeak(meter *atomic.Uint32, samples []int16) {
-	lvl := uint32(pcmLevelPercent(samples))
-	for {
-		old := meter.Load()
-		if lvl <= old {
-			return
-		}
-		if meter.CompareAndSwap(old, lvl) {
-			return
-		}
-	}
-}
-
 // RecordRXAudioLevel tracks peak RX PCM level for /uistatus VU clients.
 func RecordRXAudioLevel(samples []int16) {
-	observeAudioPeak(&rxAudioPeak, samples)
+	rxAudioPeak.observe(time.Now(), pcmLevelPercent(samples))
 }
 
 // recordRXAudioLevelPCM tracks peak RX level from little-endian int16 PCM bytes,
@@ -73,15 +107,16 @@ func recordRXAudioLevelPCM(raw []byte) {
 			peak = v
 		}
 	}
-	observeAudioPeak(&rxAudioPeak, []int16{peak})
+	rxAudioPeak.observe(time.Now(), pcmLevelPercent([]int16{peak}))
 }
 
 // RecordTXAudioLevel tracks peak TX PCM level for /uistatus VU clients.
 func RecordTXAudioLevel(samples []int16) {
-	observeAudioPeak(&txAudioPeak, samples)
+	txAudioPeak.observe(time.Now(), pcmLevelPercent(samples))
 }
 
-// AudioLevelSnapshot returns peak RX/TX levels since the last snapshot and resets meters.
+// AudioLevelSnapshot returns the peak RX/TX levels of the last 300 ms.
 func AudioLevelSnapshot() (rxLevel, txLevel int) {
-	return int(rxAudioPeak.Swap(0)), int(txAudioPeak.Swap(0))
+	now := time.Now()
+	return rxAudioPeak.level(now), txAudioPeak.level(now)
 }

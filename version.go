@@ -31,11 +31,15 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.26"
+	talkkonnectVersion  string = "4.24.27"
 	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.27
+the audio levels of /uistatus are the peak of the last 300 ms and are no longer reset by reading them, so that a screen
+and the web monitor can show the level at the same time. Before, both showed too little while transmitting
 
 version 4.24.26
 added setuservolume to the http api and the cli, how loud each user is played here, 0 to 200 percent. It is kept by name

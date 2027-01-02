@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.20**.
+Specification version: talkkonnect **4.24.21**.
 
 ---
 
@@ -418,7 +418,7 @@ sample configs and must be added before use: `radiovolup`, `radiovoldown`.
 | Parameter | Type | Used by | Notes |
 | --- | --- | --- | --- |
 | `command` | string | all | Required. |
-| `channel` | string | `joinchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. Required, non-empty. |
+| `channel` | string | `joinchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. The root channel is joined by its own name. Required, non-empty. |
 | `user` | string | `whisperuser` | Username. Required, non-empty. |
 | `volume` | int | `setrxvolume` | Required, 0–100 inclusive. |
 | `id` | int | `voicetargetset` | Voice target ID. Non-numeric input is a `400`. |
@@ -593,9 +593,11 @@ to be captured. A successful command with an empty informational body is normal,
 | `400` | `400 bad request: …` | Missing `command`; a name that is not a built-in; a missing or malformed required parameter; `volume` outside 0–100. |
 | `403` | `403 forbidden: …` | Rejected by `<networkacl>`. |
 | `404` | `404 not found: API command "x" is not defined in configuration` | Built-in name, but no matching `<command>` element. **Fix the config, not the client.** |
+| `409` | `409 conflict: …` | The command could not do what was asked; the text says why, e.g. not connected, channel or user not found, no call to replay, radio disabled. |
 | `500` | `500 internal server error: …` | Handler invoked with the wrong parameters — normally a `funcparamname` mismatch in the config. |
 
-Note that `200` means *dispatched*, not *achieved*. `joinchannel` for a channel you lack permission to
+Failures that are known at once are a `409` since version 4.24.21, before they were a `200` with the reason
+in the text. Still, `200` means *dispatched*, not *achieved*. `joinchannel` for a channel you lack permission to
 enter still returns `200`. Confirm every state-changing command by polling `/uistatus` and checking the
 field you expected to change; surface a timeout in the UI if it does not.
 

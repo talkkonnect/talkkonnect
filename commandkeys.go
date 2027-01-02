@@ -52,14 +52,14 @@ func (b *Talkkonnect) cmdDisplayMenu() {
 	// b.ParticipantLEDUpdate(true)
 }
 
-func (b *Talkkonnect) cmdChannelUp() {
+func (b *Talkkonnect) cmdChannelUp() error {
 	log.Printf("debug: F1 pressed Channel Up (+) Requested\n")
-	b.ChannelUp()
+	return b.ChannelUp()
 }
 
-func (b *Talkkonnect) cmdChannelDown() {
+func (b *Talkkonnect) cmdChannelDown() error {
 	log.Printf("debug: F2 pressed Channel Down (-) Requested \n")
-	b.ChannelDown()
+	return b.ChannelDown()
 }
 
 func (b *Talkkonnect) cmdMemoryChannel(slot string) {
@@ -76,7 +76,7 @@ func (b *Talkkonnect) cmdMemoryChannel(slot string) {
 	b.ChangeChannel(v.ChannelName)
 }
 
-func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
+func (b *Talkkonnect) cmdMuteUnmute(subCommand string) error {
 
 	log.Printf("debug: F3 pressed %v Speaker Requested \n", subCommand)
 	OrigMuted, err := volume.GetMuted(Config().Global.Software.Settings.OutputMuteControlDevice)
@@ -96,7 +96,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 			err := mixerUnmute(Config().Global.Software.Settings.OutputMuteControlDevice)
 			if err != nil {
 				log.Println("error: Unmuting Failed", err)
-				return
+				return commandFailed("Unable to unmute: %v", err)
 			}
 			TTSEvent("unmutespeaker")
 			log.Println("info: Output Device Unmuted")
@@ -109,12 +109,13 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 					oledDisplay(false, 6, OLEDStartColumn, "Unmuted")
 				}
 			}
-			return
+			return nil
 		} else {
 			TTSEvent("mutespeaker")
 			err = mixerMute(Config().Global.Software.Settings.OutputMuteControlDevice)
 			if err != nil {
 				log.Println("error: Muting Failed", err)
+				return commandFailed("Unable to mute: %v", err)
 			}
 			log.Println("info: Output Device Muted")
 			sshRemoteReplyF("Output device muted.\n")
@@ -126,7 +127,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 					oledDisplay(false, 6, OLEDStartColumn, "Muted")
 				}
 			}
-			return
+			return nil
 		}
 	}
 
@@ -136,7 +137,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 		err = mixerMute(Config().Global.Software.Settings.OutputMuteControlDevice)
 		if err != nil {
 			log.Println("error: Muting Failed ", err)
-			return
+			return commandFailed("Unable to mute: %v", err)
 		}
 		log.Println("info: Output Device Muted")
 		sshRemoteReplyF("Output device muted.\n")
@@ -148,7 +149,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 					oledDisplay(false, 6, OLEDStartColumn, "Muted")
 				}
 			}
-			return
+			return nil
 		}
 	}
 	//force unmute
@@ -157,7 +158,7 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 		TTSEvent("unmutespeaker")
 		if err != nil {
 			log.Println("error: Unmute Failed ", err)
-			return
+			return commandFailed("Unable to unmute: %v", err)
 		}
 		log.Println("info: Output Device Unmuted")
 		sshRemoteReplyF("Output device unmuted.\n")
@@ -169,8 +170,9 @@ func (b *Talkkonnect) cmdMuteUnmute(subCommand string) {
 				oledDisplay(false, 6, OLEDStartColumn, "Unmuted")
 			}
 		}
-		return
+		return nil
 	}
+	return nil
 }
 func (b *Talkkonnect) cmdCurrentRXVolume() {
 	OrigVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
@@ -194,18 +196,19 @@ func (b *Talkkonnect) cmdCurrentRXVolume() {
 	}
 }
 
-func (b *Talkkonnect) cmdVolumeRXUp() {
+func (b *Talkkonnect) cmdVolumeRXUp() error {
 	log.Printf("debug: F5 pressed Volume UP (+) \n")
 	origVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 	if err != nil {
 		log.Printf("warn: unable to get original volume: %+v volume control will not work!\n", err)
-		return
+		return commandFailed("Unable to read the volume: %v", err)
 	}
 
 	if origVolume < 100 {
 		err := mixerIncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolUpStep, Config().Global.Software.Settings.OutputVolControlDevice)
 		if err != nil {
 			log.Println("warn: F5 Increase Volume Failed! ", err)
+			return commandFailed("Unable to change the volume: %v", err)
 		}
 		origVolume, _ := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 		log.Println("info: Volume UP (+) Now At ", origVolume, "%")
@@ -234,20 +237,22 @@ func (b *Talkkonnect) cmdVolumeRXUp() {
 		}
 	}
 	TTSEvent("digitalvolumeup")
+	return nil
 }
 
-func (b *Talkkonnect) cmdVolumeRXDown() {
+func (b *Talkkonnect) cmdVolumeRXDown() error {
 	log.Printf("info: F6 pressed Volume Down (-) \n")
 	origVolume, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 	if err != nil {
 		log.Printf("warn: unable to get original volume: %+v volume control will not work!\n", err)
-		return
+		return commandFailed("Unable to read the volume: %v", err)
 	}
 
 	if origVolume > 0 {
 		err := mixerIncreaseVolume(Config().Global.Hardware.IO.VolumeButtonStep.VolDownStep, Config().Global.Software.Settings.OutputVolControlDevice)
 		if err != nil {
 			log.Println("error: F6 Decrease Volume Failed! ", err)
+			return commandFailed("Unable to change the volume: %v", err)
 		}
 		origVolume, _ := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
 		log.Println("info: Volume Down (-) Now At ", origVolume, "%")
@@ -276,6 +281,7 @@ func (b *Talkkonnect) cmdVolumeRXDown() {
 		}
 	}
 	TTSEvent("digitalvolumedown")
+	return nil
 }
 
 func (b *Talkkonnect) cmdCurrentTXVolume() {
@@ -388,10 +394,14 @@ func (b *Talkkonnect) cmdListServerChannels() {
 	//	b.ParticipantLEDUpdate(true)
 }
 
-func (b *Talkkonnect) cmdStartTransmitting() {
+func (b *Talkkonnect) cmdStartTransmitting() error {
 	log.Printf("debug: F8 pressed TX Mode Requested (Start Transmitting) \n")
 	log.Println("info: Start Transmitting")
 	sshRemoteReplyF("Start transmitting requested.\n")
+
+	if !IsConnected.Load() {
+		return commandFailed("Not connected to Mumble; cannot transmit.")
+	}
 
 	TTSEvent("starttransmitting")
 
@@ -409,10 +419,14 @@ func (b *Talkkonnect) cmdStartTransmitting() {
 	if !b.IsTransmitting.Load() {
 		time.Sleep(100 * time.Millisecond)
 		b.TransmitStart()
+		if !b.IsTransmitting.Load() {
+			return commandFailed("Transmitting did not start, see the log for the reason.")
+		}
 	} else {
 		log.Println("error: Already in Transmitting Mode")
 		sshRemoteReplyF("Already transmitting.\n")
 	}
+	return nil
 }
 
 func (b *Talkkonnect) cmdStopTransmitting() {
@@ -441,7 +455,7 @@ func (b *Talkkonnect) cmdStopTransmitting() {
 	}
 }
 
-func (b *Talkkonnect) cmdListOnlineUsers() {
+func (b *Talkkonnect) cmdListOnlineUsers() error {
 	log.Printf("debug: F10 pressed Online User(s) in Current Channel Requested \n")
 	log.Println("info: F10 Online User(s) in Current Channel")
 
@@ -452,11 +466,10 @@ func (b *Talkkonnect) cmdListOnlineUsers() {
 		log.Printf("info: Channel %#v Has %d Online User(s)", channel.name, channel.users)
 		sshRemoteReplyF("Channel %q has %d online user(s)\n", channel.name, channel.users)
 	}
-	b.ListUsers()
-	// b.ParticipantLEDUpdate(true)
+	return b.ListUsers()
 }
 
-func (b *Talkkonnect) cmdPlayback() {
+func (b *Talkkonnect) cmdPlayback() error {
 	log.Printf("debug: F11 pressed Start/Stop Stream Stream into Current Channel Requested \n")
 	log.Println("info: Stream into Current Channel")
 
@@ -465,8 +478,7 @@ func (b *Talkkonnect) cmdPlayback() {
 	TTSEvent("playstream")
 
 	if txLockedAgainst("the Stream") {
-		sshRemoteReplyF("Not streaming, a panic alert is transmitting.\n")
-		return
+		return commandFailed("Not streaming, a panic alert is transmitting.")
 	}
 
 	if b.IsTransmitting.Load() {
@@ -487,6 +499,7 @@ func (b *Talkkonnect) cmdPlayback() {
 			go b.playIntoStream(eventSound.FileName, float32(s))
 		}
 	}
+	return nil
 }
 
 func (b *Talkkonnect) cmdGPSPosition() {
@@ -638,27 +651,29 @@ func (b *Talkkonnect) cmdRadioChannelMove(command string) {
 	}
 }
 
-func (b *Talkkonnect) cmdInternetRadioToggle() {
+func (b *Talkkonnect) cmdInternetRadioToggle() error {
 	internetRadioQuickToggle(b)
-	internetRadioReply("Radio toggle")
+	return internetRadioReply("Radio toggle")
 }
 
-func (b *Talkkonnect) cmdInternetRadioNext() {
+func (b *Talkkonnect) cmdInternetRadioNext() error {
 	internetRadioNextStation(b)
-	internetRadioReply("Radio next")
+	return internetRadioReply("Radio next")
 }
 
-func (b *Talkkonnect) cmdInternetRadioPrev() {
+func (b *Talkkonnect) cmdInternetRadioPrev() error {
 	internetRadioPrevStation(b)
-	internetRadioReply("Radio previous")
+	return internetRadioReply("Radio previous")
 }
 
-func (b *Talkkonnect) cmdInternetRadioVolUp() {
+func (b *Talkkonnect) cmdInternetRadioVolUp() error {
 	internetRadioVolUp()
+	return internetRadioReply("Radio volume")
 }
 
-func (b *Talkkonnect) cmdInternetRadioVolDown() {
+func (b *Talkkonnect) cmdInternetRadioVolDown() error {
 	internetRadioVolDown()
+	return internetRadioReply("Radio volume")
 }
 
 func (b *Talkkonnect) cmdPingServers() {
@@ -698,7 +713,7 @@ func (b *Talkkonnect) cmdRepeatTxLoop() {
 	go b.repeatTx()
 }
 
-func (b *Talkkonnect) cmdScanChannels() {
+func (b *Talkkonnect) cmdScanChannels() error {
 	log.Printf("debug: Ctrl-S Pressed \n")
 	if ScanIsRunning() {
 		log.Println("info: Stop Channel Scanning Requested")
@@ -706,17 +721,17 @@ func (b *Talkkonnect) cmdScanChannels() {
 		log.Println("info: Start Channel Scanning Requested")
 	}
 
-	b.Scan()
+	return b.Scan()
 }
 
 // cmdMulticastOn starts RTP multicast output at run time. It also sets the config
 // flag so a later config reload does not silently switch it back off.
-func (b *Talkkonnect) cmdMulticastOn() {
+func (b *Talkkonnect) cmdMulticastOn() error {
 	log.Println("info: Start Multicast Requested")
 
 	if MulticastIsRunning() {
 		sshRemoteReplyF("Multicast is already running to %s.\n", multicastUISnapshot().Group)
-		return
+		return nil
 	}
 
 	changeConfig(func(config *ConfigStruct) { config.Global.Software.Multicast.Enabled = true })
@@ -726,8 +741,9 @@ func (b *Talkkonnect) cmdMulticastOn() {
 	if status := multicastUISnapshot(); status.Running {
 		sshRemoteReplyF("Multicast started to %s codec %s.\n", status.Group, status.Codec)
 	} else {
-		sshRemoteReplyF("Multicast could not be started, see the log for the reason.\n")
+		return commandFailed("Multicast could not be started, see the log for the reason.")
 	}
+	return nil
 }
 
 // cmdMulticastOff stops RTP multicast output at run time.
@@ -745,12 +761,12 @@ func (b *Talkkonnect) cmdMulticastOff() {
 	sshRemoteReplyF("Multicast stopped.\n")
 }
 
-func (b *Talkkonnect) cmdMulticastToggle() {
+func (b *Talkkonnect) cmdMulticastToggle() error {
 	if MulticastIsRunning() {
 		b.cmdMulticastOff()
-		return
+		return nil
 	}
-	b.cmdMulticastOn()
+	return b.cmdMulticastOn()
 }
 
 func cmdThanks() {

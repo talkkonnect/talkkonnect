@@ -356,10 +356,9 @@ func (b *Talkkonnect) ChangeChannel(ChannelName string) {
 	}
 }
 
-func (b *Talkkonnect) ListUsers() {
+func (b *Talkkonnect) ListUsers() error {
 	if !(IsConnected.Load()) {
-		sshRemoteReplyF("Not connected to Mumble; cannot list online users.\n")
-		return
+		return commandFailed("Not connected to Mumble; cannot list online users.")
 	}
 
 	var online []gumble.User
@@ -378,6 +377,7 @@ func (b *Talkkonnect) ListUsers() {
 	if len(online) == 0 {
 		sshRemoteReplyF("No other users in the current channel.\n")
 	}
+	return nil
 }
 
 // ListChannels refreshes ChannelsList, in channel ID order.
@@ -412,18 +412,17 @@ func (b *Talkkonnect) ListChannels(verbose bool) {
 	}
 }
 
-func (b *Talkkonnect) ChannelUp() {
-	b.channelStep("channelup", true)
+func (b *Talkkonnect) ChannelUp() error {
+	return b.channelStep("channelup", true)
 }
 
-func (b *Talkkonnect) ChannelDown() {
-	b.channelStep("channeldown", false)
+func (b *Talkkonnect) ChannelDown() error {
+	return b.channelStep("channeldown", false)
 }
 
-func (b *Talkkonnect) channelStep(action string, up bool) {
+func (b *Talkkonnect) channelStep(action string, up bool) error {
 	if !(IsConnected.Load()) {
-		sshRemoteReplyF("Not connected to Mumble; channel change ignored.\n")
-		return
+		return commandFailed("Not connected to Mumble; channel change ignored.")
 	}
 
 	b.ScanStopForChannelChange()
@@ -433,12 +432,12 @@ func (b *Talkkonnect) channelStep(action string, up bool) {
 	channel := nextAccessableChannel(b.Client.Load(), up)
 	if channel == nil {
 		log.Println("alert: No Other Accessable Channel to Move to")
-		sshRemoteReplyF("No other accessable channel to move to.\n")
-		return
+		return commandFailed("No other accessable channel to move to.")
 	}
 	log.Printf("info: Moving to Accessable Channel (ID %v Name %v)\n", channel.ID, channel.Name)
 	sshRemoteReplyF("Moving to channel ID %v name %v\n", channel.ID, channel.Name)
 	b.Client.Load().Self.Move(channel)
+	return nil
 }
 
 // nextAccessableChannel returns the accessable channel with the next higher (up) or
@@ -605,84 +604,78 @@ const remoteAPIWhisperTargetID uint32 = 30
 
 // cmdJoinChannel joins a channel by name instead of stepping through the tree
 // with channelup / channeldown.
-func (b *Talkkonnect) cmdJoinChannel(channelName string) {
+func (b *Talkkonnect) cmdJoinChannel(channelName string) error {
 	channelName = strings.TrimSpace(channelName)
 	log.Printf("debug: Join Channel %v Requested\n", channelName)
 
 	if !IsConnected.Load() || b.Client.Load() == nil {
-		sshRemoteReplyF("Not connected to Mumble; cannot join a channel.\n")
-		return
+		return commandFailed("Not connected to Mumble; cannot join a channel.")
 	}
 	if channelName == "" {
-		sshRemoteReplyF("Join channel requires a channel name.\n")
-		return
+		return commandFailed("Join channel requires a channel name.")
 	}
 	// ChangeChannel only logs a warning when the name is unknown, so look it up
 	// first to give the caller a real answer.
 	if findMumbleChannel(b.Client.Load(), strings.Split(channelName, ",")...) == nil {
 		log.Println("warn: Unable to Find Channel Name: ", channelName)
-		sshRemoteReplyF("Channel %s not found on this server.\n", channelName)
-		return
+		return commandFailed("Channel %s not found on this server.", channelName)
 	}
 
 	b.ChangeChannel(channelName)
 	sshRemoteReplyF("Joining channel %s.\n", channelName)
+	return nil
 }
 
 // cmdWhisperUser points transmitted audio at one online user. Unlike
 // voicetargetset, which replays a target configured in talkkonnect.xml, the user
 // is named by the caller, so a dashboard can whisper to whoever it likes.
-func (b *Talkkonnect) cmdWhisperUser(userName string) {
+func (b *Talkkonnect) cmdWhisperUser(userName string) error {
 	userName = strings.TrimSpace(userName)
 	log.Printf("debug: Whisper To User %v Requested\n", userName)
 
 	if !IsConnected.Load() || b.Client.Load() == nil {
-		sshRemoteReplyF("Not connected to Mumble; cannot set a whisper target.\n")
-		return
+		return commandFailed("Not connected to Mumble; cannot set a whisper target.")
 	}
 	if userName == "" {
-		sshRemoteReplyF("Whisper requires a user name.\n")
-		return
+		return commandFailed("Whisper requires a user name.")
 	}
 	if findMumbleUser(b.Client.Load(), userName) == nil {
-		sshRemoteReplyF("User %s is not online; whisper target unchanged.\n", userName)
-		return
+		return commandFailed("User %s is not online; whisper target unchanged.", userName)
 	}
 
 	b.applyVoiceTarget(remoteAPIWhisperTargetID, []string{userName}, nil)
 	sshRemoteReplyF("Whispering to %s.\n", userName)
+	return nil
 }
 
 // cmdWhisperClear drops the whisper target so transmitted audio goes back to the
 // joined channel.
-func (b *Talkkonnect) cmdWhisperClear() {
+func (b *Talkkonnect) cmdWhisperClear() error {
 	log.Println("debug: Clear Whisper Target Requested")
 
 	if !IsConnected.Load() || b.Client.Load() == nil {
-		sshRemoteReplyF("Not connected to Mumble; no whisper target to clear.\n")
-		return
+		return commandFailed("Not connected to Mumble; no whisper target to clear.")
 	}
 
 	b.clearVoiceTarget("Whisper Target Cleared, Broadcasting To Channel")
+	return nil
 }
 
 // cmdSetRXVolume sets the speaker volume to an absolute percentage, which is what
 // a dragged slider needs; volumerxup / volumerxdown only step by the configured
 // amount. No TTS announcement here on purpose — a drag lands many values in a row
 // and every one of them would queue up a spoken message.
-func (b *Talkkonnect) cmdSetRXVolume(value int) {
+func (b *Talkkonnect) cmdSetRXVolume(value int) error {
 	log.Printf("debug: Set RX Volume To %v%% Requested\n", value)
 
 	if value < 0 || value > 100 {
 		log.Println("error: RX Volume Out Of Range ", value)
-		sshRemoteReplyF("Volume %d%% is out of range, expected 0 to 100.\n", value)
-		return
+		return commandFailed("Volume %d%% is out of range, expected 0 to 100.", value)
 	}
 
 	if err := mixerSetVolume(value, Config().Global.Software.Settings.OutputVolControlDevice); err != nil {
 		log.Println("error: Set RX Volume Failed! ", err)
-		sshRemoteReplyF("Unable to set volume: %v\n", err)
-		return
+		return commandFailed("Unable to set volume: %v", err)
 	}
 
 	current, err := volume.GetVolume(Config().Global.Software.Settings.OutputVolControlDevice)
@@ -701,6 +694,7 @@ func (b *Talkkonnect) cmdSetRXVolume(value int) {
 		}
 		b.sevenSegment("localvolume", strconv.Itoa(current))
 	}
+	return nil
 }
 
 func (b *Talkkonnect) listeningToChannels(command string) {

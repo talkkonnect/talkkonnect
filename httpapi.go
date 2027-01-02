@@ -221,19 +221,33 @@ func remoteAPIBadRequest(w io.Writer, hw http.ResponseWriter, isHTTP bool, messa
 	fmt.Fprintf(w, "400 bad request: %s\n", message)
 }
 
-// remoteAPICallWithParams invokes a command handler that takes query parameters
-// and writes either ack or the same 500 the parameterless path writes.
-func (b *Talkkonnect) remoteAPICallWithParams(w io.Writer, hw http.ResponseWriter, isHTTP bool, funcs map[string]interface{}, command, ack string, params ...interface{}) {
-	if _, err := b.Call(funcs, command, params...); err != nil {
+// remoteAPICall invokes a command handler and writes ack when it worked. A wrong number of
+// parameters is a 500. A command that could not do what was asked returns an error, which is a
+// 409 for an HTTP caller and is returned for the caller of this.
+func (b *Talkkonnect) remoteAPICall(w io.Writer, hw http.ResponseWriter, isHTTP bool, funcs map[string]interface{}, command, ack string, params ...interface{}) error {
+	result, err := b.Call(funcs, command, params...)
+	if err != nil {
 		log.Println("error: Wrong Parameters to Call Function")
 		if isHTTP {
 			http.Error(hw, fmt.Sprintf("500 internal server error: wrong parameters for command %q", command), http.StatusInternalServerError)
 		} else {
 			fmt.Fprintf(w, "500 error: wrong parameters for command %q\n", command)
 		}
-		return
+		return nil
+	}
+	if len(result) > 0 {
+		if failure, ok := result[len(result)-1].Interface().(error); ok {
+			if isHTTP {
+				http.Error(hw, "409 conflict: "+failure.Error(), http.StatusConflict)
+			} else {
+				// the console has shown the reason already
+				fmt.Fprintf(w, "409 error: command %v failed\n", command)
+			}
+			return failure
+		}
 	}
 	fmt.Fprint(w, ack)
+	return nil
 }
 
 // HandleRemoteAPICommand runs one configured HTTP API command (used by HTTP handler and bottom CLI).
@@ -280,11 +294,16 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 	// A bottom CLI caller already has its own writer attached, and listapi prints
 	// its listing to w directly, so neither needs capturing here.
 	var captured replyCapture
+	var failure error
 	if isHTTP && APICommand != "listapi" {
 		replyID := sshRemoteReplyAttach(&captured)
 		defer sshRemoteReplyDetach(replyID)
 		defer func() {
-			if out := strings.Trim(captured.String(), "\n"); out != "" {
+			out := captured.String()
+			if failure != nil { // already in the answer
+				out = strings.Replace(out, failure.Error()+"\n", "", 1)
+			}
+			if out = strings.Trim(out, "\n"); out != "" {
 				fmt.Fprintf(w, "%s\n", out)
 			}
 		}()
@@ -295,30 +314,12 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 			continue
 		}
 		if len(apicommand.Funcparamname) == 0 {
-			_, err := b.Call(funcs, apicommand.Action)
-			if err != nil {
-				log.Println("error: Wrong Parameters to Call Function")
-				if isHTTP {
-					http.Error(hw, fmt.Sprintf("500 internal server error: wrong parameters for command %q", APICommand), http.StatusInternalServerError)
-				} else {
-					fmt.Fprintf(w, "500 error: wrong parameters for command %q\n", APICommand)
-				}
-			} else {
-				fmt.Fprintf(w, "200 OK: http command %v OK \n", APICommand)
-			}
+			failure = b.remoteAPICall(w, hw, isHTTP, funcs, apicommand.Action,
+				fmt.Sprintf("200 OK: http command %v OK \n", APICommand))
 		} else {
 			if apicommand.Funcparamname != "value" {
-				_, err := b.Call(funcs, apicommand.Action, apicommand.Funcparamname)
-				if err != nil {
-					log.Println("error: Wrong Parameters to Call Function")
-					if isHTTP {
-						http.Error(hw, fmt.Sprintf("500 internal server error: wrong parameters for command %q", APICommand), http.StatusInternalServerError)
-					} else {
-						fmt.Fprintf(w, "500 error: wrong parameters for command %q\n", APICommand)
-					}
-				} else {
-					fmt.Fprintf(w, "200 OK: http command %v For %v Control\n", apicommand.Action, apicommand.Message)
-				}
+				failure = b.remoteAPICall(w, hw, isHTTP, funcs, apicommand.Action,
+					fmt.Sprintf("200 OK: http command %v For %v Control\n", apicommand.Action, apicommand.Message), apicommand.Funcparamname)
 			} else {
 				switch APICommand {
 				case "joinchannel":
@@ -326,21 +327,21 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 						remoteAPIBadRequest(w, hw, isHTTP, "joinchannel requires query parameter \"channel\"")
 						break
 					}
-					b.remoteAPICallWithParams(w, hw, isHTTP, funcs, APICommand,
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,
 						fmt.Sprintf("200 OK: http command %v for channel %v\n", APICommand, q.APIChannel), q.APIChannel)
 				case "quanshengkeys":
 					if q.APIKeys == "" {
 						remoteAPIBadRequest(w, hw, isHTTP, "quanshengkeys requires query parameter \"keys\", e.g. keys=145500 or keys=menu+up+up+menu")
 						break
 					}
-					b.remoteAPICallWithParams(w, hw, isHTTP, funcs, APICommand,
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,
 						fmt.Sprintf("200 OK: http command %v keys %v\n", APICommand, q.APIKeys), q.APIKeys)
 				case "whisperuser":
 					if q.APIUser == "" {
 						remoteAPIBadRequest(w, hw, isHTTP, "whisperuser requires query parameter \"user\"")
 						break
 					}
-					b.remoteAPICallWithParams(w, hw, isHTTP, funcs, APICommand,
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,
 						fmt.Sprintf("200 OK: http command %v for user %v\n", APICommand, q.APIUser), q.APIUser)
 				case "setrxvolume":
 					if !q.APIVolumeSet {
@@ -351,32 +352,14 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 						remoteAPIBadRequest(w, hw, isHTTP, "setrxvolume volume must be between 0 and 100")
 						break
 					}
-					b.remoteAPICallWithParams(w, hw, isHTTP, funcs, APICommand,
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,
 						fmt.Sprintf("200 OK: http command %v to %v%%\n", APICommand, q.APIVolume), q.APIVolume)
 				case "voicetargetset":
-					_, err := b.Call(funcs, apicommand.Action, uint32(q.ID))
-					if err != nil {
-						log.Println("error: Wrong Parameters to Call Function")
-						if isHTTP {
-							http.Error(hw, fmt.Sprintf("500 internal server error: wrong parameters for command %q", APICommand), http.StatusInternalServerError)
-						} else {
-							fmt.Fprintf(w, "500 error: wrong parameters for command %q\n", APICommand)
-						}
-					} else {
-						fmt.Fprintf(w, "200 OK: http command %v OK \n", APICommand)
-					}
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, apicommand.Action,
+						fmt.Sprintf("200 OK: http command %v OK \n", APICommand), uint32(q.ID))
 				case "ttsannouncement":
-					_, err := b.Call(funcs, apicommand.Action, q.APITTSMessage, q.APITTSLocalPlay, q.APITTSPlayIntoStream, q.APIGPIOEnabled, q.APIGPIOName, time.Duration(q.APIPreDelay*int(time.Second)), time.Duration(q.APIPostDelay)*time.Second, q.APILanguage)
-					if err != nil {
-						log.Println("error: Wrong Parameters to Call Function")
-						if isHTTP {
-							http.Error(hw, fmt.Sprintf("500 internal server error: wrong parameters for command %q", APICommand), http.StatusInternalServerError)
-						} else {
-							fmt.Fprintf(w, "500 error: wrong parameters for command %q\n", APICommand)
-						}
-					} else {
-						fmt.Fprintf(w, "200 OK: http command %v OK \n", APICommand)
-					}
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, apicommand.Action,
+						fmt.Sprintf("200 OK: http command %v OK \n", APICommand), q.APITTSMessage, q.APITTSLocalPlay, q.APITTSPlayIntoStream, q.APIGPIOEnabled, q.APIGPIOName, time.Duration(q.APIPreDelay*int(time.Second)), time.Duration(q.APIPostDelay)*time.Second, q.APILanguage)
 				case "announcement":
 					if q.APIMediaID == "" {
 						log.Println("error: announcement command requires mediaid query parameter")
@@ -387,17 +370,8 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 						}
 						break
 					}
-					_, err := b.Call(funcs, apicommand.Action, q.APIMediaID)
-					if err != nil {
-						log.Println("error: Wrong Parameters to Call Function")
-						if isHTTP {
-							http.Error(hw, fmt.Sprintf("500 internal server error: wrong parameters for command %q", APICommand), http.StatusInternalServerError)
-						} else {
-							fmt.Fprintf(w, "500 error: wrong parameters for command %q\n", APICommand)
-						}
-					} else {
-						fmt.Fprintf(w, "200 OK: http command %v started for mediaid %v\n", APICommand, q.APIMediaID)
-					}
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, apicommand.Action,
+						fmt.Sprintf("200 OK: http command %v started for mediaid %v\n", APICommand, q.APIMediaID), q.APIMediaID)
 				}
 			}
 		}

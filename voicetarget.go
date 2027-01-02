@@ -20,24 +20,23 @@ type voiceTargetChannel struct {
 
 // cmdSendVoiceTargets selects a target configured under <voicetargets>. Entries that
 // share an id are merged.
-func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) {
+func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) error {
 
 	// Target 0 is not a registerable Mumble slot, it is the "talk normally to the
 	// joined channel" state, so it never appears under <voicetargets>.
 	if targetID == 0 {
 		b.clearVoiceTarget("Voice Target Cleared, Broadcasting To Channel")
-		return
+		return nil
 	}
 
 	if !IsConnected.Load() || b.Client.Load() == nil {
 		log.Println("warn: Not Connected, Cannot Set Voice Target")
-		sshRemoteReplyF("Not connected to Mumble; cannot set a voice target.\n")
-		return
+		return commandFailed("Not connected to Mumble; cannot set a voice target.")
 	}
 
 	accountIndex := configAccountIndex()
 	if accountIndex < 0 {
-		return
+		return nil
 	}
 	var users []string
 	var channels []voiceTargetChannel
@@ -54,10 +53,10 @@ func (b *Talkkonnect) cmdSendVoiceTargets(targetID uint32) {
 	}
 	if targetID <= voiceTargetMaxID && len(users) == 0 && len(channels) == 0 {
 		log.Printf("warn: Voice Target %v Has No Users or Channels Configured\n", targetID)
-		sshRemoteReplyF("Voice target %d has no users or channels configured, nothing changed.\n", targetID)
-		return
+		return commandFailed("Voice target %d has no users or channels configured, nothing changed.", targetID)
 	}
 	b.applyVoiceTarget(targetID, users, channels)
+	return nil
 }
 
 // voiceTargetRequest is a voice target as asked for, by name.

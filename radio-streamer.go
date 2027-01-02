@@ -983,8 +983,13 @@ func InternetRadioStatusSnapshot() InternetRadioStatus {
 // internetRadioReply reports the radio state reached by a radio command, so a
 // remote caller (SSH console, HTTP API) sees the result of the toggle or station
 // change and not just an acknowledgement that the command was accepted.
-func internetRadioReply(action string) {
-	sshRemoteReplyF("%s", internetRadioState(action))
+func internetRadioReply(action string) error {
+	state := internetRadioState(action)
+	if st := InternetRadioStatusSnapshot(); !st.Enabled || st.StationCount == 0 {
+		return commandFailed("%s", strings.TrimSpace(state))
+	}
+	sshRemoteReplyF("%s", state)
+	return nil
 }
 
 func internetRadioState(action string) string {

@@ -168,10 +168,9 @@ func (b *Talkkonnect) scanChannelList() []scanChannelStruct {
 }
 
 // Scan toggles channel scanning on and off.
-func (b *Talkkonnect) Scan() {
+func (b *Talkkonnect) Scan() error {
 	if !(IsConnected.Load()) {
-		sshRemoteReplyF("Not connected to Mumble; scan unavailable.\n")
-		return
+		return commandFailed("Not connected to Mumble; scan unavailable.")
 	}
 
 	scanMu.Lock()
@@ -180,37 +179,34 @@ func (b *Talkkonnect) Scan() {
 
 	if running {
 		b.ScanStop("requested by user")
-		return
+		return nil
 	}
 
-	b.ScanStart()
+	return b.ScanStart()
 }
 
 // ScanStart begins scanning the accessable channels in a background goroutine.
-func (b *Talkkonnect) ScanStart() {
+func (b *Talkkonnect) ScanStart() error {
 	if !(IsConnected.Load()) {
-		sshRemoteReplyF("Not connected to Mumble; scan unavailable.\n")
-		return
+		return commandFailed("Not connected to Mumble; scan unavailable.")
 	}
 
 	if b.currentChannel().channel == nil {
 		log.Println("warn: Channel Scan Not Possible, Client Not Ready")
-		sshRemoteReplyF("Channel scan not possible, client not ready.\n")
-		return
+		return commandFailed("Channel scan not possible, client not ready.")
 	}
 
 	channels := b.scanChannelList()
 	if len(channels) < 2 {
 		log.Printf("warn: Channel Scan Needs At Least 2 Accessable Channels, Found %v\n", len(channels))
-		sshRemoteReplyF("Channel scan needs at least 2 accessable channels (found %v).\n", len(channels))
-		return
+		return commandFailed("Channel scan needs at least 2 accessable channels (found %v).", len(channels))
 	}
 
 	scanMu.Lock()
 	if scanRunning {
 		scanMu.Unlock()
 		log.Println("info: Channel Scan Already Running")
-		return
+		return nil
 	}
 	stop := make(chan struct{})
 	scanStopChan = stop
@@ -234,6 +230,7 @@ func (b *Talkkonnect) ScanStart() {
 	SafeGo(func() {
 		b.scanLoop(channels, homeChannel, stop)
 	})
+	return nil
 }
 
 // ScanStop asks a running scan to stop, the scanning goroutine does the tidying up.

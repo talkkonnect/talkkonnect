@@ -12,8 +12,15 @@ import (
 // Client.Do. Do not log or write to a console inside it: that would hold up all
 // incoming traffic.
 
+// findMumbleChannel finds a channel by its path below the root channel. The root channel
+// itself is found by its own name, unless a channel below it has the same one.
 func findMumbleChannel(client *gumble.Client, names ...string) (channel *gumble.Channel) {
-	client.Do(func() { channel = client.Channels.Find(names...) })
+	client.Do(func() {
+		channel = client.Channels.Find(names...)
+		if root := client.Channels[0]; channel == nil && root != nil && len(names) == 1 && names[0] == root.Name {
+			channel = root
+		}
+	})
 	return channel
 }
 

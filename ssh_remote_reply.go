@@ -55,6 +55,20 @@ func sshRemoteReplyF(format string, args ...interface{}) {
 	}
 }
 
+// commandFailed reports why a command did nothing to every attached writer, and returns
+// the same text as the error that the HTTP API answers with.
+func commandFailed(format string, args ...interface{}) error {
+	err := fmt.Errorf(format, args...)
+	sshRemoteReplyF("%v\n", err)
+	return err
+}
+
+// ignoreError makes a command usable where nobody can be told that it failed, such as for a
+// push button.
+func ignoreError(command func() error) func() {
+	return func() { _ = command() }
+}
+
 // replyCapture collects reply text for a caller that wants it as a string rather
 // than as a console stream: the HTTP API hands the text back in its response body
 // so dashboards such as tk-webmonitor can show what the command actually said.

@@ -393,7 +393,7 @@ var (
 )
 
 // replayAllowed tells the user why there is no replay now.
-func (b *Talkkonnect) replayAllowed() bool {
+func (b *Talkkonnect) replayAllowed() error {
 	reason := ""
 	switch {
 	case !Config().Global.Software.Settings.Replay.Enabled:
@@ -405,42 +405,41 @@ func (b *Talkkonnect) replayAllowed() bool {
 	case replaySpeakerIsMuted():
 		reason = "the speaker is muted"
 	default:
-		return true
+		return nil
 	}
 	log.Printf("warn: No Replay, %s\n", reason)
-	sshRemoteReplyF("No replay, %s.\n", reason)
-	return false
+	return commandFailed("No replay, %s.", reason)
 }
 
-func (b *Talkkonnect) cmdReplayLast() {
+func (b *Talkkonnect) cmdReplayLast() error {
 	log.Println("info: Replay of the Last Call Requested")
-	if !b.replayAllowed() {
-		return
+	if err := b.replayAllowed(); err != nil {
+		return err
 	}
 	call, err := globalReplay.playLast()
 	if err != nil {
 		log.Printf("info: No Replay, %v\n", err)
-		sshRemoteReplyF("No replay, %v.\n", err)
-		return
+		return commandFailed("No replay, %v.", err)
 	}
 	globalReplay.mu.Lock()
 	description := call.String()
 	globalReplay.mu.Unlock()
 	sshRemoteReplyF("Replaying %s.\n", description)
+	return nil
 }
 
-func (b *Talkkonnect) cmdReplayMissed() {
+func (b *Talkkonnect) cmdReplayMissed() error {
 	log.Println("info: Replay of the Missed Calls Requested")
-	if !b.replayAllowed() {
-		return
+	if err := b.replayAllowed(); err != nil {
+		return err
 	}
 	count, err := globalReplay.playMissed()
 	if err != nil {
 		log.Printf("info: No Replay, %v\n", err)
-		sshRemoteReplyF("No replay, %v.\n", err)
-		return
+		return commandFailed("No replay, %v.", err)
 	}
 	sshRemoteReplyF("Replaying %d missed call(s).\n", count)
+	return nil
 }
 
 func (b *Talkkonnect) cmdReplayStop() {

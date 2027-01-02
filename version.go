@@ -31,11 +31,17 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.20"
-	talkkonnectReleased string = "31 DEC 2026"
+	talkkonnectVersion  string = "4.24.21"
+	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.21
+the http api answers 409 with the reason when a command could not do what was asked, for example when not connected or
+when a channel is not found, before it was 200 OK. The cli says that the command failed
+joinchannel can join the root channel, by its own name
+radiovolup and radiovoldown answer with the volume over the http api
 
 version 4.24.20
 added radio volume to the cli, with up, down or a percentage, for the internet radio

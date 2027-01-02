@@ -25,7 +25,7 @@ func TestCommandsWhileNotConnected(t *testing.T) {
 
 	b := &Talkkonnect{}
 	for name, command := range map[string]func(){
-		"list online users":      b.cmdListOnlineUsers,
+		"list online users":      ignoreError(b.cmdListOnlineUsers),
 		"set user voice target":  func() { b.cmdSendVoiceTargets(1) },
 		"set other voice target": func() { b.cmdSendVoiceTargets(3) },
 		"stop the stream":        func() { b.playIntoStream("x.wav", 50) },

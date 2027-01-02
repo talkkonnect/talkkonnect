@@ -873,11 +873,11 @@ func (b *Talkkonnect) initGPIO() {
 		}()
 	}
 
-	watchRadioButton(&InternetRadioToggleUsed, InternetRadioTogglePin, "talkkonnect:internetradiotoggle", b.cmdInternetRadioToggle)
-	watchRadioButton(&InternetRadioNextUsed, InternetRadioNextPin, "talkkonnect:internetradiochannelup", b.cmdInternetRadioNext)
-	watchRadioButton(&InternetRadioPrevUsed, InternetRadioPrevPin, "talkkonnect:internetradiochanneldown", b.cmdInternetRadioPrev)
-	watchRadioButton(&InternetRadioVolUpUsed, InternetRadioVolUpPin, "talkkonnect:internetradiovolup", b.cmdInternetRadioVolUp)
-	watchRadioButton(&InternetRadioVolDownUsed, InternetRadioVolDownPin, "talkkonnect:internetradiovoldown", b.cmdInternetRadioVolDown)
+	watchRadioButton(&InternetRadioToggleUsed, InternetRadioTogglePin, "talkkonnect:internetradiotoggle", ignoreError(b.cmdInternetRadioToggle))
+	watchRadioButton(&InternetRadioNextUsed, InternetRadioNextPin, "talkkonnect:internetradiochannelup", ignoreError(b.cmdInternetRadioNext))
+	watchRadioButton(&InternetRadioPrevUsed, InternetRadioPrevPin, "talkkonnect:internetradiochanneldown", ignoreError(b.cmdInternetRadioPrev))
+	watchRadioButton(&InternetRadioVolUpUsed, InternetRadioVolUpPin, "talkkonnect:internetradiovolup", ignoreError(b.cmdInternetRadioVolUp))
+	watchRadioButton(&InternetRadioVolDownUsed, InternetRadioVolDownPin, "talkkonnect:internetradiovoldown", ignoreError(b.cmdInternetRadioVolDown))
 
 	if RotaryUsed {
 		steps, err := watchRotary(RotaryAPin, RotaryBPin)
@@ -1028,8 +1028,8 @@ func (b *Talkkonnect) initGPIO() {
 		}()
 	}
 
-	watchReplayButton(&ReplayLastButtonUsed, ReplayLastButtonPin, "replaylast", b.cmdReplayLast)
-	watchReplayButton(&ReplayMissedButtonUsed, ReplayMissedButtonPin, "replaymissed", b.cmdReplayMissed)
+	watchReplayButton(&ReplayLastButtonUsed, ReplayLastButtonPin, "replaylast", ignoreError(b.cmdReplayLast))
+	watchReplayButton(&ReplayMissedButtonUsed, ReplayMissedButtonPin, "replaymissed", ignoreError(b.cmdReplayMissed))
 
 	if MQTT0ButtonUsed {
 		MQTT0Button = openBtnPullup(&MQTT0ButtonUsed, MQTT0ButtonPin, "talkkonnect:mqtt0")

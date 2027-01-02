@@ -230,6 +230,12 @@
           <command action="quanshengkeys" funcparamname="value" message="Quansheng Radio Keys (query keys=)" enabled="true"/>
           <command action="quanshengptton" funcparamname="" message="Quansheng Radio PTT On" enabled="true"/>
           <command action="quanshengpttoff" funcparamname="" message="Quansheng Radio PTT Off" enabled="true"/>
+          <command action="radiovolup" funcparamname="" message="Radio Volume Up" enabled="true"/>
+          <command action="radiovoldown" funcparamname="" message="Radio Volume Down" enabled="true"/>
+          <command action="voxtoggle" funcparamname="" message="VOX Toggle" enabled="true"/>
+          <command action="replaylast" funcparamname="" message="Replay Last Call" enabled="true"/>
+          <command action="replaymissed" funcparamname="" message="Replay Missed Calls" enabled="true"/>
+          <command action="replaystop" funcparamname="" message="Stop Replay" enabled="true"/>
         </http>
         <mqtt enabled="false">
           <settings enabled="true">

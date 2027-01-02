@@ -14,12 +14,27 @@ import (
 // tracked and always covers a fresh clone.
 var shippedConfigs = []string{"talkkonnect.xml", "talkkonnect-v4.xml"}
 
-// eachShippedConfig runs check over every sample config that exists, and fails if
-// none did — an empty sweep would otherwise pass every test in this file.
+// webMonitorSamples are the other sample configs of version 4, which should work with
+// tk-webmonitor as they are.
+var webMonitorSamples = []string{
+	"sample-configs/talkkonnect-current-sample-config.xml",
+	"sample-configs/talkkonnect-sample-202612.xml",
+	"sample-configs/talkkonnect-v4.xml",
+	"sample-configs/talkkonnect-v4-rpi4.xml",
+	"sample-configs/talkkonnect-v4-pc-x86.xml",
+}
+
 func eachShippedConfig(t *testing.T, check func(path string, cfg ConfigStruct)) {
 	t.Helper()
+	eachConfig(t, shippedConfigs, check)
+}
+
+// eachConfig runs check over every config that exists, and fails if none did — an
+// empty sweep would otherwise pass every test in this file.
+func eachConfig(t *testing.T, paths []string, check func(path string, cfg ConfigStruct)) {
+	t.Helper()
 	checked := 0
-	for _, path := range shippedConfigs {
+	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
 			t.Logf("skipping %s: not present", path)
@@ -36,7 +51,7 @@ func eachShippedConfig(t *testing.T, check func(path string, cfg ConfigStruct)) 
 		check(path, cfg)
 	}
 	if checked == 0 {
-		t.Fatalf("none of %v were readable", shippedConfigs)
+		t.Fatalf("none of %v were readable", paths)
 	}
 }
 
@@ -71,9 +86,18 @@ func TestShippedHTTPCommandsCoverWebMonitor(t *testing.T) {
 		"whisperclear",
 		"setrxvolume",
 		"multicasttoggle",
+		"radiotoggle",
+		"radionext",
+		"radioprev",
+		"radiovolup",
+		"radiovoldown",
+		"voxtoggle",
+		"replaylast",
+		"replaymissed",
+		"replaystop",
 	}
 
-	eachShippedConfig(t, func(path string, cfg ConfigStruct) {
+	eachConfig(t, append(webMonitorSamples, shippedConfigs...), func(path string, cfg ConfigStruct) {
 		declared := make(map[string]bool)
 		for _, cmd := range cfg.Global.Software.RemoteControl.HTTP.Command {
 			declared[cmd.Action] = true

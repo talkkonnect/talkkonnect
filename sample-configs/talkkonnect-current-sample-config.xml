@@ -262,6 +262,12 @@
                     <command action="quanshengkeys" funcparamname="value" message="Quansheng Radio Keys (query keys=)" enabled="true"/>
                     <command action="quanshengptton" funcparamname="" message="Quansheng Radio PTT On" enabled="true"/>
                     <command action="quanshengpttoff" funcparamname="" message="Quansheng Radio PTT Off" enabled="true"/>
+                    <command action="radiotoggle" funcparamname="" message="Online Radio On/Off" enabled="true"/>
+                    <command action="radionext" funcparamname="" message="Radio Channel Next" enabled="true"/>
+                    <command action="radioprev" funcparamname="" message="Radio Channel Prev" enabled="true"/>
+                    <command action="radiovolup" funcparamname="" message="Radio Volume Up" enabled="true"/>
+                    <command action="radiovoldown" funcparamname="" message="Radio Volume Down" enabled="true"/>
+                    <command action="voxtoggle" funcparamname="" message="VOX Toggle" enabled="true"/>
                  </http>
             <mqtt enabled="false">
                 <settings enabled="true">

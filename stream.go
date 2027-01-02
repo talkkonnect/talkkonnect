@@ -351,6 +351,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 	SafeGo(func() {
 		defer streamCancel()
 		source := openal.NewSource()
+		gain := float32(1)
 		emptyBufs := openal.NewBuffers(24)
 		reclaim := func() {
 			if n := source.BuffersProcessed(); n > 0 {
@@ -422,8 +423,14 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				}
 				Talking <- talkingStruct{true, userName, channelName}
 				samples := len(packet.AudioBuffer)
-				if samples > cap(raw) {
+				if samples > cap(raw)/2 {
 					continue
+				}
+				channelID, listened := heardFrom(s.client, e.User)
+				recordRXTalker(userName, channelName, channelID, listened, packet.AudioBuffer)
+				if want := listeningGain(listened); want != gain {
+					gain = want
+					source.SetGain(gain)
 				}
 				if alcCfg := Config().Global.Software.Settings.RXALC; alcCfg.Enabled {
 					alc.process(packet.AudioBuffer, raw[:], alcCfg.params())

@@ -126,6 +126,7 @@ type ConfigStruct struct {
 				VoiceBitrateKbps        int           `xml:"voicebitratekbps"`
 				ListenToChannelsOnStart bool          `xml:"listentochannelsonstart"`
 				RXALC                   RXALCConfig   `xml:"rxalc"`
+				ListeningVolume         *int          `xml:"listeningvolume"`
 				TXAudio                 TXAudioConfig `xml:"txaudio"`
 				Replay                  ReplayConfig  `xml:"replay"`
 			} `xml:"settings"`

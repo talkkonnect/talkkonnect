@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.22**.
+Specification version: talkkonnect **4.24.23**.
 
 ---
 
@@ -99,6 +99,7 @@ curl -s "http://127.0.0.1:8080/?command=stoptransmitting"
     <command action="joinchannel" funcparamname="value" message="Join Channel" enabled="true"/>
     <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
     <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
+    <command action="setlisteningvolume" funcparamname="value" message="Listening Volume" enabled="true"/>
 </http>
 ```
 
@@ -295,6 +296,7 @@ A connection refused / timeout means talkkonnect is not running or `<uistatus>` 
 | `channelTree[].accessible` | bool | False when this user lacks Enter permission — grey it out and do not offer `joinchannel` for it. |
 | `channelTree[].listening` | bool | True when the channel is heard without being joined, as the server confirmed it. |
 | `channelTree[].listenable` | bool | True when the server allows listening to the channel. Offer `listenchannel` only then; it is always false on a server older than Mumble 1.4. |
+| `channelTree[].talking` | bool | True while somebody in the channel is heard. |
 
 When the channel tree has not been walked yet, `channelTree` degrades to a single entry describing the
 current channel, or is absent. Do not assume a root node exists.
@@ -363,6 +365,19 @@ current channel, or is absent. Do not assume a root node exists.
 | --- | --- | --- |
 | `rxAlc` | array | One entry for each talker heard, the most recent first. Omitted while `<rxalc>` is off or nobody has been heard. The fields are those of `users` in [`/rxalc.json`](#rx-alc--rxalc-and-rxalcjson). |
 
+#### Talkers
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `talkers` | array | Everybody heard in the last hour, the most recent first. Measured as received, with `<rxalc>` on or off. |
+| `talkers[].user` / `channel` | string | Who, and the channel they were in. |
+| `talkers[].listened` | bool | Heard by listening to the channel, not by being in it. |
+| `talkers[].talking` | bool | Heard now. Several can be at once, `lastSpeaker` names only one. |
+| `talkers[].level` | int | Peak level now, 0–100. 0 when not talking. |
+| `talkers[].speechDbfs` | number | Average speech level of this or the last transmission. -96 when only silence came. |
+| `talkers[].secondsAgo` | int | Since the last word. |
+| `listeningVolume` | int | How loud the channels are that are listened to, 0–100. |
+
 #### Text messages
 
 | Field | Type | Notes |
@@ -424,7 +439,7 @@ sample configs and must be added before use: `radiovolup`, `radiovoldown`.
 | `command` | string | all | Required. |
 | `channel` | string | `joinchannel`, `listenchannel`, `unlistenchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. The root channel is joined by its own name. Required, non-empty. |
 | `user` | string | `whisperuser` | Username. Required, non-empty. |
-| `volume` | int | `setrxvolume` | Required, 0–100 inclusive. |
+| `volume` | int | `setrxvolume`, `setlisteningvolume` | Required, 0–100 inclusive. |
 | `id` | int | `voicetargetset` | Voice target ID. Non-numeric input is a `400`. |
 | `keys` | string | `quanshengkeys` | Keys to press, e.g. `145500` or `menu+up+menu`. Required, non-empty. |
 | `mediaid` | string | `announcement` | Media ID from the config's multimedia section. Required, non-empty. |
@@ -477,6 +492,7 @@ Commands with an empty **Params** column take no query parameters.
 | `joinchannel` | `channel` | Join a channel by name or comma-separated path. |
 | `listenchannel` | `channel` | Also hear a channel without joining it. Several can be listened to; transmitting still goes to the joined one. Goes on after a lost connection, not after a restart. |
 | `unlistenchannel` | `channel` | Stop listening to a channel. |
+| `setlisteningvolume` | `volume` | How loud the channels are that are listened to, 0–100 percent of the joined one. Until a restart, then it is `<listeningvolume>`. |
 | `listserverchannels` | | List channels in the response body. |
 | `scanchannels` | | Toggle channel scanning. |
 | `listeningstart` / `listeningstop` | | Start/stop listening to configured extra channels. |

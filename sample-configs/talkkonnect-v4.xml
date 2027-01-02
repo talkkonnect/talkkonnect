@@ -265,6 +265,7 @@
                     <command action="joinchannel" funcparamname="value" message="Join Channel By Name" enabled="true"/>
                     <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
                     <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
+                    <command action="setlisteningvolume" funcparamname="value" message="Listening Volume" enabled="true"/>
                     <command action="whisperuser" funcparamname="value" message="Whisper To User" enabled="true"/>
                     <command action="whisperclear" funcparamname="" message="Clear Whisper Target" enabled="true"/>
                     <command action="setrxvolume" funcparamname="value" message="Set rx Volume" enabled="true"/>

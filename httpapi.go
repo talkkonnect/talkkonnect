@@ -94,6 +94,7 @@ func (b *Talkkonnect) remoteAPICommandHandlers() map[string]interface{} {
 		"volumetxdown":       b.cmdVolumeTXDown,
 		"currenttxvolume":    b.cmdCurrentTXVolume,
 		"setrxvolume":        b.cmdSetRXVolume,
+		"setlisteningvolume": b.cmdSetListeningVolume,
 		"listserverchannels": b.cmdListServerChannels,
 		"joinchannel":        b.cmdJoinChannel,
 		"listenchannel":      b.cmdListenChannel,
@@ -345,13 +346,13 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 					}
 					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,
 						fmt.Sprintf("200 OK: http command %v for user %v\n", APICommand, q.APIUser), q.APIUser)
-				case "setrxvolume":
+				case "setrxvolume", "setlisteningvolume":
 					if !q.APIVolumeSet {
-						remoteAPIBadRequest(w, hw, isHTTP, "setrxvolume requires query parameter \"volume\"")
+						remoteAPIBadRequest(w, hw, isHTTP, APICommand+" requires query parameter \"volume\"")
 						break
 					}
 					if q.APIVolume < 0 || q.APIVolume > 100 {
-						remoteAPIBadRequest(w, hw, isHTTP, "setrxvolume volume must be between 0 and 100")
+						remoteAPIBadRequest(w, hw, isHTTP, APICommand+" volume must be between 0 and 100")
 						break
 					}
 					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,

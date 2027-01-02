@@ -31,11 +31,17 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.22"
+	talkkonnectVersion  string = "4.24.23"
 	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.23
+added setlisteningvolume to the http api and the cli and <listeningvolume> to the config, channels that are listened to
+can be less loud than the joined one
+/uistatus shows who is heard, in which channel and how loud, also when <rxalc> is off, and which channels are talking
+all who talk at the same time are shown as speaking, before only one
 
 version 4.24.22
 added listenchannel and unlistenchannel to the http api and the cli, to hear another channel without joining it.

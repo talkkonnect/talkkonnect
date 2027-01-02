@@ -323,6 +323,7 @@ Core behaviour. All children are elements, not attributes.
 | `<txtimeoutsecs>` | int (seconds) | Longest time that one transmission from the microphone may last, whatever started it (PTT, keyboard, web, MQTT, VOX, a radio or `<txonstart>`), so that a stuck PTT button cannot block the channel. Plays the `txtimeout` event sound. A button or key has to be released before it transmits again. `0` or missing is no limit. Panic alerts use `<txlocktimeoutsecs>` instead, and files, streams and announcements are not limited. |
 | `<voicebitratekbps>` | int (kbit/s) | Most that is used to send voice, sounds and streams, `8` to `256`. `0` or missing is `64`, which is good for music too; `16` to `24` is enough for speech on a slow or metered link. The server's own limit applies if it is lower. Needs a restart. |
 | `<listentochannelsonstart>` | bool | Activate the account's `<listentochannels>` list at boot. |
+| `<listeningvolume>` | int | How loud channels are that are listened to, 0–100 percent of the joined one. 100 when left out. `setlisteningvolume` changes it until a restart. |
 
 **Received voice: `<rxalc>`**
 
@@ -657,6 +658,7 @@ Container for the HTTP API, the status endpoint, the network ACL and MQTT.
   <command action="joinchannel" funcparamname="value" message="Join Channel" enabled="true"/>
   <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
   <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
+  <command action="setlisteningvolume" funcparamname="value" message="Listening Volume" enabled="true"/>
 </http>
 ```
 
@@ -697,7 +699,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 | `id` | `voicetargetset` | integer 0–30 |
 | `channel` | `joinchannel`, `listenchannel`, `unlistenchannel` | channel name, or the path below the root separated by commas |
 | `user` | `whisperuser` | username |
-| `volume` | `setrxvolume` | integer |
+| `volume` | `setrxvolume`, `setlisteningvolume` | integer |
 | `keys` | `quanshengkeys` | keys to press, e.g. `145500` |
 | `mediaid` | `announcement` | `<multimedia>` profile id |
 | `ttsmessage` | `ttsannouncement` | text to speak |

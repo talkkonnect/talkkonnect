@@ -61,8 +61,8 @@ func TestReadingMumbleStateWhileItChanges(t *testing.T) {
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
 		b.ListChannels(false)
 		b.scanChannelList()
-		b.channelUsersSnapshot()
-		b.channelTreeSnapshot()
+		b.channelUsersSnapshot(nil)
+		b.channelTreeSnapshot(nil)
 		voiceTargetOnlineUserNames()
 		nextAccessableChannel(client, true)
 		findMumbleChannel(client, "c")

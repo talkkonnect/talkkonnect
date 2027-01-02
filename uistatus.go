@@ -79,6 +79,7 @@ type UIChannelNode struct {
 	Accessible bool   `json:"accessible"`
 	Listening  bool   `json:"listening"`  // heard without being in it
 	Listenable bool   `json:"listenable"` // the server allows that
+	Talking    bool   `json:"talking"`    // somebody in it is heard now
 }
 
 // UILastMessage is the most recent Mumble text message for framebuffer clients.
@@ -198,6 +199,8 @@ type UIStatus struct {
 	Activity       string              `json:"activity"`
 	MumbleUsername string              `json:"mumbleUsername"`
 	RXALC          []RXALCUserStatus   `json:"rxAlc,omitempty"`
+	Talkers        []UITalker          `json:"talkers"`
+	ListenVolume   int                 `json:"listeningVolume"`
 	Version        string              `json:"version"`
 }
 
@@ -244,7 +247,7 @@ func mumbleUserStatus(name, lastSpeaker string, muted, selfMuted, suppressed boo
 	return "idle"
 }
 
-func (b *Talkkonnect) channelUsersSnapshot() []UIChannelUser {
+func (b *Talkkonnect) channelUsersSnapshot(talking map[string]bool) []UIChannelUser {
 	if b.currentChannel().channel == nil {
 		return nil
 	}
@@ -261,9 +264,13 @@ func (b *Talkkonnect) channelUsersSnapshot() []UIChannelUser {
 			if usr == nil || strings.TrimSpace(usr.Name) == "" {
 				continue
 			}
+			speaker := activeSpeaker
+			if talking[usr.Name] { // several can talk at once
+				speaker = usr.Name
+			}
 			out = append(out, UIChannelUser{
 				Name:   usr.Name,
-				Status: mumbleUserStatus(usr.Name, activeSpeaker, usr.Muted, usr.SelfMuted, usr.Suppressed),
+				Status: mumbleUserStatus(usr.Name, speaker, usr.Muted, usr.SelfMuted, usr.Suppressed),
 				Self:   strings.EqualFold(usr.Name, selfName),
 			})
 		}
@@ -309,7 +316,7 @@ func sortedChannelChildren(ch *gumble.Channel) []*gumble.Channel {
 	return out
 }
 
-func (b *Talkkonnect) appendChannelTree(client *gumble.Client, out *[]UIChannelNode, ch *gumble.Channel, depth int, activeID uint32) {
+func (b *Talkkonnect) appendChannelTree(client *gumble.Client, out *[]UIChannelNode, ch *gumble.Channel, depth int, activeID uint32, talking map[uint32]bool) {
 	if ch == nil {
 		return
 	}
@@ -321,23 +328,24 @@ func (b *Talkkonnect) appendChannelTree(client *gumble.Client, out *[]UIChannelN
 		Accessible: channelAccessibleForUI(ch),
 		Listening:  client.Self.IsListening(ch.ID),
 		Listenable: channelListenable(ch),
+		Talking:    talking[ch.ID],
 	})
 	for _, child := range sortedChannelChildren(ch) {
-		b.appendChannelTree(client, out, child, depth+1, activeID)
+		b.appendChannelTree(client, out, child, depth+1, activeID, talking)
 	}
 }
 
-func (b *Talkkonnect) channelTreeSnapshot() (tree []UIChannelNode) {
+func (b *Talkkonnect) channelTreeSnapshot(talking map[uint32]bool) (tree []UIChannelNode) {
 	if b == nil || b.Client.Load() == nil || b.Client.Load().Self == nil {
 		return nil
 	}
 	client := b.Client.Load()
-	client.Do(func() { tree = b.channelTreeLocked(client) })
+	client.Do(func() { tree = b.channelTreeLocked(client, talking) })
 	return tree
 }
 
 // channelTreeLocked must run inside Client.Do.
-func (b *Talkkonnect) channelTreeLocked(client *gumble.Client) []UIChannelNode {
+func (b *Talkkonnect) channelTreeLocked(client *gumble.Client, talking map[uint32]bool) []UIChannelNode {
 	root := client.Channels[0]
 	active := client.Self.Channel
 	var activeID uint32
@@ -353,13 +361,14 @@ func (b *Talkkonnect) channelTreeLocked(client *gumble.Client) []UIChannelNode {
 			Accessible: channelAccessibleForUI(active),
 			Listening:  client.Self.IsListening(active.ID),
 			Listenable: channelListenable(active),
+			Talking:    talking[active.ID],
 		}}
 	}
 	if root == nil {
 		return nil
 	}
 	var out []UIChannelNode
-	b.appendChannelTree(client, &out, root, 0, activeID)
+	b.appendChannelTree(client, &out, root, 0, activeID, talking)
 	return out
 }
 
@@ -383,6 +392,8 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 		UptimeSec:     int64(time.Since(StartTime).Seconds()),
 		Version:       talkkonnectVersion,
 	}
+	talkers, talkingChannels, talkingUsers := rxTalkersSnapshot()
+	st.Talkers, st.ListenVolume = talkers, listeningVolume()
 	if Config().Global.Software.Settings.RXALC.Enabled {
 		st.RXALC = RXALCStatusSnapshot()
 	}
@@ -399,9 +410,9 @@ func (b *Talkkonnect) buildUIStatus() UIStatus {
 
 	if own := b.currentChannel(); own.channel != nil {
 		st.Channel = own.name
-		st.ChannelUsers = b.channelUsersSnapshot()
+		st.ChannelUsers = b.channelUsersSnapshot(talkingUsers)
 		st.UsersOnline = len(st.ChannelUsers)
-		st.ChannelTree = b.channelTreeSnapshot()
+		st.ChannelTree = b.channelTreeSnapshot(talkingChannels)
 	}
 	if muted, err := statusMuted.get(Config().Global.Software.Settings.OutputDevice); err == nil {
 		st.Muted = muted

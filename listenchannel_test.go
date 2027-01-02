@@ -44,7 +44,7 @@ func listenTestConnection(t *testing.T, permission gumble.Permission) *Talkkonne
 }
 
 func lobby(b *Talkkonnect) UIChannelNode {
-	for _, node := range b.channelTreeSnapshot() {
+	for _, node := range b.channelTreeSnapshot(nil) {
 		if node.Name == "Lobby" {
 			return node
 		}

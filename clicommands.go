@@ -367,15 +367,16 @@ func cliCompleteCommands() []string {
 
 // cliAPIArgument names what an API action takes when it is typed.
 var cliAPIArgument = map[string]string{
-	"announcement":    "<id>",
-	"joinchannel":     "<channel>",
-	"listenchannel":   "<channel>",
-	"quanshengkeys":   "<keys>",
-	"setrxvolume":     "<0-100>",
-	"ttsannouncement": "<text>",
-	"unlistenchannel": "<channel>",
-	"voicetargetset":  "<id>",
-	"whisperuser":     "<name>",
+	"announcement":       "<id>",
+	"joinchannel":        "<channel>",
+	"listenchannel":      "<channel>",
+	"quanshengkeys":      "<keys>",
+	"setlisteningvolume": "<0-100>",
+	"setrxvolume":        "<0-100>",
+	"ttsannouncement":    "<text>",
+	"unlistenchannel":    "<channel>",
+	"voicetargetset":     "<id>",
+	"whisperuser":        "<name>",
 }
 
 func cliCompleteAPI(action string, words []string) []string {
@@ -417,7 +418,7 @@ func (b *Talkkonnect) cliAPIQuery(line string) remoteAPIQuery {
 		q.APIUser = unquoted
 	case "joinchannel", "listenchannel", "unlistenchannel":
 		q.APIChannel = b.cliChannelName(unquoted)
-	case "setrxvolume":
+	case "setrxvolume", "setlisteningvolume":
 		_, err := fmt.Sscan(rest, &q.APIVolume)
 		q.APIVolumeSet = err == nil
 	case "quanshengkeys":

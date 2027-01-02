@@ -55,7 +55,7 @@ func TestChannelsFromBeforeConnecting(t *testing.T) {
 	if channel := nextAccessableChannel(client, true); channel == nil || channel.Name != "Lobby" {
 		t.Errorf("channel up from Root goes to %v, want Lobby", channel)
 	}
-	tree := b.channelTreeSnapshot()
+	tree := b.channelTreeSnapshot(nil)
 	if len(tree) != 2 || tree[0].Name != "Root" || tree[1].Name != "Lobby" || tree[1].Depth != 1 {
 		t.Errorf("channel tree = %+v, want Root with Lobby below it", tree)
 	}

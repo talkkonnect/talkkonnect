@@ -84,6 +84,7 @@ func TestShippedHTTPCommandsCoverWebMonitor(t *testing.T) {
 		"joinchannel",
 		"listenchannel",
 		"unlistenchannel",
+		"setlisteningvolume",
 		"whisperuser",
 		"whisperclear",
 		"setrxvolume",

@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.21**.
+Specification version: talkkonnect **4.24.22**.
 
 ---
 
@@ -97,6 +97,8 @@ curl -s "http://127.0.0.1:8080/?command=stoptransmitting"
 <http enabled="true" listenport="8080">
     <command action="channelup" funcparamname="" message="Channel Up" enabled="true"/>
     <command action="joinchannel" funcparamname="value" message="Join Channel" enabled="true"/>
+    <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
+    <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
 </http>
 ```
 
@@ -291,6 +293,8 @@ A connection refused / timeout means talkkonnect is not running or `<uistatus>` 
 | `channelTree[].userCount` | int | Users in that channel. |
 | `channelTree[].active` | bool | True for the joined channel. |
 | `channelTree[].accessible` | bool | False when this user lacks Enter permission — grey it out and do not offer `joinchannel` for it. |
+| `channelTree[].listening` | bool | True when the channel is heard without being joined, as the server confirmed it. |
+| `channelTree[].listenable` | bool | True when the server allows listening to the channel. Offer `listenchannel` only then; it is always false on a server older than Mumble 1.4. |
 
 When the channel tree has not been walked yet, `channelTree` degrades to a single entry describing the
 current channel, or is absent. Do not assume a root node exists.
@@ -418,7 +422,7 @@ sample configs and must be added before use: `radiovolup`, `radiovoldown`.
 | Parameter | Type | Used by | Notes |
 | --- | --- | --- | --- |
 | `command` | string | all | Required. |
-| `channel` | string | `joinchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. The root channel is joined by its own name. Required, non-empty. |
+| `channel` | string | `joinchannel`, `listenchannel`, `unlistenchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. The root channel is joined by its own name. Required, non-empty. |
 | `user` | string | `whisperuser` | Username. Required, non-empty. |
 | `volume` | int | `setrxvolume` | Required, 0–100 inclusive. |
 | `id` | int | `voicetargetset` | Voice target ID. Non-numeric input is a `400`. |
@@ -471,6 +475,8 @@ Commands with an empty **Params** column take no query parameters.
 | --- | --- | --- |
 | `channelup` / `channeldown` | | Move to the next/previous channel. |
 | `joinchannel` | `channel` | Join a channel by name or comma-separated path. |
+| `listenchannel` | `channel` | Also hear a channel without joining it. Several can be listened to; transmitting still goes to the joined one. Goes on after a lost connection, not after a restart. |
+| `unlistenchannel` | `channel` | Stop listening to a channel. |
 | `listserverchannels` | | List channels in the response body. |
 | `scanchannels` | | Toggle channel scanning. |
 | `listeningstart` / `listeningstop` | | Start/stop listening to configured extra channels. |

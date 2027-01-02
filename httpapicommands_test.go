@@ -82,6 +82,8 @@ func TestShippedHTTPCommandsHaveHandlers(t *testing.T) {
 func TestShippedHTTPCommandsCoverWebMonitor(t *testing.T) {
 	wanted := []string{
 		"joinchannel",
+		"listenchannel",
+		"unlistenchannel",
 		"whisperuser",
 		"whisperclear",
 		"setrxvolume",

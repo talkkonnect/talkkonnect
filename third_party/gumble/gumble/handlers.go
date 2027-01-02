@@ -630,6 +630,15 @@ func (c *Client) handleUserState(buffer []byte) error {
 			}
 			user.Recording = *packet.Recording
 		}
+		for _, id := range packet.ListeningChannelAdd {
+			if user.listening == nil {
+				user.listening = make(map[uint32]bool)
+			}
+			user.listening[id] = true
+		}
+		for _, id := range packet.ListeningChannelRemove {
+			delete(user.listening, id)
+		}
 
 		c.volatile.Unlock()
 	}

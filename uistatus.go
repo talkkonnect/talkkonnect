@@ -77,6 +77,8 @@ type UIChannelNode struct {
 	UserCount  int    `json:"userCount"`
 	Active     bool   `json:"active"`
 	Accessible bool   `json:"accessible"`
+	Listening  bool   `json:"listening"`  // heard without being in it
+	Listenable bool   `json:"listenable"` // the server allows that
 }
 
 // UILastMessage is the most recent Mumble text message for framebuffer clients.
@@ -307,7 +309,7 @@ func sortedChannelChildren(ch *gumble.Channel) []*gumble.Channel {
 	return out
 }
 
-func (b *Talkkonnect) appendChannelTree(out *[]UIChannelNode, ch *gumble.Channel, depth int, activeID uint32) {
+func (b *Talkkonnect) appendChannelTree(client *gumble.Client, out *[]UIChannelNode, ch *gumble.Channel, depth int, activeID uint32) {
 	if ch == nil {
 		return
 	}
@@ -317,9 +319,11 @@ func (b *Talkkonnect) appendChannelTree(out *[]UIChannelNode, ch *gumble.Channel
 		UserCount:  len(ch.Users),
 		Active:     ch.ID == activeID,
 		Accessible: channelAccessibleForUI(ch),
+		Listening:  client.Self.IsListening(ch.ID),
+		Listenable: channelListenable(ch),
 	})
 	for _, child := range sortedChannelChildren(ch) {
-		b.appendChannelTree(out, child, depth+1, activeID)
+		b.appendChannelTree(client, out, child, depth+1, activeID)
 	}
 }
 
@@ -347,13 +351,15 @@ func (b *Talkkonnect) channelTreeLocked(client *gumble.Client) []UIChannelNode {
 			UserCount:  len(active.Users),
 			Active:     true,
 			Accessible: channelAccessibleForUI(active),
+			Listening:  client.Self.IsListening(active.ID),
+			Listenable: channelListenable(active),
 		}}
 	}
 	if root == nil {
 		return nil
 	}
 	var out []UIChannelNode
-	b.appendChannelTree(&out, root, 0, activeID)
+	b.appendChannelTree(client, &out, root, 0, activeID)
 	return out
 }
 

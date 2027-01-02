@@ -53,6 +53,9 @@ type User struct {
 	// The user's stats. Contains nil if the stats have not yet been requested.
 	Stats *UserStats
 
+	// The channels the user listens to without being in them, as the server reports them.
+	listening map[uint32]bool
+
 	client  *Client
 	decoder AudioDecoder
 }
@@ -82,6 +85,12 @@ func (u *User) SetRecording(recording bool) {
 		Recording: &recording,
 	}
 	u.client.Conn.WriteProto(&packet)
+}
+
+// IsListening returns true if the server has reported that the user listens to the channel
+// with the given ID. It must be called from inside Client.Do.
+func (u *User) IsListening(channelID uint32) bool {
+	return u.listening[channelID]
 }
 
 // AddListeningChannel

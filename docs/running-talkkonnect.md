@@ -962,6 +962,8 @@ talKKonnect listens on.
 <http enabled="true" listenport="8080">
     <command action="channelup" funcparamname="" message="Channel Up" enabled="true"/>
     <command action="joinchannel" funcparamname="value" message="Join Channel" enabled="true"/>
+    <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
+    <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
 </http>
 ```
 

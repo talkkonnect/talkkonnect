@@ -16,6 +16,7 @@ const (
 	PermissionWhisper
 	PermissionTextMessage
 	PermissionMakeTemporaryChannel
+	PermissionListen // since Mumble 1.4
 )
 
 // Permissions that can only be applied in the root channel.

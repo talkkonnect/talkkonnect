@@ -96,6 +96,8 @@ func (b *Talkkonnect) remoteAPICommandHandlers() map[string]interface{} {
 		"setrxvolume":        b.cmdSetRXVolume,
 		"listserverchannels": b.cmdListServerChannels,
 		"joinchannel":        b.cmdJoinChannel,
+		"listenchannel":      b.cmdListenChannel,
+		"unlistenchannel":    b.cmdUnlistenChannel,
 		"whisperuser":        b.cmdWhisperUser,
 		"whisperclear":       b.cmdWhisperClear,
 		"starttransmitting":  b.cmdStartTransmitting,
@@ -322,9 +324,9 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 					fmt.Sprintf("200 OK: http command %v For %v Control\n", apicommand.Action, apicommand.Message), apicommand.Funcparamname)
 			} else {
 				switch APICommand {
-				case "joinchannel":
+				case "joinchannel", "listenchannel", "unlistenchannel":
 					if q.APIChannel == "" {
-						remoteAPIBadRequest(w, hw, isHTTP, "joinchannel requires query parameter \"channel\"")
+						remoteAPIBadRequest(w, hw, isHTTP, APICommand+" requires query parameter \"channel\"")
 						break
 					}
 					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,

@@ -655,6 +655,8 @@ Container for the HTTP API, the status endpoint, the network ACL and MQTT.
 <http enabled="true" listenport="8080">
   <command action="channelup" funcparamname="" message="Channel Up" enabled="true"/>
   <command action="joinchannel" funcparamname="value" message="Join Channel" enabled="true"/>
+  <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
+  <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
 </http>
 ```
 
@@ -673,7 +675,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 
 `displaymenu`, `channelup`, `channeldown`, `mute`, `unmute`, `mute-toggle`,
 `currentrxvolume`, `currenttxvolume`, `volumerxup`, `volumerxdown`, `volumetxup`,
-`volumetxdown`, `setrxvolume`, `listserverchannels`, `joinchannel`, `whisperuser`,
+`volumetxdown`, `setrxvolume`, `listserverchannels`, `joinchannel`, `listenchannel`, `unlistenchannel`, `whisperuser`,
 `whisperclear`, `starttransmitting`, `stoptransmitting`, `listonlineusers`, `playback`,
 `gpsposition`, `sendemail`, `previousserver`, `connnextserver`, `clearscreen`,
 `pingservers`, `panicsimulation`, `repeattxloop`, `scanchannels`, `thanks`,
@@ -693,7 +695,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 | Parameter | Used by | Type |
 | --- | --- | --- |
 | `id` | `voicetargetset` | integer 0–30 |
-| `channel` | `joinchannel` | channel name, or the path below the root separated by commas |
+| `channel` | `joinchannel`, `listenchannel`, `unlistenchannel` | channel name, or the path below the root separated by commas |
 | `user` | `whisperuser` | username |
 | `volume` | `setrxvolume` | integer |
 | `keys` | `quanshengkeys` | keys to press, e.g. `145500` |

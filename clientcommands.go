@@ -486,12 +486,14 @@ func (b *Talkkonnect) SendMessage(textmessage string, PRecursive bool) {
 
 func (b *Talkkonnect) AddListeningChannelID(channelid []uint32) {
 	if IsConnected.Load() {
+		b.rememberListening(channelid, true)
 		b.Client.Load().Self.AddListeningChannel(channelid)
 	}
 }
 
 func (b *Talkkonnect) RemoveListeningChannelID(channelid []uint32) {
 	if IsConnected.Load() {
+		b.rememberListening(channelid, false)
 		b.Client.Load().Self.RemoveListeningChannel(channelid)
 	}
 }

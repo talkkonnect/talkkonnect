@@ -94,6 +94,7 @@ func (b *Talkkonnect) OnConnect(e *gumble.ConnectEvent) {
 	if b.ChannelName != "" {
 		b.ChangeChannel(b.ChannelName)
 	}
+	b.restoreListening(e.Client)
 }
 
 func (b *Talkkonnect) OnDisconnect(e *gumble.DisconnectEvent) {

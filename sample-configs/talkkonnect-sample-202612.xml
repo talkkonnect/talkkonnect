@@ -703,6 +703,8 @@
                     <command action="channelup"          funcparamname=""       message="Channel Up"               enabled="true"/>
                     <command action="channeldown"        funcparamname=""       message="Channel Down"             enabled="true"/>
                     <command action="joinchannel"        funcparamname="value"  message="Join Channel By Name"     enabled="true"/>
+                    <command action="listenchannel"        funcparamname="value"  message="Listen To Channel"     enabled="true"/>
+                    <command action="unlistenchannel"        funcparamname="value"  message="Stop Listening To Channel"     enabled="true"/>
                     <command action="scanchannels"       funcparamname=""       message="Start or Stop Scanning"   enabled="true"/>
                     <command action="listserverchannels" funcparamname=""       message="List Channels"            enabled="true"/>
                     <command action="listonlineusers"    funcparamname=""       message="List Users"               enabled="true"/>

@@ -31,11 +31,16 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.21"
+	talkkonnectVersion  string = "4.24.22"
 	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.22
+added listenchannel and unlistenchannel to the http api and the cli, to hear another channel without joining it.
+They need Mumble server 1.4 or newer. /uistatus shows for each channel if it is listened to and if the server allows it
+listening to channels, also those of the config, goes on after the connection was lost and came back
 
 version 4.24.21
 the http api answers 409 with the reason when a command could not do what was asked, for example when not connected or

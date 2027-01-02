@@ -369,9 +369,11 @@ func cliCompleteCommands() []string {
 var cliAPIArgument = map[string]string{
 	"announcement":    "<id>",
 	"joinchannel":     "<channel>",
+	"listenchannel":   "<channel>",
 	"quanshengkeys":   "<keys>",
 	"setrxvolume":     "<0-100>",
 	"ttsannouncement": "<text>",
+	"unlistenchannel": "<channel>",
 	"voicetargetset":  "<id>",
 	"whisperuser":     "<name>",
 }
@@ -389,7 +391,7 @@ func cliCompleteAPI(action string, words []string) []string {
 			}
 		}
 		return out
-	case "joinchannel":
+	case "joinchannel", "listenchannel", "unlistenchannel":
 		return mumbleChannelPaths()
 	case "voicetargetset":
 		return voiceTargetConfiguredIDs()
@@ -413,7 +415,7 @@ func (b *Talkkonnect) cliAPIQuery(line string) remoteAPIQuery {
 		_, _ = fmt.Sscan(rest, &q.ID)
 	case "whisperuser":
 		q.APIUser = unquoted
-	case "joinchannel":
+	case "joinchannel", "listenchannel", "unlistenchannel":
 		q.APIChannel = b.cliChannelName(unquoted)
 	case "setrxvolume":
 		_, err := fmt.Sscan(rest, &q.APIVolume)

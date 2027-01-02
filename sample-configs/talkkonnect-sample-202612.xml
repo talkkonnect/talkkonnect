@@ -752,6 +752,7 @@
                     <command action="radioprev"          funcparamname=""       message="Radio Previous Station"   enabled="true"/>
                     <command action="radiovolup"         funcparamname=""       message="Radio Volume Up"          enabled="true"/>
                     <command action="radiovoldown"       funcparamname=""       message="Radio Volume Down"        enabled="true"/>
+                    <command action="setradiovolume"     funcparamname="value"  message="Set Radio Volume"         enabled="true"/>
                     <!-- RTP multicast, 2.15 -->
                     <command action="multicaston"        funcparamname=""       message="Multicast On"             enabled="true"/>
                     <command action="multicastoff"       funcparamname=""       message="Multicast Off"            enabled="true"/>

@@ -676,6 +676,18 @@ func (b *Talkkonnect) cmdInternetRadioVolDown() error {
 	return internetRadioReply("Radio volume")
 }
 
+// cmdSetRadioVolume sets the volume of the internet radio, which is apart from the speaker
+// volume and can amplify. A player that plays starts again, so do not call it for every step
+// of a slider that moves.
+func (b *Talkkonnect) cmdSetRadioVolume(percent int) error {
+	if Config().Global.StreamingRadio.Enabled {
+		if err := internetRadioSetVolume(percent); err != nil {
+			return commandFailed("Radio volume not changed, %v.", err)
+		}
+	}
+	return internetRadioReply("Radio volume")
+}
+
 func (b *Talkkonnect) cmdPingServers() {
 	log.Printf("debug: Ctrl-O Pressed \n")
 	log.Println("info: Ping Servers")

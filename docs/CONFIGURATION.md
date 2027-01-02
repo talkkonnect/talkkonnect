@@ -683,7 +683,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 `pingservers`, `panicsimulation`, `repeattxloop`, `scanchannels`, `thanks`,
 `showuptime`, `showversion`, `dumpxmlconfig`, `ttsannouncement`, `announcement`,
 `voicetargetset`, `listeningstart`, `listeningstop`, `radiotoggle`, `radionext`,
-`radioprev`, `radiovolup`, `radiovoldown`, `multicaston`, `multicastoff`,
+`radioprev`, `radiovolup`, `radiovoldown`, `setradiovolume`, `multicaston`, `multicastoff`,
 `multicasttoggle`, `voxon`, `voxoff`, `voxtoggle`,
 `replaylast`, `replaymissed`, `replaystop`, `listapi`.
 
@@ -699,7 +699,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 | `id` | `voicetargetset` | integer 0–30 |
 | `channel` | `joinchannel`, `listenchannel`, `unlistenchannel` | channel name, or the path below the root separated by commas |
 | `user` | `whisperuser` | username |
-| `volume` | `setrxvolume`, `setlisteningvolume` | integer |
+| `volume` | `setrxvolume`, `setlisteningvolume`, `setradiovolume` | integer |
 | `keys` | `quanshengkeys` | keys to press, e.g. `145500` |
 | `mediaid` | `announcement` | `<multimedia>` profile id |
 | `ttsmessage` | `ttsannouncement` | text to speak |

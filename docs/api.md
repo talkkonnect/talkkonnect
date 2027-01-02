@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.24**.
+Specification version: talkkonnect **4.24.25**.
 
 ---
 
@@ -344,6 +344,7 @@ current channel, or is absent. Do not assume a root node exists.
 | `internetRadio.stationIndex` | int | Index of the current station. |
 | `internetRadio.stationCount` | int | Number of configured stations. |
 | `internetRadio.volume` | int | Player volume in percent: `<MasterVolume>`, as changed by `radiovolup` and `radiovoldown`. Goes up to 200, more than 100 amplifies. |
+| `internetRadio.volumeMin` / `volumeMax` | int | The range `setradiovolume` takes, which depends on `<MasterVolume>`. |
 | `vox` | bool | VOX is switched on. `transmitting` tells whether it is transmitting. |
 | `replay.enabled` | bool | Calls are kept for replay. |
 | `replay.playing` | bool | A call is being replayed now. |
@@ -439,7 +440,7 @@ sample configs and must be added before use: `radiovolup`, `radiovoldown`.
 | `command` | string | all | Required. |
 | `channel` | string | `joinchannel`, `listenchannel`, `unlistenchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. The root channel is joined by its own name. Required, non-empty. |
 | `user` | string | `whisperuser` | Username. Required, non-empty. |
-| `volume` | int | `setrxvolume`, `setlisteningvolume` | Required, 0–100 inclusive. |
+| `volume` | int | `setrxvolume`, `setlisteningvolume`, `setradiovolume` | Required, 0–100 inclusive, for `setradiovolume` the range of the radio. |
 | `id` | int | `voicetargetset` | Voice target ID. Non-numeric input is a `400`. |
 | `keys` | string | `quanshengkeys` | Keys to press, e.g. `145500` or `menu+up+menu`. Required, non-empty. |
 | `mediaid` | string | `announcement` | Media ID from the config's multimedia section. Required, non-empty. |
@@ -520,6 +521,7 @@ Commands with an empty **Params** column take no query parameters.
 | `radiotoggle` | | Start/stop the stream. |
 | `radionext` / `radioprev` | | Change station. |
 | `radiovolup` / `radiovoldown` | | Change player volume. |
+| `setradiovolume` | `volume` | Set the player volume in percent, from `internetRadio.volumeMin` to `volumeMax`. A station that plays starts again, so send only the last position of a slider. |
 
 #### VOX (transmit by voice)
 

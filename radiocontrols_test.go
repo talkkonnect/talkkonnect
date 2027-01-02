@@ -1,7 +1,9 @@
 package talkkonnect
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -172,5 +174,32 @@ func TestRadioButtonWorksWhileDisconnected(t *testing.T) {
 	}
 	if len(pressed) != 2 {
 		t.Errorf("pressed %d times, want 2", len(pressed))
+	}
+}
+
+func TestSetRadioVolumeOverHTTP(t *testing.T) {
+	restoreConfig(t)
+	useConfig(t, `<document type="talkkonnect/xml"><global><software><remotecontrol><http enabled="true">
+		<command action="setradiovolume" funcparamname="value" message="Volume" enabled="true"/></http></remotecontrol></software></global></document>`)
+	b := &Talkkonnect{}
+	if rec := callHTTPAPI(b, "setradiovolume&volume=60"); rec.Code != 409 || !strings.Contains(rec.Body.String(), "disabled") {
+		t.Errorf("without a radio: %d %q", rec.Code, rec.Body)
+	}
+	irTestSetup(t, irQuittingPlayer)
+	ir.gainTrim = 1
+	t.Cleanup(func() { ir.gainTrim = 1 })
+	if st := InternetRadioStatusSnapshot(); st.VolumeMin != 10 || st.VolumeMax != 200 {
+		t.Errorf("range: %+v", st)
+	}
+	for volume, want := range map[int]int{10: 200, 63: 200, 150: 200, 200: 200, 9: 409, 201: 409} {
+		before := InternetRadioStatusSnapshot().Volume
+		rec := callHTTPAPI(b, fmt.Sprintf("setradiovolume&volume=%d", volume))
+		now := InternetRadioStatusSnapshot().Volume
+		if rec.Code != want || (want == 200 && now != volume) || (want != 200 && now != before) {
+			t.Errorf("%d: %d %q, now %d", volume, rec.Code, rec.Body, now)
+		}
+	}
+	if rec := callHTTPAPI(b, "setradiovolume"); rec.Code != 400 {
+		t.Errorf("without a volume: %d", rec.Code)
 	}
 }

@@ -31,11 +31,14 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.24"
+	talkkonnectVersion  string = "4.24.25"
 	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.25
+added setradiovolume to the http api, which sets the internet radio volume to a percentage. /uistatus shows the range
 
 version 4.24.24
 txlockout holds back transmitting only while somebody speaks in the joined channel, not in one that is listened to

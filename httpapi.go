@@ -128,6 +128,7 @@ func (b *Talkkonnect) remoteAPICommandHandlers() map[string]interface{} {
 		"radioprev":          b.cmdInternetRadioPrev,
 		"radiovolup":         b.cmdInternetRadioVolUp,
 		"radiovoldown":       b.cmdInternetRadioVolDown,
+		"setradiovolume":     b.cmdSetRadioVolume,
 		"multicaston":        b.cmdMulticastOn,
 		"multicastoff":       b.cmdMulticastOff,
 		"multicasttoggle":    b.cmdMulticastToggle,
@@ -353,6 +354,13 @@ func (b *Talkkonnect) HandleRemoteAPICommand(w io.Writer, q remoteAPIQuery) {
 					}
 					if q.APIVolume < 0 || q.APIVolume > 100 {
 						remoteAPIBadRequest(w, hw, isHTTP, APICommand+" volume must be between 0 and 100")
+						break
+					}
+					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,
+						fmt.Sprintf("200 OK: http command %v to %v%%\n", APICommand, q.APIVolume), q.APIVolume)
+				case "setradiovolume": // its range is not 0 to 100, the command checks it
+					if !q.APIVolumeSet {
+						remoteAPIBadRequest(w, hw, isHTTP, "setradiovolume requires query parameter \"volume\"")
 						break
 					}
 					failure = b.remoteAPICall(w, hw, isHTTP, funcs, APICommand,

@@ -939,6 +939,8 @@ type InternetRadioStatus struct {
 	StationIndex int    `json:"stationIndex"`
 	StationCount int    `json:"stationCount"`
 	Volume       int    `json:"volume"`
+	VolumeMin    int    `json:"volumeMin"` // what setradiovolume takes
+	VolumeMax    int    `json:"volumeMax"`
 }
 
 func InternetRadioStatusSnapshot() InternetRadioStatus {
@@ -961,6 +963,7 @@ func InternetRadioStatusSnapshot() InternetRadioStatus {
 	}
 
 	st.Volume = ir.volumeLocked()
+	st.VolumeMin, st.VolumeMax = irVolumeRange()
 
 	switch {
 	case !ir.intentOn:

@@ -372,6 +372,7 @@ var cliAPIArgument = map[string]string{
 	"listenchannel":      "<channel>",
 	"quanshengkeys":      "<keys>",
 	"setlisteningvolume": "<0-100>",
+	"setradiovolume":     "<percent>",
 	"setrxvolume":        "<0-100>",
 	"ttsannouncement":    "<text>",
 	"unlistenchannel":    "<channel>",
@@ -418,7 +419,7 @@ func (b *Talkkonnect) cliAPIQuery(line string) remoteAPIQuery {
 		q.APIUser = unquoted
 	case "joinchannel", "listenchannel", "unlistenchannel":
 		q.APIChannel = b.cliChannelName(unquoted)
-	case "setrxvolume", "setlisteningvolume":
+	case "setrxvolume", "setlisteningvolume", "setradiovolume":
 		_, err := fmt.Sscan(rest, &q.APIVolume)
 		q.APIVolumeSet = err == nil
 	case "quanshengkeys":

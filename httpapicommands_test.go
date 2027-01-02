@@ -94,6 +94,7 @@ func TestShippedHTTPCommandsCoverWebMonitor(t *testing.T) {
 		"radioprev",
 		"radiovolup",
 		"radiovoldown",
+		"setradiovolume",
 		"voxtoggle",
 		"replaylast",
 		"replaymissed",

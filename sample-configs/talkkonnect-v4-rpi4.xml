@@ -253,6 +253,7 @@
           <command action="quanshengpttoff" funcparamname="" message="Quansheng Radio PTT Off" enabled="true"/>
           <command action="radiovolup" funcparamname="" message="Radio Volume Up" enabled="true"/>
           <command action="radiovoldown" funcparamname="" message="Radio Volume Down" enabled="true"/>
+          <command action="setradiovolume" funcparamname="value" message="Set Radio Volume" enabled="true"/>
           <command action="voxtoggle" funcparamname="" message="VOX Toggle" enabled="true"/>
         </http>
         <mqtt enabled="false">

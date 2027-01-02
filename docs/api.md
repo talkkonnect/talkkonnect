@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.23**.
+Specification version: talkkonnect **4.24.24**.
 
 ---
 

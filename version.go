@@ -31,11 +31,14 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.23"
+	talkkonnectVersion  string = "4.24.24"
 	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.24
+txlockout holds back transmitting only while somebody speaks in the joined channel, not in one that is listened to
 
 version 4.24.23
 added setlisteningvolume to the http api and the cli and <listeningvolume> to the config, channels that are listened to

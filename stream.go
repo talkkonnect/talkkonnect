@@ -411,6 +411,10 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 					}
 				}
 
+				channelID, listened := heardFrom(s.client, e.User)
+				if !listened {
+					noteTXBlockingVoice()
+				}
 				internetRadioNotifyVoiceOrTX()
 				interruptReplay()
 
@@ -426,7 +430,6 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				if samples > cap(raw)/2 {
 					continue
 				}
-				channelID, listened := heardFrom(s.client, e.User)
 				recordRXTalker(userName, channelName, channelID, listened, packet.AudioBuffer)
 				if want := listeningGain(listened); want != gain {
 					gain = want

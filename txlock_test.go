@@ -16,7 +16,7 @@ func txTest(t *testing.T) *Talkkonnect {
 	savedStream := pstream.Load()
 	savedPlay := IsPlayStream.Load()
 	reset := func() {
-		TXLockOut.Store(false)
+		txBlockingVoiceLast.Store(0)
 		txLocked.Store(false)
 		txRefusedLast.Store(0)
 	}
@@ -55,7 +55,9 @@ func TestTxLockoutHoldsForEverySource(t *testing.T) {
 		} {
 			b := txTest(t)
 			Config().Global.Software.Settings.TXLockOut = test.configured
-			TXLockOut.Store(test.speaking)
+			if test.speaking {
+				noteTXBlockingVoice()
+			}
 			start(b)
 			if b.IsTransmitting.Load() != test.want {
 				t.Errorf("%s, txlockout %v, speaking %v: transmitting = %v", name, test.configured, test.speaking, b.IsTransmitting.Load())
@@ -70,7 +72,7 @@ func TestTxLockoutHoldsForEverySource(t *testing.T) {
 func TestTxLockoutAnswersAHeldKeyOnce(t *testing.T) {
 	b := txTest(t)
 	Config().Global.Software.Settings.TXLockOut = true
-	TXLockOut.Store(true)
+	noteTXBlockingVoice()
 	output := logged(t, func() {
 		for i := 0; i < 50; i++ {
 			b.executeKeyboardRepeatCommand(KBStruct{Command: "pttkey"})
@@ -85,7 +87,7 @@ func TestPanicTransmitsDespiteTxLockout(t *testing.T) {
 	b := txTest(t)
 	Config().Global.Software.Settings.TXLockOut = true
 	Config().Global.Hardware.PanicFunction.TxLockTimeOutSecs = 60
-	TXLockOut.Store(true)
+	noteTXBlockingVoice()
 	b.TxLockTimer()
 	if !b.IsTransmitting.Load() {
 		t.Error("the panic alert was held back")
@@ -131,5 +133,55 @@ func TestDisconnectEndsThePanicLock(t *testing.T) {
 	b.TransmitStop(false)
 	if b.IsTransmitting.Load() {
 		t.Error("cannot stop transmitting")
+	}
+}
+
+// Somebody in a channel that is only listened to does not keep us from transmitting into ours.
+func TestTxLockoutIsForTheJoinedChannel(t *testing.T) {
+	b := listenTest(t, gumble.PermissionListen)
+	client := b.Client.Load()
+	callHTTPAPI(b, "listenchannel&channel=Lobby")
+	Config().Global.Software.Settings.TXLockOut = true
+	Config().Global.Hardware.VoiceActivityTimermsecs = 200
+	txBlockingVoiceLast.Store(0)
+	t.Cleanup(func() { txBlockingVoiceLast.Store(0) })
+
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	go func() {
+		for {
+			select {
+			case <-Talking:
+			case <-done:
+				return
+			}
+		}
+	}()
+
+	stream := &Stream{client: client}
+	speak := func(name string, session, channel uint32) (say func()) {
+		packets := make(chan *gumble.AudioPacket)
+		t.Cleanup(func() { close(packets) })
+		stream.OnAudioStream(&gumble.AudioStreamEvent{User: &gumble.User{Name: name, Session: session, Channel: client.Channels[channel]}, C: packets})
+		return func() {
+			packets <- &gumble.AudioPacket{AudioBuffer: make(gumble.AudioBuffer, 480)}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	listened, joined := speak("bob", 911, 50), speak("alice", 912, 0)
+
+	listened()
+	if txBlockedByVoice() {
+		t.Error("a listened channel blocks transmitting")
+	}
+	joined() // while bob is still heard
+	if !txBlockedByVoice() {
+		t.Error("the joined channel does not block when a listened one spoke first")
+	}
+	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); {
+		listened() // alice is done, bob goes on
+	}
+	if txBlockedByVoice() {
+		t.Error("the listened channel keeps the block of the joined one")
 	}
 }

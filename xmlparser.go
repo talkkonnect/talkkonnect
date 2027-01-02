@@ -853,7 +853,6 @@ var (
 	InStreamTalking         bool
 	InStreamSource          bool
 	LCDIsDark               atomic.Bool
-	TXLockOut               atomic.Bool // somebody is speaking
 	IsPlaying               bool
 )
 

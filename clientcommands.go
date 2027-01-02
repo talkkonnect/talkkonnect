@@ -153,10 +153,25 @@ func waitForCleanUp() {
 	}
 }
 
+var txBlockingVoiceLast atomic.Int64 // when <txlockout> last heard a voice, in nanoseconds
+
+// noteTXBlockingVoice is called for each packet of a voice that <txlockout> waits for. One
+// from a channel that is only listened to is not: transmitting does not go there.
+func noteTXBlockingVoice() {
+	txBlockingVoiceLast.Store(time.Now().UnixNano())
+}
+
+// txBlockedByVoice reports if somebody is speaking where transmitting would disturb. It has its
+// own time, because ReceivingVoice is also set for, and kept by, a channel listened to.
+func txBlockedByVoice() bool {
+	hold := max(Config().Global.Hardware.VoiceActivityTimermsecs, 200) * time.Millisecond
+	return time.Now().UnixNano()-txBlockingVoiceLast.Load() < int64(hold)
+}
+
 // TransmitStart opens the microphone to the channel, unless <txlockout> is set and somebody
-// else is speaking.
+// else is speaking there.
 func (b *Talkkonnect) TransmitStart() {
-	if IsConnected.Load() && !b.IsTransmitting.Load() && Config().Global.Software.Settings.TXLockOut && TXLockOut.Load() {
+	if IsConnected.Load() && !b.IsTransmitting.Load() && Config().Global.Software.Settings.TXLockOut && txBlockedByVoice() {
 		txRefused()
 		return
 	}

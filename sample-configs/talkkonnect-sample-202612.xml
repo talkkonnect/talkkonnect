@@ -706,6 +706,7 @@
                     <command action="listenchannel"        funcparamname="value"  message="Listen To Channel"     enabled="true"/>
                     <command action="unlistenchannel"        funcparamname="value"  message="Stop Listening To Channel"     enabled="true"/>
                     <command action="setlisteningvolume"        funcparamname="value"  message="Listening Volume"     enabled="true"/>
+                    <command action="setuservolume"        funcparamname="value"  message="Set User Volume"     enabled="true"/>
                     <command action="scanchannels"       funcparamname=""       message="Start or Stop Scanning"   enabled="true"/>
                     <command action="listserverchannels" funcparamname=""       message="List Channels"            enabled="true"/>
                     <command action="listonlineusers"    funcparamname=""       message="List Users"               enabled="true"/>

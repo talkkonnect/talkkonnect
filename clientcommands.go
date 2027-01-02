@@ -99,6 +99,7 @@ func runAtExit() {
 // performCleanup releases hardware and lifecycle without exiting (used when returning from Init after ClientStart).
 func performCleanup(withShutdown bool) {
 	runAtExit()
+	saveUserVolumes()
 	internetRadioShutdownKill()
 	StopOpusTrafficRecording()
 	StopMulticastSender()

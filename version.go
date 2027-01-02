@@ -31,11 +31,15 @@
 package talkkonnect
 
 const (
-	talkkonnectVersion  string = "4.24.25"
+	talkkonnectVersion  string = "4.24.26"
 	talkkonnectReleased string = "02 JAN 2027"
 )
 
 /* Release Notes
+
+version 4.24.26
+added setuservolume to the http api and the cli, how loud each user is played here, 0 to 200 percent. It is kept by name
+in uservolumes.json next to talkkonnect.xml, also after a restart
 
 version 4.24.25
 added setradiovolume to the http api, which sets the internet radio volume to a percentage. /uistatus shows the range

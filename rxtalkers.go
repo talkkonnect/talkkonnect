@@ -15,7 +15,7 @@ import (
 const rxTalkerKeep = time.Hour
 
 // UITalker is somebody who was heard: where, how loud, and if they talk now. Levels are as
-// received, before the RX ALC and the listening volume.
+// received, before the RX ALC and the volumes.
 type UITalker struct {
 	User       string  `json:"user"`
 	Channel    string  `json:"channel"`
@@ -24,6 +24,7 @@ type UITalker struct {
 	Level      int     `json:"level"`      // peak now, 0-100, and 0 when not talking
 	SpeechDBFS float64 `json:"speechDbfs"` // average speech in this or the last transmission, -96 for none
 	SecondsAgo int     `json:"secondsAgo"`
+	Volume     int     `json:"volume"` // how loud they are played, 0-200
 }
 
 type rxTalker struct {
@@ -104,6 +105,7 @@ func rxTalkersSnapshot() (talkers []UITalker, channels map[uint32]bool, users ma
 		}
 		t := *talker
 		t.SecondsAgo = int(silent.Seconds())
+		t.Volume = userVolume(name)
 		if t.Talking = silent <= rxALCOverGap; t.Talking {
 			channels[t.channelID], users[name] = true, true
 		} else {

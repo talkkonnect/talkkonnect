@@ -68,6 +68,7 @@ type UIChannelUser struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Self   bool   `json:"self"`
+	Volume int    `json:"volume"` // how loud they are played, 0-200
 }
 
 // UIChannelNode is one row in the server channel tree for framebuffer clients.
@@ -272,6 +273,7 @@ func (b *Talkkonnect) channelUsersSnapshot(talking map[string]bool) []UIChannelU
 				Name:   usr.Name,
 				Status: mumbleUserStatus(usr.Name, speaker, usr.Muted, usr.SelfMuted, usr.Suppressed),
 				Self:   strings.EqualFold(usr.Name, selfName),
+				Volume: userVolume(usr.Name),
 			})
 		}
 	})

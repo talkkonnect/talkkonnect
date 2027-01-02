@@ -659,6 +659,7 @@ Container for the HTTP API, the status endpoint, the network ACL and MQTT.
   <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
   <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
   <command action="setlisteningvolume" funcparamname="value" message="Listening Volume" enabled="true"/>
+  <command action="setuservolume" funcparamname="value" message="Set User Volume" enabled="true"/>
 </http>
 ```
 
@@ -677,7 +678,7 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 
 `displaymenu`, `channelup`, `channeldown`, `mute`, `unmute`, `mute-toggle`,
 `currentrxvolume`, `currenttxvolume`, `volumerxup`, `volumerxdown`, `volumetxup`,
-`volumetxdown`, `setrxvolume`, `listserverchannels`, `joinchannel`, `listenchannel`, `unlistenchannel`, `whisperuser`,
+`volumetxdown`, `setrxvolume`, `listserverchannels`, `joinchannel`, `listenchannel`, `unlistenchannel`, `whisperuser`, `setuservolume`,
 `whisperclear`, `starttransmitting`, `stoptransmitting`, `listonlineusers`, `playback`,
 `gpsposition`, `sendemail`, `previousserver`, `connnextserver`, `clearscreen`,
 `pingservers`, `panicsimulation`, `repeattxloop`, `scanchannels`, `thanks`,
@@ -698,8 +699,8 @@ An action not in the built-in list gets a `400`; an action missing from the XML 
 | --- | --- | --- |
 | `id` | `voicetargetset` | integer 0–30 |
 | `channel` | `joinchannel`, `listenchannel`, `unlistenchannel` | channel name, or the path below the root separated by commas |
-| `user` | `whisperuser` | username |
-| `volume` | `setrxvolume`, `setlisteningvolume`, `setradiovolume` | integer |
+| `user` | `whisperuser`, `setuservolume` | username |
+| `volume` | `setrxvolume`, `setlisteningvolume`, `setuservolume`, `setradiovolume` | integer |
 | `keys` | `quanshengkeys` | keys to press, e.g. `145500` |
 | `mediaid` | `announcement` | `<multimedia>` profile id |
 | `ttsmessage` | `ttsannouncement` | text to speak |

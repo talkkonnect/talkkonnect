@@ -24,7 +24,7 @@ programming agent. See [Building a UI with an AI programming agent](#building-a-
 * [Building a web UI](#building-a-web-ui)
 * [Building a UI with an AI programming agent](#building-a-ui-with-an-ai-programming-agent)
 
-Specification version: talkkonnect **4.24.25**.
+Specification version: talkkonnect **4.24.26**.
 
 ---
 
@@ -100,6 +100,7 @@ curl -s "http://127.0.0.1:8080/?command=stoptransmitting"
     <command action="listenchannel" funcparamname="value" message="Listen To Channel" enabled="true"/>
     <command action="unlistenchannel" funcparamname="value" message="Stop Listening To Channel" enabled="true"/>
     <command action="setlisteningvolume" funcparamname="value" message="Listening Volume" enabled="true"/>
+    <command action="setuservolume" funcparamname="value" message="Set User Volume" enabled="true"/>
 </http>
 ```
 
@@ -377,6 +378,7 @@ current channel, or is absent. Do not assume a root node exists.
 | `talkers[].level` | int | Peak level now, 0–100. 0 when not talking. |
 | `talkers[].speechDbfs` | number | Average speech level of this or the last transmission. -96 when only silence came. |
 | `talkers[].secondsAgo` | int | Since the last word. |
+| `talkers[].volume` | int | How loud they are played, 0–200, see `setuservolume`. Also in `channelUsers[]`. |
 | `listeningVolume` | int | How loud the channels are that are listened to, 0–100. |
 
 #### Text messages
@@ -439,8 +441,8 @@ sample configs and must be added before use: `radiovolup`, `radiovoldown`.
 | --- | --- | --- | --- |
 | `command` | string | all | Required. |
 | `channel` | string | `joinchannel`, `listenchannel`, `unlistenchannel` | Channel name, or for a sub-channel the path below the root separated by commas, e.g. `Operations,North`. The root channel is joined by its own name. Required, non-empty. |
-| `user` | string | `whisperuser` | Username. Required, non-empty. |
-| `volume` | int | `setrxvolume`, `setlisteningvolume`, `setradiovolume` | Required, 0–100 inclusive, for `setradiovolume` the range of the radio. |
+| `user` | string | `whisperuser`, `setuservolume` | Username. Required, non-empty. |
+| `volume` | int | `setrxvolume`, `setlisteningvolume`, `setuservolume`, `setradiovolume` | Required, 0–100 inclusive, 0–200 for `setuservolume` and the range of the radio for `setradiovolume`. |
 | `id` | int | `voicetargetset` | Voice target ID. Non-numeric input is a `400`. |
 | `keys` | string | `quanshengkeys` | Keys to press, e.g. `145500` or `menu+up+menu`. Required, non-empty. |
 | `mediaid` | string | `announcement` | Media ID from the config's multimedia section. Required, non-empty. |
@@ -494,6 +496,7 @@ Commands with an empty **Params** column take no query parameters.
 | `listenchannel` | `channel` | Also hear a channel without joining it. Several can be listened to; transmitting still goes to the joined one. Goes on after a lost connection, not after a restart. |
 | `unlistenchannel` | `channel` | Stop listening to a channel. |
 | `setlisteningvolume` | `volume` | How loud the channels are that are listened to, 0–100 percent of the joined one. Until a restart, then it is `<listeningvolume>`. |
+| `setuservolume` | `user`, `volume` | How loud one user is played here, 0–200 percent. 100 is as received, 200 is 12 dB more, 0 is silent. Kept by name after a restart. Comes after `<rxalc>`. |
 | `listserverchannels` | | List channels in the response body. |
 | `scanchannels` | | Toggle channel scanning. |
 | `listeningstart` / `listeningstop` | | Start/stop listening to configured extra channels. |

@@ -189,6 +189,7 @@ func Init(file string, ServerIndex string) int {
 		}
 	}
 
+	loadUserVolumes()
 	AccountIndex = startAccountIndex(ServerIndex)
 	isrepeattx.Store(true)
 

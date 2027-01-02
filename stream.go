@@ -352,6 +352,7 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 		defer streamCancel()
 		source := openal.NewSource()
 		gain := float32(1)
+		personal := userGain(e.User.Name)
 		emptyBufs := openal.NewBuffers(24)
 		reclaim := func() {
 			if n := source.BuffersProcessed(); n > 0 {
@@ -438,13 +439,15 @@ func (s *Stream) OnAudioStream(e *gumble.AudioStreamEvent) {
 				if alcCfg := Config().Global.Software.Settings.RXALC; alcCfg.Enabled {
 					alc.process(packet.AudioBuffer, raw[:], alcCfg.params())
 					overEnd.Reset(rxALCOverGap)
-					recordRXAudioLevelPCM(raw[:samples*2])
 				} else {
-					RecordRXAudioLevel(packet.AudioBuffer)
 					for i, value := range packet.AudioBuffer {
 						binary.LittleEndian.PutUint16(raw[i*2:], uint16(value))
 					}
 				}
+				before := personal
+				personal = userGain(userName)
+				scalePCM(raw[:samples*2], before, personal)
+				recordRXAudioLevelPCM(raw[:samples*2])
 				reclaim()
 				if len(emptyBufs) == 0 {
 					logRxBufferDrop(userName)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"unicode"
@@ -374,6 +375,7 @@ var cliAPIArgument = map[string]string{
 	"setlisteningvolume": "<0-100>",
 	"setradiovolume":     "<percent>",
 	"setrxvolume":        "<0-100>",
+	"setuservolume":      "<name> <0-200>",
 	"ttsannouncement":    "<text>",
 	"unlistenchannel":    "<channel>",
 	"voicetargetset":     "<id>",
@@ -397,7 +399,7 @@ func cliCompleteAPI(action string, words []string) []string {
 		return mumbleChannelPaths()
 	case "voicetargetset":
 		return voiceTargetConfiguredIDs()
-	case "whisperuser":
+	case "whisperuser", "setuservolume":
 		return voiceTargetOnlineUserNames()
 	}
 	return nil
@@ -417,6 +419,11 @@ func (b *Talkkonnect) cliAPIQuery(line string) remoteAPIQuery {
 		_, _ = fmt.Sscan(rest, &q.ID)
 	case "whisperuser":
 		q.APIUser = unquoted
+	case "setuservolume": // the volume is the last word
+		words := voiceTargetCLITokens(rest)
+		last := len(words) - 1
+		percent, err := strconv.Atoi(strings.TrimSuffix(words[last], "%"))
+		q.APIUser, q.APIVolume, q.APIVolumeSet = strings.Join(words[:last], " "), percent, err == nil
 	case "joinchannel", "listenchannel", "unlistenchannel":
 		q.APIChannel = b.cliChannelName(unquoted)
 	case "setrxvolume", "setlisteningvolume", "setradiovolume":
